@@ -33,6 +33,7 @@ jobs:
           python -m json.tool setup/schemas/system.schema.json >/dev/null
           python -m json.tool setup/schemas/preferences.schema.json >/dev/null
           python -m json.tool setup/schemas/template.schema.json >/dev/null
+          python -m json.tool setup/schemas/hardware.schema.json >/dev/null
 
       - name: Run unit tests
         env:
@@ -45,3 +46,5 @@ jobs:
         run: |
           python setup/n0ct-setup --version
           python setup/n0ct-setup catalog --json | python -m json.tool >/dev/null
+          python setup/n0ct-setup detect hardware --json | python -m json.tool >/dev/null
+          python setup/n0ct-setup apply --help >/dev/null

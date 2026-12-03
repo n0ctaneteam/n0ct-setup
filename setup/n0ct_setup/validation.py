@@ -16,9 +16,14 @@ IDENTITY_KEYS = {
     "home", "home_dir", "homepath", "homedir", "target_user", "target_uid",
     "account", "accounts", "accountname", "owner",
     "fullname", "realname", "displayname", "login", "loginname",
-    "email", "useremail",
+    "email", "useremail", "gecos", "shell", "user_shell", "login_shell",
+    "groups", "primary_group", "password", "passwd", "password_hash",
+    "credential", "credentials", "personal_details", "user_details",
+    "created_by", "modified_by",
 }
-HOME_PATH_RE = re.compile(r"^(?:/home/[^/]+(?:/|$)|/run/user/[0-9]+(?:/|$)|~(?:/|$))")
+HOME_PATH_RE = re.compile(
+    r"^(?:/home/[^/]+(?:/|$)|/root(?:/|$)|/run/user/[0-9]+(?:/|$)|~(?:[^/]+)?(?:/|$))"
+)
 MIME_RE = re.compile(r"^[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+$")
 SCHEME_RE = re.compile(r"^x-scheme-handler/[A-Za-z0-9.+_-]+$")
 DESKTOP_RE = re.compile(r"^[A-Za-z0-9_.+-]+\.desktop$")

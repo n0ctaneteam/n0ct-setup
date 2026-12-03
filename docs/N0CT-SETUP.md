@@ -110,7 +110,7 @@ The CLI must explain that custom keybinding editing is unavailable there and
 requires the Calamares graphical frontend. CLI users may still apply a
 validated template created by Calamares.
 
-Domain option expressions and patch mappings are intentionally the next phase;
+Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.\n\nDomain option expressions and patch mappings are intentionally the next phase;
 this commit establishes the contracts and helpers.
 
 ## Patch dispatch

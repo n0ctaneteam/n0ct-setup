@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from n0ct_setup.catalog import export_catalog
+from n0ct_setup.hardware import detect_hardware
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
 from n0ct_setup.users import resolve_user_context
@@ -73,6 +74,91 @@ class ValidationTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "unknown sessions"):
             validate_template(value)
+
+
+class HardwareDetectionTests(unittest.TestCase):
+    def test_detects_cpu_microcode_and_intel_graphics_profile(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sys_root = root / "sys"
+            proc_root = root / "proc"
+            pci = sys_root / "bus/pci/devices/0000:00:02.0"
+            pci.mkdir(parents=True)
+            (pci / "vendor").write_text("0x8086\n")
+            (pci / "device").write_text("0x9a49\n")
+            (pci / "class").write_text("0x030000\n")
+            driver = sys_root / "bus/pci/drivers/i915"
+            driver.mkdir(parents=True)
+            (pci / "driver").symlink_to(driver)
+            proc_root.mkdir()
+            (proc_root / "cpuinfo").write_text(
+                "processor : 0\n"
+                "vendor_id : GenuineIntel\n"
+                "model name : Test Intel CPU\n"
+                "cpu family : 6\n"
+                "model : 140\n"
+                "stepping : 1\n"
+            )
+
+            def no_virtualization(command, **kwargs):
+                class Result:
+                    returncode = 1
+                    stdout = ""
+                    stderr = ""
+                return Result()
+
+            result = detect_hardware(sys_root, proc_root, no_virtualization)
+            self.assertEqual(result["cpu"]["microcode_recommendation"]["package"], "intel-ucode")
+            self.assertEqual(result["graphics"]["devices"][0]["vendor_id"], "0x8086")
+            self.assertEqual(result["graphics"]["recommendations"][0]["profile"], "intel-graphics")
+            self.assertEqual(result["pci_devices"][0]["driver"], "i915")
+            self.assertFalse(result["side_effects"])
+
+    def test_nvidia_requires_manual_review_and_hybrid_is_reported(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sys_root = root / "sys"
+            proc_root = root / "proc"
+            proc_root.mkdir()
+            (proc_root / "cpuinfo").write_text("processor : 0\n")
+            for address, vendor in (
+                ("0000:00:02.0", "0x8086"),
+                ("0000:01:00.0", "0x10de"),
+            ):
+                device = sys_root / "bus/pci/devices" / address
+                device.mkdir(parents=True)
+                (device / "vendor").write_text(vendor + "\n")
+                (device / "device").write_text("0x1234\n")
+                (device / "class").write_text("0x030000\n")
+
+            result = detect_hardware(
+                sys_root,
+                proc_root,
+                runner=lambda *args, **kwargs: type("Result", (), {"returncode": 1, "stdout": ""})(),
+            )
+            self.assertTrue(result["graphics"]["hybrid_graphics"])
+            nvidia = next(
+                item for item in result["graphics"]["recommendations"]
+                if item["profile"] == "nvidia-graphics"
+            )
+            self.assertTrue(nvidia["manual_review_required"])
+
+
+class ProfileTests(unittest.TestCase):
+    def test_modify_profile_never_contains_disk_or_bootloader_steps(self):
+        root = Path(__file__).resolve().parents[2]
+        profile = (root / "configs/modify/settings.conf").read_text(encoding="utf-8")
+        sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
+        for forbidden in ("partition", "mount", "bootloader", "fstab", "umount"):
+            self.assertNotIn("- " + forbidden, sequence)
+        self.assertIn("dont-chroot: true", profile)
+        self.assertIn("oem-setup: true", profile)
+
+    def test_install_profile_retains_partition_and_bootloader_steps(self):
+        root = Path(__file__).resolve().parents[2]
+        profile = (root / "configs/install/settings.conf").read_text(encoding="utf-8")
+        self.assertIn("- partition", profile)
+        self.assertIn("- bootloader", profile)
 
 
 class UserContextTests(unittest.TestCase):
