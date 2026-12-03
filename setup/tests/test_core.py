@@ -1,4 +1,5 @@
 import tempfile
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -6,6 +7,7 @@ from unittest.mock import patch
 
 from n0ct_setup.account_ops import available_shells, create_local_account
 from n0ct_setup.catalog import export_catalog
+from n0ct_setup.resolver import resolve_selections
 from n0ct_setup.hardware import detect_hardware
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
@@ -219,11 +221,13 @@ class SystemApplyAuthorizationTests(unittest.TestCase):
         self.assertEqual(store.saved_preferences[1], context)
 
     def test_system_changes_require_authorized_admin_caller(self):
-        sessions = export_catalog()["domains"]["sessions"]["options"]
-        selected_session = next(iter(sessions))
+        class Store:
+            def load_system(self):
+                return empty_system_config(), False
+
         template = {
             "schema_version": 1,
-            "system": {"add": {"sessions": [selected_session]}},
+            "system": {"settings": {"power": {"profile": "balanced"}}},
             "preferences": {},
         }
 
@@ -232,7 +236,7 @@ class SystemApplyAuthorizationTests(unittest.TestCase):
             side_effect=PermissionError("caller is not an administrator"),
         ):
             with self.assertRaisesRegex(PermissionError, "not an administrator"):
-                apply_template(template, store=object())
+                apply_template(template, store=Store())
 
 
 class AccountOperationTests(unittest.TestCase):
@@ -584,6 +588,184 @@ class StoreTests(unittest.TestCase):
             self.assertTrue(exists)
             self.assertEqual(loaded, empty_system_config())
 
+
+
+class DomainResolverTests(unittest.TestCase):
+    @staticmethod
+    def catalog():
+        catalog = export_catalog()
+        domains = catalog["domains"]
+        domains["environments"]["options"] = {
+            "wayland": {
+                "patches": {
+                    "add": ["base/wayland.yaml"],
+                    "remove": ["base/wayland-remove.yaml"],
+                },
+            },
+        }
+        domains["sessions"]["options"] = {
+            "hyprland": {
+                "requires": ["environments.wayland"],
+                "patches": {
+                    "add": ["sessions/hyprland.yaml"],
+                    "remove": ["sessions/hyprland-remove.yaml"],
+                },
+            },
+            "gnome": {
+                "conflicts": ["sessions.hyprland"],
+                "patches": {
+                    "add": ["sessions/gnome.yaml"],
+                    "remove": ["sessions/gnome-remove.yaml"],
+                },
+            },
+        }
+        domains["power_profiles"]["options"] = {
+            "balanced": {
+                "patches": {
+                    "add": ["power/balanced.yaml"],
+                    "remove": ["power/balanced-remove.yaml"],
+                },
+            },
+            "performance": {
+                "patches": {
+                    "add": ["power/performance.yaml"],
+                    "remove": ["power/performance-remove.yaml"],
+                },
+            },
+        }
+        return catalog
+
+    def test_dependencies_are_added_before_selected_option(self):
+        result = resolve_selections(
+            {"sessions": ["hyprland"]},
+            {},
+            installed={},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(
+            result["add_order"],
+            ["environments.wayland", "sessions.hyprland"],
+        )
+        self.assertEqual(
+            result["patches"],
+            ["base/wayland.yaml", "sessions/hyprland.yaml"],
+        )
+        self.assertEqual(result["add"], {
+            "environments": ["wayland"],
+            "sessions": ["hyprland"],
+        })
+
+    def test_installed_dependency_is_not_reapplied(self):
+        result = resolve_selections(
+            {"sessions": ["hyprland"]},
+            {},
+            installed={"environments": ["wayland"]},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(result["add_order"], ["sessions.hyprland"])
+        self.assertEqual(result["patches"], ["sessions/hyprland.yaml"])
+
+    def test_conflicts_are_checked_against_installed_components(self):
+        with self.assertRaisesRegex(ValueError, "conflicts with selected option"):
+            resolve_selections(
+                {"sessions": ["gnome"]},
+                {},
+                installed={"sessions": ["hyprland"], "environments": ["wayland"]},
+                catalog=self.catalog(),
+            )
+
+    def test_dependency_cannot_be_removed_while_consumer_remains(self):
+        with self.assertRaisesRegex(ValueError, "still requires it"):
+            resolve_selections(
+                {},
+                {"environments": ["wayland"]},
+                installed={"environments": ["wayland"], "sessions": ["hyprland"]},
+                catalog=self.catalog(),
+            )
+
+    def test_removals_are_ordered_dependent_before_dependency(self):
+        result = resolve_selections(
+            {},
+            {"sessions": ["hyprland"], "environments": ["wayland"]},
+            installed={"environments": ["wayland"], "sessions": ["hyprland"]},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(
+            result["remove_order"],
+            ["sessions.hyprland", "environments.wayland"],
+        )
+        self.assertEqual(
+            result["patches"],
+            ["sessions/hyprland-remove.yaml", "base/wayland-remove.yaml"],
+        )
+
+    def test_single_selection_domain_requires_explicit_replacement(self):
+        catalog = self.catalog()
+        with self.assertRaisesRegex(ValueError, "allows one selection"):
+            resolve_selections(
+                {"power_profiles": ["balanced", "performance"]},
+                {},
+                installed={},
+                catalog=catalog,
+            )
+
+        result = resolve_selections(
+            {"power_profiles": ["performance"]},
+            {"power_profiles": ["balanced"]},
+            installed={"power_profiles": ["balanced"]},
+            catalog=catalog,
+        )
+        self.assertEqual(result["patches"], [
+            "power/balanced-remove.yaml",
+            "power/performance.yaml",
+        ])
+
+    def test_dependency_cycles_are_rejected(self):
+        catalog = self.catalog()
+        catalog["domains"]["environments"]["options"]["wayland"]["requires"] = [
+            "sessions.hyprland"
+        ]
+        with self.assertRaisesRegex(ValueError, "dependency cycle"):
+            resolve_selections(
+                {"sessions": ["hyprland"]},
+                {},
+                installed={},
+                catalog=catalog,
+            )
+
+    def test_patch_mapping_cannot_escape_patch_directory(self):
+        catalog = self.catalog()
+        catalog["domains"]["sessions"]["options"]["hyprland"]["patches"]["add"] = [
+            "../outside.yaml"
+        ]
+        with self.assertRaisesRegex(ValueError, "paths relative"):
+            resolve_selections(
+                {"sessions": ["hyprland"]},
+                {},
+                installed={},
+                catalog=catalog,
+            )
+
+    def test_template_validation_checks_domain_expressions(self):
+        template = {
+            "schema_version": 1,
+            "system": {"add": {"sessions": ["gnome", "hyprland"]}},
+            "preferences": {},
+        }
+        with self.assertRaisesRegex(ValueError, "conflicts with selected option"):
+            validate_template(template, catalog=self.catalog())
+
+    def test_template_cannot_add_and_remove_same_option(self):
+        template = {
+            "schema_version": 1,
+            "system": {
+                "add": {"sessions": ["hyprland"]},
+                "remove": {"sessions": ["hyprland"]},
+            },
+            "preferences": {},
+        }
+        with self.assertRaisesRegex(ValueError, "cannot be added and removed"):
+            validate_template(template, catalog=self.catalog())
 
 if __name__ == "__main__":
     unittest.main()
