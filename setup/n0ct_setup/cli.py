@@ -140,7 +140,11 @@ def main(argv: list[str] | None = None) -> int:
                 print("Template is valid.")
             return 0
         if args.command == "plan":
-            _emit(build_plan(load_json(args.template)), args.json)
+            current_system = ConfigStore().load_system()[0]
+            _emit(
+                build_plan(load_json(args.template), installed=current_system["installed"]),
+                args.json,
+            )
             return 0
         if args.command == "apply":
             result = apply_template(load_json(args.template), target_uid=args.target_uid, dry_run=args.dry_run)
