@@ -162,10 +162,10 @@ def resolve_selections(
 
     # A dependency may only be removed when every installed dependent is also
     # explicitly removed. This avoids silently leaving broken configurations.
-    for reference in requested_remove:
+    for reference in sorted(requested_remove):
         if reference not in installed_refs:
             continue
-        for installed_reference in installed_refs - requested_remove:
+        for installed_reference in sorted(installed_refs - requested_remove):
             try:
                 _, _, dependent = _definition(installed_reference, catalog)
             except ValueError:
@@ -209,7 +209,7 @@ def resolve_selections(
         for conflict in _references(reference, option, "conflicts", catalog):
             if conflict in final_refs:
                 raise ValueError(f"{reference} conflicts with selected option {conflict}")
-        for other in final_refs:
+        for other in sorted(final_refs):
             if other == reference:
                 continue
             try:
@@ -225,7 +225,7 @@ def resolve_selections(
         reference.split(".", 1)[0]
         for reference in requested_add | requested_remove | set(add_order)
     }
-    for domain in touched_domains:
+    for domain in sorted(touched_domains):
         mode = catalog["domains"][domain].get("selection", "multiple")
         if mode in _SINGLE_SELECTION_MODES:
             count = sum(1 for reference in final_refs if reference.startswith(domain + "."))
