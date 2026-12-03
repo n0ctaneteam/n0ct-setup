@@ -3,6 +3,7 @@ from copy import deepcopy
 
 from .catalog import CONFIG
 from .patches import dispatch_explicit_batch
+from .resolver import resolve_selections
 from .store import ConfigStore
 from .users import require_administrator_caller, resolve_user_context
 from .validation import SYSTEM_DOMAINS, validate_template
@@ -18,27 +19,33 @@ def _merge_dict(target: dict, updates: dict) -> dict:
     return result
 
 
-def build_plan(template: dict) -> dict:
-    validate_template(template)
-    patches = []
-    system_changes = {domain: {"add": [], "remove": []} for domain in SYSTEM_DOMAINS}
-
+def build_plan(template: dict, installed: dict | None = None, catalog: dict = CONFIG) -> dict:
+    validate_template(template, catalog=catalog)
+    system = template.get("system", {})
+    resolved = resolve_selections(
+        system.get("add", {}),
+        system.get("remove", {}),
+        installed=installed or {},
+        catalog=catalog,
+    )
+    system_changes = {
+        domain: {"add": [], "remove": []}
+        for domain in SYSTEM_DOMAINS
+    }
     for action in ("add", "remove"):
-        for domain, identifiers in template.get("system", {}).get(action, {}).items():
-            for identifier in identifiers:
-                definition = CONFIG["domains"][domain]["options"][identifier]
-                system_changes[domain][action].append(identifier)
-                selected = definition.get("patches", {}).get(action, [])
-                if isinstance(selected, str):
-                    selected = [selected]
-                patches.extend(selected)
+        for domain, identifiers in resolved[action].items():
+            system_changes[domain][action].extend(identifiers)
 
     return {
         "schema_version": 1,
-        "patches": patches,
+        "patches": resolved["patches"],
         "system_changes": system_changes,
-        "system_settings": deepcopy(template.get("system", {}).get("settings", {})),
+        "system_settings": deepcopy(system.get("settings", {})),
         "preference_changes": deepcopy(template.get("preferences", {})),
+        "resolution": {
+            "add_order": resolved["add_order"],
+            "remove_order": resolved["remove_order"],
+        },
     }
 
 
@@ -50,8 +57,9 @@ def apply_template(
     patch_runner=None,
     dry_run: bool = False,
 ) -> dict:
-    plan = build_plan(template)
     store = store or ConfigStore()
+    system_config, _ = store.load_system()
+    plan = build_plan(template, installed=system_config["installed"])
 
     has_system_changes = any(
         changes["add"] or changes["remove"]
@@ -64,7 +72,6 @@ def apply_template(
         require_administrator_caller()
 
     context = resolve_user_context(target_uid) if has_preference_changes else None
-    system_config, _ = store.load_system()
     preferences = store.load_preferences(context)[0] if context is not None else None
 
     dispatcher_kwargs = {}
@@ -84,15 +91,15 @@ def apply_template(
         dispatch_explicit_batch(plan["patches"], **dispatcher_kwargs)
 
     if has_system_changes:
-        installed = system_config["installed"]
+        installed_state = system_config["installed"]
         for domain, changes in plan["system_changes"].items():
-            current = list(installed.get(domain, []))
+            current = list(installed_state.get(domain, []))
             for identifier in changes["remove"]:
                 current = [item for item in current if item != identifier]
             for identifier in changes["add"]:
                 if identifier not in current:
                     current.append(identifier)
-            installed[domain] = current
+            installed_state[domain] = current
         system_config["settings"] = _merge_dict(
             system_config.get("settings", {}),
             plan["system_settings"],
