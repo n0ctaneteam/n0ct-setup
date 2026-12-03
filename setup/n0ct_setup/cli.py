@@ -12,7 +12,7 @@ from .hardware import detect_hardware
 from .paths import SCHEMA_DIR
 from .startup import run_startup
 from .store import ConfigStore
-from .users import resolve_user_context
+from .users import list_accessible_accounts, resolve_user_context
 from .validation import empty_preferences, load_json, validate_template
 
 
@@ -65,6 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     status = commands.add_parser("status", help="show stored N0ctOS configuration")
     status.add_argument("--json", action="store_true")
     status.add_argument("--target-uid", type=int, help="transient target account UID for preferences")
+
+    accounts = commands.add_parser("accounts", help="list accounts accessible to the current caller")
+    accounts.add_argument("--json", action="store_true", required=True)
 
     detect = commands.add_parser("detect", help="read hardware inventory and recommendations")
     detect.add_argument("kind", nargs="?", choices=("hardware",), default="hardware")
@@ -132,6 +135,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "detect":
             _emit(detect_hardware(), True)
+            return 0
+        if args.command == "accounts":
+            _emit(list_accessible_accounts(), True)
             return 0
         if args.command == "status":
             _emit(_status(args.target_uid), args.json)

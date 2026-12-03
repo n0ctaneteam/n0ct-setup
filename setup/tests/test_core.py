@@ -8,7 +8,7 @@ from n0ct_setup.catalog import export_catalog
 from n0ct_setup.hardware import detect_hardware
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
-from n0ct_setup.users import resolve_user_context
+from n0ct_setup.users import list_accessible_accounts, resolve_user_context
 from n0ct_setup.validation import (
     empty_preferences,
     empty_system_config,
@@ -164,12 +164,14 @@ class ProfileTests(unittest.TestCase):
 
 class UserContextTests(unittest.TestCase):
     @staticmethod
-    def fake_account(uid, name=None, gid=1000, home=None):
+    def fake_account(uid, name=None, gid=1000, home=None, gecos="", shell="/bin/bash"):
         return SimpleNamespace(
             pw_uid=uid,
             pw_gid=gid,
             pw_name=name or f"test{uid}",
             pw_dir=home or f"/home/test{uid}",
+            pw_gecos=gecos,
+            pw_shell=shell,
         )
 
     def test_unprivileged_user_cannot_target_another_uid(self):
@@ -235,6 +237,49 @@ class UserContextTests(unittest.TestCase):
             self.assertEqual(resolve_user_context(1001).uid, 1001)
             with self.assertRaises(PermissionError):
                 resolve_user_context(0)
+
+    def test_admin_account_list_contains_human_accounts_only_and_no_home_paths(self):
+        current = self.fake_account(1000, "admin", gecos="Admin Person,Room 1", shell="/bin/zsh")
+        target = self.fake_account(1001, "target", gecos="Target Person", shell="/bin/bash")
+        records = [
+            self.fake_account(0, "root", home="/root"),
+            self.fake_account(999, "system"),
+            current,
+            target,
+            self.fake_account(1002, "daemon", shell="/usr/bin/nologin"),
+        ]
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwall", return_value=records
+        ), patch("n0ct_setup.users._minimum_user_uid", return_value=1000):
+            result = list_accessible_accounts()
+
+        self.assertTrue(result["can_manage_others"])
+        self.assertEqual([item["username"] for item in result["accounts"]], ["admin", "target"])
+        self.assertEqual(result["accounts"][0]["full_name"], "Admin Person")
+        self.assertTrue(result["accounts"][0]["is_current"])
+        self.assertFalse(result["accounts"][1]["is_current"])
+        self.assertNotIn("home", result["accounts"][0])
+        self.assertNotIn("gid", result["accounts"][0])
+
+    def test_non_admin_elevated_account_list_contains_only_original_caller(self):
+        caller = self.fake_account(1000, "ordinary", gecos="Ordinary User")
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"PKEXEC_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=caller
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=KeyError
+        ), patch("n0ct_setup.users.pwd.getpwall", side_effect=AssertionError("must not enumerate accounts")):
+            result = list_accessible_accounts()
+
+        self.assertFalse(result["can_manage_others"])
+        self.assertEqual(len(result["accounts"]), 1)
+        self.assertEqual(result["accounts"][0]["uid"], 1000)
+        self.assertEqual(result["accounts"][0]["username"], "ordinary")
+        self.assertTrue(result["accounts"][0]["is_current"])
 
 
 class XdgTests(unittest.TestCase):

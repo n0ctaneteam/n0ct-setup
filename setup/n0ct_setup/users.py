@@ -12,6 +12,7 @@ import pwd
 
 
 _ADMIN_GROUPS = ("wheel", "sudo")
+_DISABLED_SHELLS = {"", "/bin/false", "/usr/bin/false", "/sbin/nologin", "/usr/sbin/nologin"}
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,69 @@ def _is_administrator(uid: int) -> bool:
             return True
 
     return False
+
+
+def _minimum_user_uid(login_defs: Path = Path("/etc/login.defs")) -> int:
+    """Use the local account policy; fail to the conventional 1000 boundary."""
+    try:
+        lines = login_defs.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return 1000
+
+    for line in lines:
+        fields = line.partition("#")[0].split()
+        if len(fields) >= 2 and fields[0] == "UID_MIN":
+            try:
+                return max(1, int(fields[1], 10))
+            except ValueError:
+                break
+    return 1000
+
+
+def _account_view(account, current_uid: int) -> dict:
+    login = account.pw_name
+    full_name = (getattr(account, "pw_gecos", "") or "").split(",", 1)[0].strip()
+    return {
+        "uid": int(account.pw_uid),
+        "username": login,
+        "full_name": full_name or login,
+        "is_current": int(account.pw_uid) == current_uid,
+    }
+
+
+def list_accessible_accounts() -> dict:
+    """Return account rows the current caller may select in the UI.
+
+    This is transient API output, not configuration state. Home paths,
+    passwords, group lists and other unnecessary account data are omitted.
+    """
+    caller_uid = invoking_uid()
+    can_manage_others = os.geteuid() == 0 and _is_administrator(caller_uid)
+
+    if can_manage_others:
+        uid_min = _minimum_user_uid()
+        accounts = []
+        for account in pwd.getpwall():
+            uid = int(account.pw_uid)
+            shell = (getattr(account, "pw_shell", "") or "").strip()
+            if uid < uid_min or account.pw_name in {"root", "nobody"}:
+                continue
+            if shell in _DISABLED_SHELLS:
+                continue
+            home = Path(account.pw_dir or "")
+            if not home.is_absolute():
+                continue
+            accounts.append(_account_view(account, caller_uid))
+
+        accounts.sort(key=lambda item: (not item["is_current"], item["username"].casefold()))
+        return {"can_manage_others": True, "accounts": accounts}
+
+    context = resolve_user_context(caller_uid)
+    account = pwd.getpwuid(context.uid)
+    return {
+        "can_manage_others": False,
+        "accounts": [_account_view(account, caller_uid)],
+    }
 
 
 def resolve_user_context(target_uid: int | None = None) -> UserContext:

@@ -47,6 +47,7 @@ Account context is resolved at runtime using the OS account database.
 - The original caller is resolved from PKEXEC_UID or SUDO_UID when available.
   A direct root invocation is treated as administrator-level access.
 - A target UID is transient input and is never persisted.
+- `n0ct-setup accounts --json` exposes only the account rows the caller is authorized to select. This is transient UI data, not configuration state.
 - Root is not a desktop-preferences target.
 - --startup always uses the current logged-in account and rejects root.
 
@@ -90,6 +91,7 @@ Example preferences content (no account identity fields):
     n0ct-setup plan install.json --json
     sudo n0ct-setup apply install.json
     sudo n0ct-setup apply preferences-template.json --target-uid 1001
+    n0ct-setup accounts --json
     n0ct-setup status --json
     n0ct-setup --startup
 
