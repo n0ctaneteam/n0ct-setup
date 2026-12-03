@@ -1,13 +1,18 @@
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from n0ct_setup.account_ops import available_shells, create_local_account
 from n0ct_setup.catalog import export_catalog
+from n0ct_setup.engine import apply_template
+from n0ct_setup.resolver import resolve_selections
+from n0ct_setup.startup import run_startup
 from n0ct_setup.hardware import detect_hardware
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
-from n0ct_setup.users import resolve_user_context
+from n0ct_setup.users import UserContext, list_accessible_accounts, require_administrator_caller, resolve_user_context
 from n0ct_setup.validation import (
     empty_preferences,
     empty_system_config,
@@ -44,6 +49,20 @@ class ValidationTests(unittest.TestCase):
 
     def test_empty_preferences_are_valid(self):
         self.assertEqual(validate_preferences(empty_preferences())["xdg_defaults"], {})
+
+    def test_system_config_validates_global_xdg_defaults(self):
+        value = empty_system_config()
+        value["settings"]["xdg_defaults"] = {
+            "text/html": "browser.desktop",
+            "x-scheme-handler/https": "browser.desktop",
+        }
+        self.assertEqual(validate_system_config(value)["settings"]["xdg_defaults"]["text/html"], "browser.desktop")
+
+    def test_system_config_rejects_null_global_xdg_defaults(self):
+        value = empty_system_config()
+        value["settings"]["xdg_defaults"] = {"text/html": None}
+        with self.assertRaisesRegex(ValueError, "invalid XDG desktop entry"):
+            validate_system_config(value)
 
     def test_rejects_account_identity_in_preferences(self):
         value = empty_preferences()
@@ -154,6 +173,23 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("dont-chroot: true", profile)
         self.assertIn("oem-setup: true", profile)
 
+    def test_modify_profile_runs_n0ctosusers_view_and_jobs(self):
+        root = Path(__file__).resolve().parents[2]
+        profile = (root / "configs/modify/settings.conf").read_text(encoding="utf-8")
+        sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
+        self.assertEqual(sequence.count("n0ctosusers"), 2)
+        self.assertIn("- n0ctosusers", sequence)
+
+    def test_unprivileged_modify_profile_contains_only_user_preferences_step(self):
+        root = Path(__file__).resolve().parents[2]
+        profile = (root / "configs/modify-user/settings.conf").read_text(encoding="utf-8")
+        sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
+        self.assertEqual(sequence.count("n0ctosusers"), 2)
+        for forbidden in ("partition", "mount", "bootloader", "users", "locale", "keyboard", "localecfg", "services"):
+            self.assertNotIn("- " + forbidden, sequence)
+        self.assertIn("dont-chroot: true", profile)
+        self.assertIn("oem-setup: true", profile)
+
     def test_install_profile_retains_partition_and_bootloader_steps(self):
         root = Path(__file__).resolve().parents[2]
         profile = (root / "configs/install/settings.conf").read_text(encoding="utf-8")
@@ -161,20 +197,351 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("- bootloader", profile)
 
 
+class SystemApplyAuthorizationTests(unittest.TestCase):
+    def test_self_only_preference_update_does_not_require_admin(self):
+        class Store:
+            def __init__(self):
+                self.saved_preferences = None
+
+            def load_system(self):
+                return empty_system_config(), False
+
+            def load_preferences(self, context):
+                return empty_preferences(), False
+
+            def save_preferences(self, value, context):
+                self.saved_preferences = (value, context)
+
+        context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {},
+            "preferences": {
+                "xdg_defaults": {"text/html": "browser.desktop"},
+            },
+        }
+
+        with patch("n0ct_setup.engine.resolve_user_context", return_value=context), patch(
+            "n0ct_setup.engine.require_administrator_caller",
+            side_effect=AssertionError("self-only preference updates must not require admin"),
+        ):
+            result = apply_template(template, store=store, target_uid=context.uid)
+
+        self.assertFalse(result["dry_run"])
+        self.assertEqual(
+            store.saved_preferences[0]["xdg_defaults"]["text/html"],
+            "browser.desktop",
+        )
+        self.assertEqual(store.saved_preferences[1], context)
+
+    def test_system_changes_require_authorized_admin_caller(self):
+        class Store:
+            def load_system(self):
+                return empty_system_config(), False
+
+        template = {
+            "schema_version": 1,
+            "system": {"settings": {"power": {"profile": "balanced"}}},
+            "preferences": {},
+        }
+
+        with patch(
+            "n0ct_setup.engine.require_administrator_caller",
+            side_effect=PermissionError("caller is not an administrator"),
+        ):
+            with self.assertRaisesRegex(PermissionError, "not an administrator"):
+                apply_template(template, store=Store())
+
+
+class AccountOperationTests(unittest.TestCase):
+    def _shell_fixture(self, root):
+        shell_dir = root / "bin"
+        shell_dir.mkdir()
+        bash = shell_dir / "bash"
+        bash.write_text("#!/bin/sh\n")
+        bash.chmod(0o755)
+        shells_file = root / "shells"
+        shells_file.write_text(f"{bash}\n")
+        return bash, shells_file
+
+    def test_shell_discovery_omits_disabled_and_missing_shells(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            shell_dir = root / "bin"
+            shell_dir.mkdir()
+            bash = shell_dir / "bash"
+            nologin = shell_dir / "nologin"
+            false_shell = shell_dir / "false"
+            missing = shell_dir / "missing"
+            for shell in (bash, nologin, false_shell):
+                shell.write_text("#!/bin/sh\n")
+                shell.chmod(0o755)
+            shells_file = root / "shells"
+            shells_file.write_text(
+                f"{bash}\n{nologin}\n{false_shell}\n{missing}\n"
+            )
+
+            self.assertEqual(
+                [item["path"] for item in available_shells(shells_file)],
+                [str(bash)],
+            )
+
+    def test_create_account_passes_password_only_to_chpasswd_stdin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            shell, shells_file = self._shell_fixture(root)
+            account = SimpleNamespace(pw_uid=2201, pw_name="newuser")
+            lookups = iter((KeyError("missing"), account))
+            calls = []
+
+            def get_account(_username):
+                value = next(lookups)
+                if isinstance(value, BaseException):
+                    raise value
+                return value
+
+            def fake_runner(command, **kwargs):
+                calls.append((command, kwargs))
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
+                "n0ct_setup.account_ops.pwd.getpwnam",
+                side_effect=get_account,
+            ), patch(
+                "n0ct_setup.account_ops.grp.getgrnam",
+                return_value=SimpleNamespace(gr_gid=10),
+            ), patch(
+                "n0ct_setup.account_ops.shutil.which",
+                side_effect=lambda command: f"/usr/bin/{command}",
+            ):
+                result = create_local_account(
+                    "newuser",
+                    "New User",
+                    str(shell),
+                    "SafePassphrase123!",
+                    administrator=True,
+                    runner=fake_runner,
+                    shells_file=shells_file,
+                )
+
+            self.assertTrue(result["created"])
+            self.assertEqual(result["uid"], 2201)
+            self.assertTrue(result["administrator"])
+            self.assertEqual(len(calls), 2)
+            self.assertIn("--groups", calls[0][0])
+            self.assertIn("wheel", calls[0][0])
+            self.assertNotIn("SafePassphrase123!", calls[0][0])
+            self.assertEqual(calls[1][0], ["/usr/bin/chpasswd"])
+            self.assertEqual(calls[1][1]["input"], "newuser:SafePassphrase123!\n")
+            self.assertNotIn("SafePassphrase123!", calls[1][0])
+
+    def test_create_account_removes_new_account_when_password_setup_fails(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            shell, shells_file = self._shell_fixture(Path(temporary))
+            calls = []
+
+            def fake_runner(command, **kwargs):
+                calls.append(command)
+                if command[0] == "/usr/bin/chpasswd":
+                    return SimpleNamespace(returncode=1, stdout="", stderr="PAM rejected password")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
+                "n0ct_setup.account_ops.pwd.getpwnam", side_effect=KeyError("missing")
+            ), patch(
+                "n0ct_setup.account_ops.shutil.which",
+                side_effect=lambda command: f"/usr/bin/{command}",
+            ):
+                with self.assertRaisesRegex(RuntimeError, "newly created account was removed"):
+                    create_local_account(
+                        "newuser",
+                        "New User",
+                        str(shell),
+                        "SafePassphrase123!",
+                        runner=fake_runner,
+                        shells_file=shells_file,
+                    )
+
+            self.assertEqual(
+                [Path(command[0]).name for command in calls],
+                ["useradd", "chpasswd", "userdel"],
+            )
+            self.assertIn("--remove", calls[2])
+
+    def test_create_account_rejects_invalid_shell_and_password(self):
+        with patch("n0ct_setup.account_ops.require_administrator_caller"):
+            for password in ("short", "contains:colon", "contains\nnewline"):
+                with self.subTest(password=password):
+                    with self.assertRaises(ValueError):
+                        create_local_account(
+                            "newuser", "New User", "/bin/bash", password
+                        )
+
+
 class UserContextTests(unittest.TestCase):
-    def test_non_root_cannot_target_another_uid(self):
+    @staticmethod
+    def fake_account(uid, name=None, gid=1000, home=None, gecos="", shell="/bin/bash"):
+        return SimpleNamespace(
+            pw_uid=uid,
+            pw_gid=gid,
+            pw_name=name or f"test{uid}",
+            pw_dir=home or f"/home/test{uid}",
+            pw_gecos=gecos,
+            pw_shell=shell,
+        )
+
+    def test_unprivileged_user_cannot_target_another_uid(self):
         with patch("n0ct_setup.users.os.getuid", return_value=1000), patch(
             "n0ct_setup.users.os.geteuid", return_value=1000
-        ):
+        ), patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(PermissionError):
                 resolve_user_context(1001)
 
-    def test_root_is_not_a_preferences_target(self):
+    def test_root_cannot_have_desktop_preferences(self):
         with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
             "n0ct_setup.users.os.geteuid", return_value=0
-        ):
+        ), patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(PermissionError):
                 resolve_user_context(0)
+
+    def test_root_escalated_from_non_admin_can_edit_only_the_invoker(self):
+        account = self.fake_account(1000, "ordinary")
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"SUDO_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=account
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=KeyError
+        ):
+            own = resolve_user_context()
+            self.assertEqual(own.uid, 1000)
+            with self.assertRaises(PermissionError):
+                resolve_user_context(1001)
+
+    def test_root_escalated_from_wheel_admin_can_edit_another_account(self):
+        admin = self.fake_account(1000, "admin", gid=1000)
+        target = self.fake_account(1001, "target", gid=1001, home="/home/target")
+        accounts = {1000: admin, 1001: target}
+
+        def get_account(uid):
+            return accounts[uid]
+
+        def get_group(name):
+            if name == "wheel":
+                return SimpleNamespace(gr_gid=10)
+            raise KeyError(name)
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"PKEXEC_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", side_effect=get_account
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000, 10]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=get_group
+        ):
+            context = resolve_user_context(1001)
+            self.assertEqual(context.uid, 1001)
+            self.assertEqual(context.home, Path("/home/target"))
+
+    def test_direct_root_can_manage_accounts_but_not_root_preferences(self):
+        target = self.fake_account(1001, "target")
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=target
+        ):
+            self.assertEqual(resolve_user_context(1001).uid, 1001)
+            with self.assertRaises(PermissionError):
+                resolve_user_context(0)
+
+    def test_account_creation_denied_for_elevated_non_admin(self):
+        caller = self.fake_account(1000, "ordinary")
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"SUDO_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=caller
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=KeyError
+        ):
+            with self.assertRaises(PermissionError):
+                require_administrator_caller()
+
+    def test_account_creation_allowed_for_wheel_admin(self):
+        admin = self.fake_account(1000, "admin")
+
+        def get_group(name):
+            if name == "wheel":
+                return SimpleNamespace(gr_gid=10)
+            raise KeyError(name)
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"PKEXEC_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=admin
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000, 10]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=get_group
+        ):
+            self.assertEqual(require_administrator_caller(), 1000)
+
+    def test_direct_root_can_create_accounts(self):
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(require_administrator_caller(), 0)
+
+    def test_admin_account_list_contains_human_accounts_only_and_no_home_paths(self):
+        current = self.fake_account(1000, "admin", gecos="Admin Person,Room 1", shell="/bin/zsh")
+        target = self.fake_account(1001, "target", gecos="Target Person", shell="/bin/bash")
+        records = [
+            self.fake_account(0, "root", home="/root"),
+            self.fake_account(999, "system"),
+            current,
+            target,
+            self.fake_account(1002, "daemon", shell="/usr/bin/nologin"),
+        ]
+
+        def account_group(name):
+            if name == "wheel":
+                return SimpleNamespace(gr_gid=10)
+            raise KeyError(name)
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"PKEXEC_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=current
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000, 10]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=account_group
+        ), patch("n0ct_setup.users.pwd.getpwall", return_value=records), patch(
+            "n0ct_setup.users._minimum_user_uid", return_value=1000
+        ):
+            result = list_accessible_accounts()
+
+        self.assertTrue(result["can_manage_others"])
+        self.assertEqual([item["username"] for item in result["accounts"]], ["admin", "target"])
+        self.assertEqual(result["accounts"][0]["full_name"], "Admin Person")
+        self.assertTrue(result["accounts"][0]["is_current"])
+        self.assertFalse(result["accounts"][1]["is_current"])
+        self.assertNotIn("home", result["accounts"][0])
+        self.assertNotIn("gid", result["accounts"][0])
+
+    def test_non_admin_elevated_account_list_contains_only_original_caller(self):
+        caller = self.fake_account(1000, "ordinary", gecos="Ordinary User")
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"PKEXEC_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=caller
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=KeyError
+        ), patch("n0ct_setup.users.pwd.getpwall", side_effect=AssertionError("must not enumerate accounts")):
+            result = list_accessible_accounts()
+
+        self.assertFalse(result["can_manage_others"])
+        self.assertEqual(len(result["accounts"]), 1)
+        self.assertEqual(result["accounts"][0]["uid"], 1000)
+        self.assertEqual(result["accounts"][0]["username"], "ordinary")
+        self.assertTrue(result["accounts"][0]["is_current"])
 
 
 class XdgTests(unittest.TestCase):
@@ -236,6 +603,268 @@ class StoreTests(unittest.TestCase):
             self.assertTrue(exists)
             self.assertEqual(loaded, empty_system_config())
 
+
+
+class DomainResolverTests(unittest.TestCase):
+    @staticmethod
+    def catalog():
+        catalog = export_catalog()
+        domains = catalog["domains"]
+        domains["environments"]["options"] = {
+            "wayland": {
+                "patches": {
+                    "add": ["base/wayland.yaml"],
+                    "remove": ["base/wayland-remove.yaml"],
+                },
+            },
+        }
+        domains["sessions"]["options"] = {
+            "hyprland": {
+                "requires": ["environments.wayland"],
+                "patches": {
+                    "add": ["sessions/hyprland.yaml"],
+                    "remove": ["sessions/hyprland-remove.yaml"],
+                },
+            },
+            "gnome": {
+                "conflicts": ["sessions.hyprland"],
+                "patches": {
+                    "add": ["sessions/gnome.yaml"],
+                    "remove": ["sessions/gnome-remove.yaml"],
+                },
+            },
+        }
+        domains["power_profiles"]["options"] = {
+            "balanced": {
+                "patches": {
+                    "add": ["power/balanced.yaml"],
+                    "remove": ["power/balanced-remove.yaml"],
+                },
+            },
+            "performance": {
+                "patches": {
+                    "add": ["power/performance.yaml"],
+                    "remove": ["power/performance-remove.yaml"],
+                },
+            },
+        }
+        return catalog
+
+    def test_dependencies_are_added_before_selected_option(self):
+        result = resolve_selections(
+            {"sessions": ["hyprland"]},
+            {},
+            installed={},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(
+            result["add_order"],
+            ["environments.wayland", "sessions.hyprland"],
+        )
+        self.assertEqual(
+            result["patches"],
+            ["base/wayland.yaml", "sessions/hyprland.yaml"],
+        )
+        self.assertEqual(result["add"], {
+            "environments": ["wayland"],
+            "sessions": ["hyprland"],
+        })
+
+    def test_installed_dependency_is_not_reapplied(self):
+        result = resolve_selections(
+            {"sessions": ["hyprland"]},
+            {},
+            installed={"environments": ["wayland"]},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(result["add_order"], ["sessions.hyprland"])
+        self.assertEqual(result["patches"], ["sessions/hyprland.yaml"])
+
+    def test_conflicts_are_checked_against_installed_components(self):
+        with self.assertRaisesRegex(ValueError, "conflicts with selected option"):
+            resolve_selections(
+                {"sessions": ["gnome"]},
+                {},
+                installed={"sessions": ["hyprland"], "environments": ["wayland"]},
+                catalog=self.catalog(),
+            )
+
+    def test_dependency_cannot_be_removed_while_consumer_remains(self):
+        with self.assertRaisesRegex(ValueError, "still requires it"):
+            resolve_selections(
+                {},
+                {"environments": ["wayland"]},
+                installed={"environments": ["wayland"], "sessions": ["hyprland"]},
+                catalog=self.catalog(),
+            )
+
+    def test_removals_are_ordered_dependent_before_dependency(self):
+        result = resolve_selections(
+            {},
+            {"sessions": ["hyprland"], "environments": ["wayland"]},
+            installed={"environments": ["wayland"], "sessions": ["hyprland"]},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(
+            result["remove_order"],
+            ["sessions.hyprland", "environments.wayland"],
+        )
+        self.assertEqual(
+            result["patches"],
+            ["sessions/hyprland-remove.yaml", "base/wayland-remove.yaml"],
+        )
+
+    def test_single_selection_domain_requires_explicit_replacement(self):
+        catalog = self.catalog()
+        with self.assertRaisesRegex(ValueError, "allows one selection"):
+            resolve_selections(
+                {"power_profiles": ["balanced", "performance"]},
+                {},
+                installed={},
+                catalog=catalog,
+            )
+
+        result = resolve_selections(
+            {"power_profiles": ["performance"]},
+            {"power_profiles": ["balanced"]},
+            installed={"power_profiles": ["balanced"]},
+            catalog=catalog,
+        )
+        self.assertEqual(result["patches"], [
+            "power/balanced-remove.yaml",
+            "power/performance.yaml",
+        ])
+
+    def test_dependency_cycles_are_rejected(self):
+        catalog = self.catalog()
+        catalog["domains"]["environments"]["options"]["wayland"]["requires"] = [
+            "sessions.hyprland"
+        ]
+        with self.assertRaisesRegex(ValueError, "dependency cycle"):
+            resolve_selections(
+                {"sessions": ["hyprland"]},
+                {},
+                installed={},
+                catalog=catalog,
+            )
+
+    def test_patch_mapping_cannot_escape_patch_directory(self):
+        catalog = self.catalog()
+        catalog["domains"]["sessions"]["options"]["hyprland"]["patches"]["add"] = [
+            "../outside.yaml"
+        ]
+        with self.assertRaisesRegex(ValueError, "paths relative"):
+            resolve_selections(
+                {"sessions": ["hyprland"]},
+                {},
+                installed={},
+                catalog=catalog,
+            )
+
+    def test_template_validation_checks_domain_expressions(self):
+        template = {
+            "schema_version": 1,
+            "system": {"add": {"sessions": ["gnome", "hyprland"]}},
+            "preferences": {},
+        }
+        with self.assertRaisesRegex(ValueError, "conflicts with selected option"):
+            validate_template(template, catalog=self.catalog())
+
+    def test_template_cannot_add_and_remove_same_option(self):
+        template = {
+            "schema_version": 1,
+            "system": {
+                "add": {"sessions": ["hyprland"]},
+                "remove": {"sessions": ["hyprland"]},
+            },
+            "preferences": {},
+        }
+        with self.assertRaisesRegex(ValueError, "cannot be added and removed"):
+            validate_template(template, catalog=self.catalog())
+
+
+class StartupTests(unittest.TestCase):
+    def test_startup_merges_system_defaults_with_user_overrides(self):
+        context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
+        system = {
+            "settings": {
+                "xdg_defaults": {
+                    "text/html": "system-browser.desktop",
+                    "application/pdf": "system-pdf.desktop",
+                },
+            },
+        }
+        preferences = {
+            "xdg_defaults": {
+                "text/html": "user-browser.desktop",
+                "application/pdf": None,
+                "x-scheme-handler/https": "user-browser.desktop",
+            },
+        }
+
+        class Store:
+            def load_system(self):
+                return system, True
+
+            def load_preferences(self, _context):
+                return preferences, True
+
+        with patch("n0ct_setup.startup.current_user_context", return_value=context), patch(
+            "n0ct_setup.startup.apply_xdg_defaults",
+            return_value=["applied defaults"],
+        ) as apply:
+            result = run_startup(store=Store(), dry_run=True)
+
+        self.assertEqual(result, ["applied defaults"])
+        defaults = apply.call_args.args[0]
+        self.assertEqual(defaults, {
+            "text/html": "user-browser.desktop",
+            "x-scheme-handler/https": "user-browser.desktop",
+        })
+        self.assertEqual(apply.call_args.args[1], context.home)
+        self.assertTrue(apply.call_args.kwargs["dry_run"])
+        self.assertEqual(apply.call_args.kwargs["environ"]["HOME"], "/home/test")
+
+    def test_system_defaults_apply_even_when_user_preferences_do_not_exist(self):
+        context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
+        system = {"settings": {"xdg_defaults": {"text/html": "system-browser.desktop"}}}
+
+        class Store:
+            def load_system(self):
+                return system, True
+
+            def load_preferences(self, _context):
+                return empty_preferences(), False
+
+        with patch("n0ct_setup.startup.current_user_context", return_value=context), patch(
+            "n0ct_setup.startup.apply_xdg_defaults",
+            return_value=["applied system defaults"],
+        ) as apply:
+            result = run_startup(store=Store())
+
+        self.assertEqual(result, ["applied system defaults"])
+        self.assertEqual(
+            apply.call_args.args[0],
+            {"text/html": "system-browser.desktop"},
+        )
+
+    def test_startup_skips_when_system_configuration_is_missing(self):
+        context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
+
+        class Store:
+            def load_system(self):
+                return empty_system_config(), False
+
+            def load_preferences(self, _context):
+                return empty_preferences(), False
+
+        with patch("n0ct_setup.startup.current_user_context", return_value=context), patch(
+            "n0ct_setup.startup.apply_xdg_defaults",
+        ) as apply:
+            result = run_startup(store=Store())
+
+        self.assertIn("system configuration is not present", result[0])
+        apply.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

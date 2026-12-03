@@ -29,10 +29,16 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QMessageBox>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QPushButton>
 
 #include <memory>
+#include <unistd.h>
 
 /** @brief Gets debug-level from -D command-line-option
  *
@@ -154,6 +160,49 @@ n0ctosSettingsPath( const QString& mode )
         + QStringLiteral( "/calamares/n0ctos/%1/settings.conf" ).arg( mode );
 }
 
+bool
+n0ctosCallerCanManageOthers()
+{
+    // A non-root Calamares process is the ordinary desktop-user path.
+    if ( geteuid() != 0 )
+    {
+        return false;
+    }
+
+    // Query the same account authorization backend used by the UI and jobs.
+    // This preserves PKEXEC_UID/SUDO_UID semantics and fails closed if the
+    // helper is missing or cannot establish the original caller's rights.
+    const QString executable = QStandardPaths::findExecutable( QStringLiteral( "n0ct-setup" ) );
+    if ( executable.isEmpty() )
+    {
+        return false;
+    }
+
+    QProcess process;
+    process.setProgram( executable );
+    process.setArguments( { QStringLiteral( "accounts" ), QStringLiteral( "--json" ) } );
+    process.start();
+
+    if ( !process.waitForStarted( 3000 ) || !process.waitForFinished( 5000 ) )
+    {
+        process.kill();
+        process.waitForFinished();
+        return false;
+    }
+
+    if ( process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0 )
+    {
+        return false;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(
+        process.readAllStandardOutput(), &parseError );
+    return parseError.error == QJsonParseError::NoError
+        && document.isObject()
+        && document.object().value( QStringLiteral( "can_manage_others" ) ).toBool( false );
+}
+
 N0ctOSMode
 selectN0ctOSMode()
 {
@@ -202,6 +251,14 @@ selectN0ctOSSettings( bool& cancelled )
 
     if ( id == QStringLiteral( "n0ctos" ) )
     {
+        // Ordinary users may configure their own XDG preferences without
+        // authenticating as root. Only callers authorized by n0ct-setup get
+        // the system-level Install/Modify selector.
+        if ( !n0ctosCallerCanManageOthers() )
+        {
+            return n0ctosSettingsPath( QStringLiteral( "modify-user" ) );
+        }
+
         const N0ctOSMode mode = selectN0ctOSMode();
         if ( mode == N0ctOSMode::Cancel )
         {

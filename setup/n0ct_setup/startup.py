@@ -7,11 +7,10 @@ from .xdg import apply_xdg_defaults
 
 
 def run_startup(store: ConfigStore | None = None, runner=None, dry_run: bool = False) -> list[str]:
-    """Read system state and this account's preferences, then apply XDG defaults.
+    """Apply system defaults plus the current account's preference overrides.
 
-    Startup runs inside the logged-in user's session, not as root. This makes
-    the process naturally operate on the correct home without storing account
-    details in configuration.
+    Startup runs as the logged-in desktop user. Account identity and home paths
+    are resolved from the OS at runtime and are never read from JSON fields.
     """
     context = current_user_context()
     store = store or ConfigStore()
@@ -20,8 +19,19 @@ def run_startup(store: ConfigStore | None = None, runner=None, dry_run: bool = F
 
     if not system_exists:
         return ["system configuration is not present; startup reconciliation skipped"]
-    if not preferences_exist:
-        return ["no preferences are configured for this session; nothing to apply"]
+
+    defaults = dict(system_config.get("settings", {}).get("xdg_defaults", {}))
+    for mime_type, desktop_file in preferences.get("xdg_defaults", {}).items():
+        if desktop_file is None:
+            # A user may explicitly clear a system-wide default.
+            defaults.pop(mime_type, None)
+        else:
+            defaults[mime_type] = desktop_file
+
+    if not defaults:
+        if not preferences_exist and not system_config.get("settings", {}).get("xdg_defaults"):
+            return ["no preferences or system XDG defaults are configured"]
+        return ["no XDG defaults need applying"]
 
     environ = os.environ.copy()
     environ["HOME"] = str(context.home)
@@ -29,11 +39,10 @@ def run_startup(store: ConfigStore | None = None, runner=None, dry_run: bool = F
     if runner is not None:
         kwargs["runner"] = runner
 
-    results = apply_xdg_defaults(preferences.get("xdg_defaults", {}), context.home, **kwargs)
+    results = apply_xdg_defaults(defaults, context.home, **kwargs)
     if not results:
         results.append("no XDG defaults need applying")
 
-    # System services are configured by deployment patches, not restarted
-    # during every user login.
-    _ = system_config
+    # System services and privileged settings are deployed by patches; they
+    # must not be restarted or reconfigured on every desktop login.
     return results
