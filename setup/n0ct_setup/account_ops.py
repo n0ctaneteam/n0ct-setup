@@ -5,6 +5,7 @@ through its stdin pipe. They are never written to config, temporary files,
 environment variables, or command arguments.
 """
 from pathlib import Path
+import grp
 import os
 import pwd
 import re
@@ -107,7 +108,6 @@ def create_local_account(
 
     extra_groups = []
     if administrator:
-        import grp
         try:
             grp.getgrnam("wheel")
         except KeyError as exc:
