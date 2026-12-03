@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .catalog import CONFIG
+from .resolver import resolve_selections
 
 SCHEMA_VERSION = 1
 SYSTEM_DOMAINS = tuple(
@@ -115,7 +116,7 @@ def validate_preferences(value: Any) -> dict:
     return value
 
 
-def validate_template(value: Any) -> dict:
+def validate_template(value: Any, catalog: dict = CONFIG) -> dict:
     value = _require_object(value, "template")
     _reject_identity_fields(value)
     _check_keys(value, {"schema_version", "system", "preferences"}, "template")
@@ -123,19 +124,34 @@ def validate_template(value: Any) -> dict:
         raise ValueError(f"unsupported template schema_version: {value.get('schema_version')!r}")
     system = _require_object(value.get("system", {}), "template.system")
     _check_keys(system, {"add", "remove", "settings"}, "template.system")
+    system_domains = {
+        name for name, definition in catalog.get("domains", {}).items()
+        if definition.get("scope") == "system"
+    }
+    selections_by_action = {}
     for action in ("add", "remove"):
         selections = _require_object(system.get(action, {}), f"template.system.{action}")
-        _check_keys(selections, set(SYSTEM_DOMAINS), f"template.system.{action}")
+        _check_keys(selections, system_domains, f"template.system.{action}")
         for domain, identifiers in selections.items():
             _check_string_list(identifiers, f"template.system.{action}.{domain}")
-            options = CONFIG["domains"][domain].get("options", {})
+            options = catalog["domains"][domain].get("options", {})
             unknown = set(identifiers) - set(options)
             if unknown:
                 raise ValueError(
                     f"unknown {domain} option(s): {', '.join(sorted(unknown))}; "
                     "the domain catalog has not registered these identifiers"
                 )
+        selections_by_action[action] = selections
     _require_object(system.get("settings", {}), "template.system.settings")
+    # Resolve the requested set once without installed-state context. This
+    # catches dependency cycles, conflicts between newly selected options,
+    # and invalid single-selection domains during template validation.
+    resolve_selections(
+        selections_by_action["add"],
+        selections_by_action["remove"],
+        installed={},
+        catalog=catalog,
+    )
     preferences = _require_object(value.get("preferences", {}), "template.preferences")
     _check_keys(preferences, {"xdg_defaults", "keybindings"}, "template.preferences")
     validate_preferences({"schema_version": SCHEMA_VERSION, **preferences})
