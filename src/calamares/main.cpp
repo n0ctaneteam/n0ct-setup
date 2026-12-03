@@ -10,6 +10,7 @@
 
 #include "CalamaresApplication.h"
 
+#include "CalamaresConfig.h"
 #include "Settings.h"
 #include "utils/Dirs.h"
 #include "utils/Logger.h"
@@ -26,6 +27,10 @@
 #include <QCommandLineParser>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QPushButton>
 
 #include <memory>
 
@@ -103,6 +108,115 @@ handle_args( CalamaresApplication& a )
     return parser.isSet( debugOption );
 }
 
+namespace
+{
+enum class N0ctOSMode
+{
+    Install,
+    Modify,
+    Cancel
+};
+
+QString
+osReleaseId()
+{
+    QFile file( QStringLiteral( "/etc/os-release" ) );
+    if ( !file.open( QIODevice::ReadOnly | QIODevice::Text ) )
+    {
+        return {};
+    }
+
+    while ( !file.atEnd() )
+    {
+        QByteArray line = file.readLine().trimmed();
+        if ( !line.startsWith( "ID=" ) )
+        {
+            continue;
+        }
+
+        QByteArray value = line.mid( 3 ).trimmed();
+        if ( value.size() >= 2
+             && ( ( value.startsWith( '"' ) && value.endsWith( '"' ) )
+                  || ( value.startsWith( '\'' ) && value.endsWith( '\'' ) ) ) )
+        {
+            value = value.mid( 1, value.size() - 2 );
+        }
+        return QString::fromUtf8( value );
+    }
+
+    return {};
+}
+
+QString
+n0ctosSettingsPath( const QString& mode )
+{
+    return QString::fromUtf8( CMAKE_INSTALL_FULL_SYSCONFDIR )
+        + QStringLiteral( "/calamares/n0ctos/%1/settings.conf" ).arg( mode );
+}
+
+N0ctOSMode
+selectN0ctOSMode()
+{
+    QMessageBox selector;
+    selector.setIcon( QMessageBox::Question );
+    selector.setWindowTitle( QObject::tr( "N0ctOS Setup" ) );
+    selector.setText( QObject::tr( "What would you like to do?" ) );
+    selector.setInformativeText(
+        QObject::tr( "Install N0ctOS on another drive, or modify this running N0ctOS installation?" ) );
+
+    QPushButton* installButton = selector.addButton(
+        QObject::tr( "Install N0ctOS" ), QMessageBox::AcceptRole );
+    QPushButton* modifyButton = selector.addButton(
+        QObject::tr( "Modify this system" ), QMessageBox::ActionRole );
+    selector.addButton( QMessageBox::Cancel );
+    selector.setDefaultButton( installButton );
+    selector.exec();
+
+    if ( selector.clickedButton() == installButton )
+    {
+        return N0ctOSMode::Install;
+    }
+    if ( selector.clickedButton() == modifyButton )
+    {
+        return N0ctOSMode::Modify;
+    }
+    return N0ctOSMode::Cancel;
+}
+
+QString
+selectN0ctOSSettings( bool& cancelled )
+{
+    cancelled = false;
+
+    // A user-supplied -c/--config must retain full control over settings.
+    if ( Calamares::isAppDataDirOverridden() )
+    {
+        return {};
+    }
+
+    const QString id = osReleaseId();
+    if ( id == QStringLiteral( "n0ctos-iso" ) )
+    {
+        return n0ctosSettingsPath( QStringLiteral( "install" ) );
+    }
+
+    if ( id == QStringLiteral( "n0ctos" ) )
+    {
+        const N0ctOSMode mode = selectN0ctOSMode();
+        if ( mode == N0ctOSMode::Cancel )
+        {
+            cancelled = true;
+            return {};
+        }
+        return n0ctosSettingsPath(
+            mode == N0ctOSMode::Install ? QStringLiteral( "install" ) : QStringLiteral( "modify" ) );
+    }
+
+    // Arch and other live systems follow the ordinary fresh-install profile.
+    return {};
+}
+}  // namespace
+
 int
 main( int argc, char* argv[] )
 {
@@ -143,7 +257,28 @@ main( int argc, char* argv[] )
         }
     }
 
-    Calamares::Settings::init( is_debug );
+    bool modeSelectionCancelled = false;
+    const QString n0ctosSettings = selectN0ctOSSettings( modeSelectionCancelled );
+    if ( modeSelectionCancelled )
+    {
+        return 0;
+    }
+
+    if ( !n0ctosSettings.isEmpty() )
+    {
+        const QFileInfo profileFile( n0ctosSettings );
+        if ( !profileFile.isFile() || !profileFile.isReadable() )
+        {
+            qCritical() << "N0ctOS settings profile is missing or unreadable:" << n0ctosSettings;
+            return 78;
+        }
+        Calamares::Settings::init( profileFile.absoluteFilePath(), is_debug );
+    }
+    else
+    {
+        Calamares::Settings::init( is_debug );
+    }
+
     if ( !Calamares::Settings::instance() || !Calamares::Settings::instance()->isValid() )
     {
         qCritical() << "Calamares has invalid settings, shutting down.";

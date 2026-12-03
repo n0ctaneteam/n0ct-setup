@@ -466,12 +466,18 @@ Settings::init( bool debugMode )
 Settings*
 Settings::init( const QString& path )
 {
+    return init( path, true );
+}
+
+Settings*
+Settings::init( const QString& path, bool debugMode )
+{
     if ( s_instance )
     {
         cWarning() << "Calamares::Settings already created";
         return s_instance;
     }
-    return new Calamares::Settings( path, true );
+    return new Calamares::Settings( path, debugMode );
 }
 
 bool
