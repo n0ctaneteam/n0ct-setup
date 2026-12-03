@@ -21,7 +21,7 @@ jobs:
         run: |
           pacman -S --needed --noconfirm \
             sudo git cmake ninja extra-cmake-modules qt6-base qt6-declarative \
-            qt6-svg qt6-tools kcoreaddons yaml-cpp kpmcore polkit-qt6 \
+            qt6-svg qt6-tools kcoreaddons yaml-cpp kpmcore polkit polkit-qt6 \
             libpwquality icu parted python python-jsonschema python-pyyaml \
             python-toml boost
 

@@ -1,3 +1,8 @@
 #!/bin/sh
-# N0ctOS Setup graphical frontend.
-exec /usr/bin/calamares "$@"
+# Launch Calamares with its installed Polkit action. pkexec sets PKEXEC_UID,
+# which n0ct-setup uses to distinguish the desktop caller from the root process.
+PKEXEC="$(command -v pkexec)" || {
+    printf '%s\n' "n0ct-setup-ui: pkexec is required to launch Calamares." >&2
+    exit 127
+}
+exec "$PKEXEC" /usr/bin/calamares "$@"

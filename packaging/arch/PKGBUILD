@@ -13,6 +13,7 @@ depends=(
     'kcoreaddons'
     'yaml-cpp'
     'kpmcore'
+    'polkit'
     'polkit-qt6'
     'libpwquality'
     'icu'
