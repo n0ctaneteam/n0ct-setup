@@ -109,7 +109,7 @@ def list_accessible_accounts() -> dict:
             shell = (getattr(account, "pw_shell", "") or "").strip()
             if uid < uid_min or account.pw_name in {"root", "nobody"}:
                 continue
-            if shell in _DISABLED_SHELLS:
+            if not shell or shell in _DISABLED_SHELLS or Path(shell).name in {"nologin", "false"}:
                 continue
             home = Path(account.pw_dir or "")
             if not home.is_absolute():
