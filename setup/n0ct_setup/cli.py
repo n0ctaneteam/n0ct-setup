@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .account_ops import available_shells, create_local_account
 from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
@@ -14,6 +15,8 @@ from .startup import run_startup
 from .store import ConfigStore
 from .users import list_accessible_accounts, resolve_user_context
 from .validation import empty_preferences, load_json, validate_template
+
+_MAX_PASSWORD_INPUT = 4096
 
 
 def _schemas() -> dict:
@@ -147,7 +150,24 @@ def main(argv: list[str] | None = None) -> int:
             _emit(detect_hardware(), True)
             return 0
         if args.command == "accounts":
-            _emit(list_accessible_accounts(), True)
+            result = list_accessible_accounts()
+            result["available_shells"] = available_shells() if result["can_manage_others"] else []
+            _emit(result, True)
+            return 0
+        if args.command == "user-create":
+            raw_password = sys.stdin.read(_MAX_PASSWORD_INPUT + 1)
+            if len(raw_password) > _MAX_PASSWORD_INPUT:
+                raise ValueError("password input is too long")
+            if raw_password.endswith("\n"):
+                raw_password = raw_password[:-1]
+            result = create_local_account(
+                args.username,
+                args.full_name,
+                args.shell,
+                raw_password,
+                administrator=args.administrator,
+            )
+            _emit(result, True)
             return 0
         if args.command == "status":
             _emit(_status(args.target_uid), args.json)
