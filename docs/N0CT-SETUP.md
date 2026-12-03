@@ -203,8 +203,41 @@ The CLI must explain that custom keybinding editing is unavailable there and
 requires the Calamares graphical frontend. CLI users may still apply a
 validated template created by Calamares.
 
-Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.Domain option expressions and patch mappings are intentionally the next phase;
-this commit establishes the contracts and helpers.
+Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.## Domain expressions and patch resolution
+
+Each system option may declare only data references:
+
+- `requires`: option references in `domain.option` form. Missing dependencies are added automatically, before the option that needs them.
+- `conflicts`: incompatible option references, checked against the final installed-plus-requested selection.
+- `patches.add` and `patches.remove`: ordered paths relative to `/usr/share/N0ctOS/patches`.
+
+Example catalog entry:
+
+```python
+"hyprland": {
+    "requires": ["environments.wayland"],
+    "conflicts": ["sessions.gnome"],
+    "patches": {
+        "add": ["sessions/hyprland.yaml"],
+        "remove": ["sessions/hyprland-remove.yaml"],
+    },
+}
+```
+
+These are references, not commands. Package names, install/remove operations,
+file changes and service actions remain inside the referenced YAML patch files.
+Catalog entries must not duplicate those operations.
+
+The resolver is deterministic and idempotent. Already-installed dependencies
+are not re-applied. A single-selection domain requires an explicit removal
+when replacing its current option. A dependency cannot be removed while an
+installed or newly selected option still requires it. Removal patches run
+dependents-first; addition patches run dependencies-first. All selected patch
+files are handed to one explicit `n0ct-patch` batch, which owns execution.
+
+Catalog option definitions are being populated separately from this resolver
+contract; empty domains remain unavailable in the frontend until their
+reviewed options and patch mappings are added.
 
 ## Patch dispatch
 
