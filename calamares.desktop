@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Install N0ctOS
-GenericName=N0ctOS Installer
-Keywords=calamares;system;installer;
-TryExec=calamares
-Exec=calamares
-Comment=Calamares — N0ctOS Installer
+Name=N0ctOS Setup
+GenericName=N0ctOS Installer and Configurator
+Keywords=n0ctos;system;installer;configurator;
+TryExec=n0ct-setup-ui
+Exec=n0ct-setup-ui
+Comment=N0ctOS installation and system configuration
 Icon=calamares
 Terminal=false
 StartupNotify=true

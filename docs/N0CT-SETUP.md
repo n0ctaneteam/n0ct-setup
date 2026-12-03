@@ -10,7 +10,7 @@ frontend.
 |---|---|
 | Calamares | UI, install/modify mode, partitioning, bootloader and account-management pages |
 | n0ct-setup | Catalog, templates, validation, detection/resolution/planning, state and patch selection |
-| n0ct-patch | YAML patch interpretation and execution |
+| n0ct-patch | YAML patch interpretation and execution; supplied by N0ctOS and expected on `PATH` |
 | NPK (n0ct-pkg) | Package add/remove/update operations requested by patches |
 
 n0ct-setup does not implement another YAML engine or package manager.
@@ -41,14 +41,20 @@ atomic.
 Account context is resolved at runtime using the OS account database.
 
 - An unprivileged process may target only its own account.
-- A privileged Calamares job may pass a numeric --target-uid for the account
-  selected in the UI.
-- A UID is transient input and is never persisted.
+- A root-escalated process may target its original caller by default.
+- Cross-account preference changes, system configuration changes and
+  account creation require the original caller to belong to the wheel or sudo
+  administrator group.
+- The original caller is resolved from PKEXEC_UID or SUDO_UID when available.
+  A direct root invocation is treated as administrator-level access.
+- A target UID is transient input and is never persisted.
+- `n0ct-setup accounts --json` exposes only the account rows the caller is authorized to select. This is transient UI data, not configuration state.
 - Root is not a desktop-preferences target.
 - --startup always uses the current logged-in account and rejects root.
 
-This lets administrators configure other accounts while ordinary users can
-configure only themselves.
+This prevents a non-admin user from gaining cross-account preference access
+merely because Calamares or n0ct-setup was elevated for a privileged operation.
+Administrators can still select other local accounts.
 
 ## Fresh-install disk protection
 
@@ -74,21 +80,80 @@ This guard does not run for the live ISO profile (ID=n0ctos-iso) or Modify
 mode (oem-setup: true). Modify mode has no partitioning, mounting,
 filesystem-formatting or bootloader-installation stages.
 
+## Unprivileged self-only Modify mode
+
+On an installed N0ctOS system, a caller who is not authorized to manage
+other accounts is launched directly as the desktop user and receives the
+separate `modify-user` Calamares profile. This profile contains only the
+`n0ctosusers` page and its execution job. It has no system configuration,
+account creation, partitioning, filesystem, mount or bootloader operations.
+
+Users in the `wheel` or `sudo` group are launched through `pkexec` and receive
+the full Install/Modify selector. Before selecting the administrator profile,
+Calamares asks `n0ct-setup accounts --json` whether the original caller is
+authorized to manage other accounts. The same backend authorization is
+re-checked by every privileged operation; profile selection is not the
+security boundary.
+
+## Modify-mode account defaults page
+
+Modify mode includes the `n0ctosusers` Calamares view step. It consumes
+`n0ct-setup accounts --json` to populate the account selector and
+`n0ct-setup status --json --target-uid UID` to read the selected account's
+preferences. The endpoint returns only the accounts the caller may select:
+administrators can select ordinary local accounts, while non-admin callers
+see only their own account.
+
+The page currently edits common XDG application defaults. Installed desktop
+entries are discovered from the selected account's local applications
+directory and the system application directories. Changes remain in memory
+while the page is open and are saved in the Modify execution phase by
+`n0ct-setup apply`.
+
+The selected UID exists only in Calamares memory and as a process argument.
+The temporary JSON template contains preference values only; it does not
+contain account names, UIDs, GIDs or home paths. Adding and changing account
+credentials is a separate part of the account-management implementation.
+
+## Ownership boundary and installation hand-off
+
+N0ctOS owns its base-system installation and the `n0ct-patch` implementation.
+This repository owns the Calamares frontend and the `n0ct-setup` configuration
+backend. It does not implement a second Arch bootstrapper, clone the N0ctOS
+repository, package `n0ct-patch`, or install/deploy that executable.
+
+When a fresh-install configuration is applied, `n0ct-setup` resolves the
+selected patch files and invokes the external `n0ct-patch` executable by name.
+The executable must already be available on `PATH` in the environment where
+the apply job runs. If it is missing, the apply operation fails clearly; this
+repository does not silently download or replace it.
+
+The N0ctOS installation flow is responsible for preparing the target system
+and making its own base installer and patch tooling available. Calamares
+collects the install/configuration choices and runs the relevant `n0ct-setup`
+jobs at the appropriate point in that flow. Modify mode works against the
+already booted N0ctOS system and must not run partitioning, filesystem,
+mounting or bootloader-installation steps.
+
 ## Session startup
 
 Run n0ct-setup --startup from the per-user desktop-session startup helper.
 
 The startup operation:
 
-1. Resolves the calling account from the OS.
-2. Refuses to run as root.
-3. Reads and validates system.json.
-4. Reads the calling account's preferences.json.
-5. Applies configured XDG MIME defaults through xdg-mime.
+1. Resolves the calling account from the OS and refuses to run as root.
+2. Reads the N0ctOS system configuration and the calling account's preferences.
+3. Starts with system-wide `settings.xdg_defaults` as the baseline.
+4. Applies per-account XDG defaults as overrides; a stored `null` preference
+   explicitly clears a system-wide default.
+5. Applies the resulting MIME defaults through `xdg-mime`.
 
 It does not enumerate or store user identities, write another account's home,
 or restart system services on every login. System services and privileged
-settings are configured during deployment by patches.
+settings are configured during deployment by patches, not at session startup.
+The startup command is the session-time reconciliation entry point; additional
+typed user-session adapters (such as keybinding backends) can be added without
+moving package or privileged service management into the login path.
 
 Example preferences content (no account identity fields):
 
@@ -110,12 +175,44 @@ Example preferences content (no account identity fields):
     n0ct-setup plan install.json --json
     sudo n0ct-setup apply install.json
     sudo n0ct-setup apply preferences-template.json --target-uid 1001
+    n0ct-setup accounts --json
     n0ct-setup status --json
     n0ct-setup --startup
 
 The --target-uid argument is transient. It is not written to templates,
 system state or preferences. apply --dry-run asks n0ct-patch to render its
 own dry-run summary and diffs, and does not persist configuration state.
+
+## Arch package build
+
+From an Arch Linux development environment:
+
+    scripts/build-package.sh
+
+The script builds an installable Arch package from the current working tree
+and places the resulting `.pkg.tar.zst` file in `dist/`. Without arguments
+it asks once whether to install the built package. Use:
+
+    scripts/build-package.sh -i
+
+to install automatically after a successful build, without an install
+confirmation prompt. The script itself must run as an ordinary user;
+`makepkg` must not run as root. Installation is performed through
+`sudo pacman -U`.
+
+The package contains the Calamares frontend, N0ctOS-specific modules and
+profiles, the `n0ct-setup` Python CLI/backend, and its schemas. The desktop
+launcher starts Calamares directly for ordinary users on an installed N0ctOS
+system and uses `pkexec` plus the installed Polkit action for system installers
+and administrators. The root process retains the original desktop caller as
+`PKEXEC_UID`. Calamares selects one of three settings profiles before module
+startup: fresh install, administrator Modify, or self-only unprivileged Modify.
+CMake's `INSTALL_CONFIG` option is enabled so module-specific `.conf` files and
+the normal Calamares settings fallback are installed alongside the N0ctOS profiles. The Python
+backend is installed under `/usr/lib/n0ctos-setup/python`, with schemas under
+`/usr/share/n0ctos-setup/schemas`. The N0ctOS tree remains separate under
+`/usr/share/N0ctOS`. The package does **not** include `n0ct-patch`; the N0ctOS
+installation must provide it on `PATH`.
 
 ## Catalog
 
@@ -134,8 +231,41 @@ The CLI must explain that custom keybinding editing is unavailable there and
 requires the Calamares graphical frontend. CLI users may still apply a
 validated template created by Calamares.
 
-Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.\n\nDomain option expressions and patch mappings are intentionally the next phase;
-this commit establishes the contracts and helpers.
+Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.## Domain expressions and patch resolution
+
+Each system option may declare only data references:
+
+- `requires`: option references in `domain.option` form. Missing dependencies are added automatically, before the option that needs them.
+- `conflicts`: incompatible option references, checked against the final installed-plus-requested selection.
+- `patches.add` and `patches.remove`: ordered paths relative to `/usr/share/N0ctOS/patches`.
+
+Example catalog entry:
+
+```python
+"hyprland": {
+    "requires": ["environments.wayland"],
+    "conflicts": ["sessions.gnome"],
+    "patches": {
+        "add": ["sessions/hyprland.yaml"],
+        "remove": ["sessions/hyprland-remove.yaml"],
+    },
+}
+```
+
+These are references, not commands. Package names, install/remove operations,
+file changes and service actions remain inside the referenced YAML patch files.
+Catalog entries must not duplicate those operations.
+
+The resolver is deterministic and idempotent. Already-installed dependencies
+are not re-applied. A single-selection domain requires an explicit removal
+when replacing its current option. A dependency cannot be removed while an
+installed or newly selected option still requires it. Removal patches run
+dependents-first; addition patches run dependencies-first. All selected patch
+files are handed to one explicit `n0ct-patch` batch, which owns execution.
+
+Catalog option definitions are being populated separately from this resolver
+contract; empty domains remain unavailable in the frontend until their
+reviewed options and patch mappings are added.
 
 ## Patch dispatch
 

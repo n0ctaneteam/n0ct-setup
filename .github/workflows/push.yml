@@ -38,6 +38,12 @@ jobs:
       - name: "install dependencies"
         shell: bash
         run: ./ci/deps-fedora-qt6.sh
+      - name: "validate N0ctOS package scripts"
+        shell: bash
+        run: |
+          bash -n scripts/build-package.sh
+          bash -n packaging/arch/PKGBUILD
+          sh -n packaging/arch/n0ct-setup-ui
       - name: "build"
         shell: bash
         run: ./ci/build.sh

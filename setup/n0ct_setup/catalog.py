@@ -1,7 +1,8 @@
 """Single source of truth for N0ctOS setup capabilities.
 
-Domain options are intentionally empty in this foundation commit. Their
-expressions will be added in the domain-definition phase.
+Each option is declarative metadata. The resolver understands option
+requirements, conflicts and add/remove patch-file mappings; package and file
+operations remain exclusively in the referenced n0ct-patch YAML files.
 """
 from copy import deepcopy
 
