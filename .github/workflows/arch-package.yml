@@ -40,24 +40,52 @@ jobs:
       - name: Verify installed package payload
         shell: bash
         run: |
-          package="$(find dist -maxdepth 1 -type f -name '*.pkg.tar.zst' -print -quit)"
-          test -n "$package"
+          set -euo pipefail
+
+          # makepkg may also emit a separate -debug package. Verify the actual
+          # application package, never whichever .pkg.tar.zst find sees first.
+          mapfile -t packages < <(
+            find dist -maxdepth 1 -type f \
+              -name 'n0ct-setup-[0-9]*.pkg.tar.zst' -print
+          )
+
+          if [[ ${#packages[@]} -ne 1 ]]; then
+            printf 'Expected exactly one n0ct-setup application package; found %s\n' "${#packages[@]}" >&2
+            for package_path in "${packages[@]}"; do
+              printf '  %s\n' "$package_path" >&2
+            done
+            exit 1
+          fi
+
+          package="${packages[0]}"
           contents="$(bsdtar -tf "$package")"
-          grep -Fxq 'usr/bin/n0ct-setup' <<< "$contents"
-          grep -Fxq 'usr/bin/n0ct-setup-ui' <<< "$contents"
-          grep -Fxq 'usr/share/calamares/modules/n0ctosusers.conf' <<< "$contents"
-          grep -Fxq 'usr/share/calamares/settings.conf' <<< "$contents"
-          grep -Fxq 'etc/calamares/n0ctos/install/settings.conf' <<< "$contents"
-          grep -Fxq 'etc/calamares/n0ctos/modify/settings.conf' <<< "$contents"
-          grep -Fxq 'etc/calamares/n0ctos/modify-user/settings.conf' <<< "$contents"
-          grep -Fxq 'usr/share/polkit-1/actions/io.calamares.calamares.policy' <<< "$contents"
-          grep -Fxq 'usr/lib/n0ctos-setup/python/n0ct_setup/account_ops.py' <<< "$contents"
-          grep -Fxq 'usr/share/n0ctos-setup/schemas/template.schema.json' <<< "$contents"
+          required=(
+            'usr/bin/n0ct-setup'
+            'usr/bin/n0ct-setup-ui'
+            'usr/share/calamares/modules/n0ctosusers.conf'
+            'usr/share/calamares/settings.conf'
+            'etc/calamares/n0ctos/install/settings.conf'
+            'etc/calamares/n0ctos/modify/settings.conf'
+            'etc/calamares/n0ctos/modify-user/settings.conf'
+            'usr/share/polkit-1/actions/io.calamares.calamares.policy'
+            'usr/lib/n0ctos-setup/python/n0ct_setup/account_ops.py'
+            'usr/share/n0ctos-setup/schemas/template.schema.json'
+          )
+
+          for path in "${required[@]}"; do
+            if ! grep -Fxq "$path" <<< "$contents"; then
+              printf 'Package payload is missing: %s\n' "$path" >&2
+              printf 'Archive: %s\n' "$package" >&2
+              exit 1
+            fi
+          done
+
+          printf 'Verified package payload: %s\n' "$package"
 
       - name: Upload Arch package
         uses: actions/upload-artifact@v4
         with:
           name: n0ct-setup-arch-package
-          path: dist/*.pkg.tar.zst
+          path: dist/n0ct-setup-[0-9]*.pkg.tar.zst
           if-no-files-found: error
           retention-days: 7
