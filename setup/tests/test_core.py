@@ -7,6 +7,7 @@ from unittest.mock import patch
 from n0ct_setup.account_ops import available_shells, create_local_account
 from n0ct_setup.catalog import export_catalog
 from n0ct_setup.resolver import resolve_selections
+from n0ct_setup.startup import run_startup
 from n0ct_setup.hardware import detect_hardware
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
@@ -47,6 +48,20 @@ class ValidationTests(unittest.TestCase):
 
     def test_empty_preferences_are_valid(self):
         self.assertEqual(validate_preferences(empty_preferences())["xdg_defaults"], {})
+
+    def test_system_config_validates_global_xdg_defaults(self):
+        value = empty_system_config()
+        value["settings"]["xdg_defaults"] = {
+            "text/html": "browser.desktop",
+            "x-scheme-handler/https": "browser.desktop",
+        }
+        self.assertEqual(validate_system_config(value)["settings"]["xdg_defaults"]["text/html"], "browser.desktop")
+
+    def test_system_config_rejects_null_global_xdg_defaults(self):
+        value = empty_system_config()
+        value["settings"]["xdg_defaults"] = {"text/html": None}
+        with self.assertRaisesRegex(ValueError, "invalid XDG desktop entry"):
+            validate_system_config(value)
 
     def test_rejects_account_identity_in_preferences(self):
         value = empty_preferences()
@@ -765,6 +780,90 @@ class DomainResolverTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "cannot be added and removed"):
             validate_template(template, catalog=self.catalog())
+
+
+class StartupTests(unittest.TestCase):
+    def test_startup_merges_system_defaults_with_user_overrides(self):
+        context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
+        system = {
+            "settings": {
+                "xdg_defaults": {
+                    "text/html": "system-browser.desktop",
+                    "application/pdf": "system-pdf.desktop",
+                },
+            },
+        }
+        preferences = {
+            "xdg_defaults": {
+                "text/html": "user-browser.desktop",
+                "application/pdf": None,
+                "x-scheme-handler/https": "user-browser.desktop",
+            },
+        }
+
+        class Store:
+            def load_system(self):
+                return system, True
+
+            def load_preferences(self, _context):
+                return preferences, True
+
+        with patch("n0ct_setup.startup.current_user_context", return_value=context), patch(
+            "n0ct_setup.startup.apply_xdg_defaults",
+            return_value=["applied defaults"],
+        ) as apply:
+            result = run_startup(store=Store(), dry_run=True)
+
+        self.assertEqual(result, ["applied defaults"])
+        defaults = apply.call_args.args[0]
+        self.assertEqual(defaults, {
+            "text/html": "user-browser.desktop",
+            "x-scheme-handler/https": "user-browser.desktop",
+        })
+        self.assertEqual(apply.call_args.args[1], context.home)
+        self.assertTrue(apply.call_args.kwargs["dry_run"])
+        self.assertEqual(apply.call_args.kwargs["environ"]["HOME"], "/home/test")
+
+    def test_system_defaults_apply_even_when_user_preferences_do_not_exist(self):
+        context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
+        system = {"settings": {"xdg_defaults": {"text/html": "system-browser.desktop"}}}
+
+        class Store:
+            def load_system(self):
+                return system, True
+
+            def load_preferences(self, _context):
+                return empty_preferences(), False
+
+        with patch("n0ct_setup.startup.current_user_context", return_value=context), patch(
+            "n0ct_setup.startup.apply_xdg_defaults",
+            return_value=["applied system defaults"],
+        ) as apply:
+            result = run_startup(store=Store())
+
+        self.assertEqual(result, ["applied system defaults"])
+        self.assertEqual(
+            apply.call_args.args[0],
+            {"text/html": "system-browser.desktop"},
+        )
+
+    def test_startup_skips_when_system_configuration_is_missing(self):
+        context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
+
+        class Store:
+            def load_system(self):
+                return empty_system_config(), False
+
+            def load_preferences(self, _context):
+                return empty_preferences(), False
+
+        with patch("n0ct_setup.startup.current_user_context", return_value=context), patch(
+            "n0ct_setup.startup.apply_xdg_defaults",
+        ) as apply:
+            result = run_startup(store=Store())
+
+        self.assertIn("system configuration is not present", result[0])
+        apply.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()
