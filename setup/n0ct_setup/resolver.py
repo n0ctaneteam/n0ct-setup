@@ -115,8 +115,10 @@ def resolve_selections(
     removals = _normalize_selection_map(removals or {}, "remove", catalog)
     installed = installed or {}
 
-    requested_add = set(_map_to_refs(additions))
-    requested_remove = set(_map_to_refs(removals))
+    add_refs = _map_to_refs(additions)
+    remove_refs = _map_to_refs(removals)
+    requested_add = set(add_refs)
+    requested_remove = set(remove_refs)
     overlap = requested_add & requested_remove
     if overlap:
         raise ValueError(
@@ -155,7 +157,7 @@ def resolve_selections(
         if reference not in installed_refs and reference not in requested_remove:
             add_order.append(reference)
 
-    for reference in _map_to_refs(additions):
+    for reference in add_refs:
         visit_add(reference)
 
     # A dependency may only be removed when every installed dependent is also
@@ -186,7 +188,7 @@ def resolve_selections(
         if reference in remove_visited:
             return
         remove_visiting.add(reference)
-        for candidate in requested_remove:
+        for candidate in remove_refs:
             _, _, candidate_option = _definition(candidate, catalog)
             if reference in _references(candidate, candidate_option, "requires", catalog):
                 visit_remove(candidate)
@@ -195,7 +197,7 @@ def resolve_selections(
         if reference in installed_refs:
             remove_order.append(reference)
 
-    for reference in _map_to_refs(removals):
+    for reference in remove_refs:
         visit_remove(reference)
 
     final_refs = (installed_refs - requested_remove) | set(add_order)
@@ -210,7 +212,12 @@ def resolve_selections(
         for other in final_refs:
             if other == reference:
                 continue
-            _, _, other_option = _definition(other, catalog)
+            try:
+                _, _, other_option = _definition(other, catalog)
+            except ValueError:
+                # Ignore legacy selections whose option definitions were
+                # removed from a newer catalog; preserve them in system state.
+                continue
             if reference in _references(other, other_option, "conflicts", catalog):
                 raise ValueError(f"{other} conflicts with selected option {reference}")
 
