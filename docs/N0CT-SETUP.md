@@ -117,15 +117,19 @@ Run n0ct-setup --startup from the per-user desktop-session startup helper.
 
 The startup operation:
 
-1. Resolves the calling account from the OS.
-2. Refuses to run as root.
-3. Reads and validates system.json.
-4. Reads the calling account's preferences.json.
-5. Applies configured XDG MIME defaults through xdg-mime.
+1. Resolves the calling account from the OS and refuses to run as root.
+2. Reads the N0ctOS system configuration and the calling account's preferences.
+3. Starts with system-wide `settings.xdg_defaults` as the baseline.
+4. Applies per-account XDG defaults as overrides; a stored `null` preference
+   explicitly clears a system-wide default.
+5. Applies the resulting MIME defaults through `xdg-mime`.
 
 It does not enumerate or store user identities, write another account's home,
 or restart system services on every login. System services and privileged
-settings are configured during deployment by patches.
+settings are configured during deployment by patches, not at session startup.
+The startup command is the session-time reconciliation entry point; additional
+typed user-session adapters (such as keybinding backends) can be added without
+moving package or privileged service management into the login path.
 
 Example preferences content (no account identity fields):
 
