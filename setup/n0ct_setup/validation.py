@@ -64,6 +64,21 @@ def _check_string_list(value: Any, name: str) -> list[str]:
     return value
 
 
+
+def _validate_xdg_defaults(value: Any, name: str, allow_null: bool) -> dict:
+    defaults = _require_object(value, name)
+    for mime_type, desktop_file in defaults.items():
+        if not isinstance(mime_type, str) or not (
+            MIME_RE.fullmatch(mime_type) or SCHEME_RE.fullmatch(mime_type)
+        ):
+            raise ValueError(f"invalid XDG MIME type or handler: {mime_type!r}")
+        if desktop_file is None and allow_null:
+            continue
+        if not isinstance(desktop_file, str) or not DESKTOP_RE.fullmatch(desktop_file):
+            raise ValueError(f"invalid XDG desktop entry for {mime_type!r}: {desktop_file!r}")
+    return defaults
+
+
 def empty_system_config() -> dict:
     return {
         "schema_version": SCHEMA_VERSION,
@@ -94,7 +109,12 @@ def validate_system_config(value: Any) -> dict:
     for domain in SYSTEM_DOMAINS:
         installed.setdefault(domain, [])
         _check_string_list(installed[domain], f"system.json.installed.{domain}")
-    _require_object(value.get("settings", {}), "system.json.settings")
+    settings = _require_object(value.get("settings", {}), "system.json.settings")
+    _validate_xdg_defaults(
+        settings.get("xdg_defaults", {}),
+        "system.json.settings.xdg_defaults",
+        allow_null=False,
+    )
     return value
 
 
@@ -104,14 +124,11 @@ def validate_preferences(value: Any) -> dict:
     _check_keys(value, {"schema_version", "xdg_defaults", "keybindings"}, "preferences.json")
     if value.get("schema_version") != SCHEMA_VERSION:
         raise ValueError(f"unsupported preferences.json schema_version: {value.get('schema_version')!r}")
-    defaults = _require_object(value.get("xdg_defaults", {}), "preferences.json.xdg_defaults")
-    for mime_type, desktop_file in defaults.items():
-        if not isinstance(mime_type, str) or not (MIME_RE.fullmatch(mime_type) or SCHEME_RE.fullmatch(mime_type)):
-            raise ValueError(f"invalid XDG MIME type or handler: {mime_type!r}")
-        if desktop_file is not None and (
-            not isinstance(desktop_file, str) or not DESKTOP_RE.fullmatch(desktop_file)
-        ):
-            raise ValueError(f"invalid XDG desktop entry for {mime_type!r}: {desktop_file!r}")
+    _validate_xdg_defaults(
+        value.get("xdg_defaults", {}),
+        "preferences.json.xdg_defaults",
+        allow_null=True,
+    )
     _require_object(value.get("keybindings", {}), "preferences.json.keybindings")
     return value
 
