@@ -41,14 +41,18 @@ atomic.
 Account context is resolved at runtime using the OS account database.
 
 - An unprivileged process may target only its own account.
-- A privileged Calamares job may pass a numeric --target-uid for the account
-  selected in the UI.
-- A UID is transient input and is never persisted.
+- A root-escalated process may target its original caller by default.
+- Cross-account preference changes require the original caller to belong to
+  the wheel or sudo administrator group.
+- The original caller is resolved from PKEXEC_UID or SUDO_UID when available.
+  A direct root invocation is treated as administrator-level access.
+- A target UID is transient input and is never persisted.
 - Root is not a desktop-preferences target.
 - --startup always uses the current logged-in account and rejects root.
 
-This lets administrators configure other accounts while ordinary users can
-configure only themselves.
+This prevents a non-admin user from gaining cross-account preference access
+merely because Calamares or n0ct-setup was elevated for a privileged operation.
+Administrators can still select other local accounts.
 
 ## Session startup
 

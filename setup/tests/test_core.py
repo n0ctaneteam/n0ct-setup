@@ -1,5 +1,6 @@
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -162,17 +163,76 @@ class ProfileTests(unittest.TestCase):
 
 
 class UserContextTests(unittest.TestCase):
-    def test_non_root_cannot_target_another_uid(self):
+    @staticmethod
+    def fake_account(uid, name=None, gid=1000, home=None):
+        return SimpleNamespace(
+            pw_uid=uid,
+            pw_gid=gid,
+            pw_name=name or f"test{uid}",
+            pw_dir=home or f"/home/test{uid}",
+        )
+
+    def test_unprivileged_user_cannot_target_another_uid(self):
         with patch("n0ct_setup.users.os.getuid", return_value=1000), patch(
             "n0ct_setup.users.os.geteuid", return_value=1000
-        ):
+        ), patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(PermissionError):
                 resolve_user_context(1001)
 
-    def test_root_is_not_a_preferences_target(self):
+    def test_root_cannot_have_desktop_preferences(self):
         with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
             "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(PermissionError):
+                resolve_user_context(0)
+
+    def test_root_escalated_from_non_admin_can_edit_only_the_invoker(self):
+        account = self.fake_account(1000, "ordinary")
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"SUDO_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=account
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=KeyError
         ):
+            own = resolve_user_context()
+            self.assertEqual(own.uid, 1000)
+            with self.assertRaises(PermissionError):
+                resolve_user_context(1001)
+
+    def test_root_escalated_from_wheel_admin_can_edit_another_account(self):
+        admin = self.fake_account(1000, "admin", gid=1000)
+        target = self.fake_account(1001, "target", gid=1001)
+        accounts = {1000: admin, 1001: target}
+
+        def get_account(uid):
+            return accounts[uid]
+
+        def get_group(name):
+            if name == "wheel":
+                return SimpleNamespace(gr_gid=10)
+            raise KeyError(name)
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"PKEXEC_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", side_effect=get_account
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000, 10]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=get_group
+        ):
+            context = resolve_user_context(1001)
+            self.assertEqual(context.uid, 1001)
+            self.assertEqual(context.home, Path("/home/target"))
+
+    def test_direct_root_can_manage_accounts_but_not_root_preferences(self):
+        target = self.fake_account(1001, "target")
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=target
+        ):
+            self.assertEqual(resolve_user_context(1001).uid, 1001)
             with self.assertRaises(PermissionError):
                 resolve_user_context(0)
 
