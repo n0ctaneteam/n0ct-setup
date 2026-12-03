@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://n0ctos.org/schemas/preferences.schema.json",
+  "title": "N0ctOS desktop preferences",
+  "description": "Stored inside the owning account's home directory; contains no account identity.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "xdg_defaults", "keybindings"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "xdg_defaults": {"$ref": "#/$defs/xdg_defaults"},
+    "keybindings": {"type": "object"}
+  },
+  "$defs": {
+    "xdg_defaults": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(x-scheme-handler/[A-Za-z0-9.+_-]+|[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+)$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {"type": "null"},
+          {"type": "string", "pattern": "^[A-Za-z0-9_.+-]+\\.desktop$"}
+        ]
+      }
+    }
+  }
+}

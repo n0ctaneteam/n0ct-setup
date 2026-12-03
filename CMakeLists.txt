@@ -675,6 +675,7 @@ if(WITH_PYBIND11)
     add_subdirectory(3rdparty/pybind11)
 endif()
 add_subdirectory(src)
+add_subdirectory(setup)
 
 add_feature_info(Python ${WITH_PYTHON} "Python job modules")
 add_feature_info(Pybind11 ${WITH_PYBIND11} "Python using bundled pybind11")

@@ -1,0 +1,143 @@
+"""Command-line interface for n0ct-setup."""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .catalog import export_catalog
+from .engine import apply_template, build_plan
+from .paths import SCHEMA_DIR
+from .startup import run_startup
+from .store import ConfigStore
+from .users import resolve_user_context
+from .validation import empty_preferences, load_json, validate_template
+
+
+def _schemas() -> dict:
+    source_schemas = Path(__file__).resolve().parent.parent / "schemas"
+    root = source_schemas if source_schemas.is_dir() else SCHEMA_DIR
+    return {
+        "system": root / "system.schema.json",
+        "preferences": root / "preferences.schema.json",
+        "template": root / "template.schema.json",
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="n0ct-setup",
+        description="N0ctOS configuration and deployment engine",
+        epilog=(
+            "Custom keybinding editing is not available in the CLI; "
+            "use the Calamares graphical configurator. A validated template "
+            "created by that frontend can still be applied here."
+        ),
+    )
+    parser.add_argument("--version", action="version", version=f"n0ct-setup {__version__}")
+    parser.add_argument("--startup", action="store_true", help="reconcile system state and this desktop user's preferences")
+    parser.add_argument("--dry-run", action="store_true", help="preview startup or apply operations")
+    commands = parser.add_subparsers(dest="command")
+
+    catalog = commands.add_parser("catalog", help="export the configuration catalog")
+    catalog.add_argument("--json", action="store_true", required=True)
+
+    schema = commands.add_parser("schema", help="export a JSON schema")
+    schema.add_argument("kind", choices=("system", "preferences", "template"))
+    schema.add_argument("--json", action="store_true", required=True)
+
+    validate = commands.add_parser("validate", help="validate a configuration template")
+    validate.add_argument("template", type=Path)
+    validate.add_argument("--json", action="store_true")
+
+    plan = commands.add_parser("plan", help="resolve a template without applying it")
+    plan.add_argument("template", type=Path)
+    plan.add_argument("--json", action="store_true")
+
+    apply = commands.add_parser("apply", help="apply a validated configuration template")
+    apply.add_argument("template", type=Path)
+    apply.add_argument("--target-uid", type=int, help="transient target account UID for preferences; never stored")
+
+    status = commands.add_parser("status", help="show stored N0ctOS configuration")
+    status.add_argument("--json", action="store_true")
+    status.add_argument("--target-uid", type=int, help="transient target account UID for preferences")
+
+    commands.add_parser("configure", help="show CLI configuration capabilities")
+    return parser
+
+
+def _emit(value, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(value, indent=2, sort_keys=True))
+    else:
+        print(value)
+
+
+def _status(target_uid: int | None) -> dict:
+    store = ConfigStore()
+    system, system_exists = store.load_system()
+    preferences = empty_preferences()
+    preferences_exists = False
+    try:
+        context = resolve_user_context(target_uid)
+        preferences, preferences_exists = store.load_preferences(context)
+    except PermissionError:
+        if target_uid is not None:
+            raise
+    return {
+        "system_configured": system_exists,
+        "system": system,
+        "preferences_configured": preferences_exists,
+        "preferences": preferences,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.startup:
+            if args.command:
+                parser.error("--startup cannot be combined with another command")
+            for result in run_startup(dry_run=args.dry_run):
+                print(result)
+            return 0
+        if args.command == "catalog":
+            _emit(export_catalog(), True)
+            return 0
+        if args.command == "schema":
+            print(_schemas()[args.kind].read_text(encoding="utf-8"))
+            return 0
+        if args.command == "validate":
+            validate_template(load_json(args.template))
+            result = {"valid": True, "template": str(args.template)}
+            _emit(result, args.json)
+            if not args.json:
+                print("Template is valid.")
+            return 0
+        if args.command == "plan":
+            _emit(build_plan(load_json(args.template)), args.json)
+            return 0
+        if args.command == "apply":
+            result = apply_template(load_json(args.template), target_uid=args.target_uid, dry_run=args.dry_run)
+            _emit(result, True)
+            return 0
+        if args.command == "status":
+            _emit(_status(args.target_uid), args.json)
+            if not args.json:
+                print("N0ctOS configuration loaded.")
+            return 0
+        if args.command == "configure":
+            print("Guided CLI selectors are part of the next implementation phase.")
+            print("Custom keybinding editing requires the Calamares graphical configurator.")
+            return 0
+        parser.print_help()
+        print("\nCustom keybinding editing requires the Calamares graphical configurator.")
+        return 0
+    except (ValueError, PermissionError, RuntimeError, OSError) as exc:
+        print(f"n0ct-setup: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

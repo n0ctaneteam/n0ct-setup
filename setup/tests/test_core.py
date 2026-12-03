@@ -1,0 +1,149 @@
+import tempfile
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+from n0ct_setup.catalog import export_catalog
+from n0ct_setup.paths import preferences_path
+from n0ct_setup.store import ConfigStore
+from n0ct_setup.users import resolve_user_context
+from n0ct_setup.validation import (
+    empty_preferences,
+    empty_system_config,
+    validate_preferences,
+    validate_system_config,
+    validate_template,
+)
+from n0ct_setup.xdg import apply_xdg_defaults
+
+
+class CatalogTests(unittest.TestCase):
+    def test_catalog_has_fixed_core_stack(self):
+        catalog = export_catalog()
+        self.assertEqual(catalog["core"]["audio"]["provider"], "pipewire")
+        self.assertEqual(catalog["core"]["bluetooth"]["provider"], "bluez")
+        self.assertEqual(catalog["core"]["network"]["default"], "NetworkManager")
+
+    def test_advanced_domains_and_kernel_default(self):
+        catalog = export_catalog()
+        self.assertTrue(catalog["domains"]["hardware"]["advanced"])
+        self.assertTrue(catalog["domains"]["kernels"]["advanced"])
+        self.assertEqual(catalog["domains"]["kernels"]["default"], ["linux-zen"])
+        self.assertTrue(catalog["domains"]["keybindings"]["frontend_required"])
+
+    def test_excluded_domains_are_not_present(self):
+        domains = export_catalog()["domains"]
+        for excluded in ("skins", "accessibility", "dotfiles"):
+            self.assertNotIn(excluded, domains)
+
+
+class ValidationTests(unittest.TestCase):
+    def test_empty_system_configuration_is_valid(self):
+        self.assertEqual(validate_system_config(empty_system_config())["schema_version"], 1)
+
+    def test_empty_preferences_are_valid(self):
+        self.assertEqual(validate_preferences(empty_preferences())["xdg_defaults"], {})
+
+    def test_rejects_account_identity_in_preferences(self):
+        value = empty_preferences()
+        value["username"] = "must-not-be-persisted"
+        with self.assertRaisesRegex(ValueError, "identity field"):
+            validate_preferences(value)
+
+    def test_rejects_nested_identity_in_template(self):
+        value = {
+            "schema_version": 1,
+            "system": {"settings": {"home": "/home/example"}},
+            "preferences": {},
+        }
+        with self.assertRaisesRegex(ValueError, "identity field"):
+            validate_template(value)
+
+    def test_rejects_unknown_domain_selection(self):
+        value = {
+            "schema_version": 1,
+            "system": {"add": {"sessions": ["not-in-catalog"]}},
+            "preferences": {},
+        }
+        with self.assertRaisesRegex(ValueError, "unknown sessions"):
+            validate_template(value)
+
+
+class UserContextTests(unittest.TestCase):
+    def test_non_root_cannot_target_another_uid(self):
+        with patch("n0ct_setup.users.os.getuid", return_value=1000), patch(
+            "n0ct_setup.users.os.geteuid", return_value=1000
+        ):
+            with self.assertRaises(PermissionError):
+                resolve_user_context(1001)
+
+    def test_root_is_not_a_preferences_target(self):
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ):
+            with self.assertRaises(PermissionError):
+                resolve_user_context(0)
+
+
+class XdgTests(unittest.TestCase):
+    def test_applies_defaults_without_shell(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            applications = home / ".local/share/applications"
+            applications.mkdir(parents=True)
+            (applications / "browser.desktop").write_text("[Desktop Entry]\n")
+            calls = []
+
+            def fake_run(command, **kwargs):
+                calls.append((command, kwargs))
+                class Result:
+                    returncode = 0
+                    stdout = ""
+                    stderr = ""
+                return Result()
+
+            with patch("n0ct_setup.xdg.shutil.which", return_value="/usr/bin/xdg-mime"):
+                result = apply_xdg_defaults(
+                    {"x-scheme-handler/https": "browser.desktop"},
+                    home,
+                    runner=fake_run,
+                    environ={"HOME": str(home)},
+                )
+
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(
+                calls[0][0],
+                ["/usr/bin/xdg-mime", "default", "browser.desktop", "x-scheme-handler/https"],
+            )
+            self.assertIn("set x-scheme-handler/https", result[0])
+
+    def test_skips_missing_desktop_entry(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch("n0ct_setup.xdg.shutil.which", return_value="/usr/bin/xdg-mime"):
+                result = apply_xdg_defaults(
+                    {"text/html": "missing.desktop"},
+                    Path(temporary),
+                    runner=lambda *args, **kwargs: self.fail("must not run"),
+                )
+            self.assertIn("skipped", result[0])
+
+
+class StoreTests(unittest.TestCase):
+    def test_preferences_path_is_relative_to_home(self):
+        self.assertEqual(
+            preferences_path(Path("/home/test")),
+            Path("/home/test/.config/N0ctOS/data/preferences.json"),
+        )
+
+    def test_system_config_round_trip(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "system.json"
+            store = ConfigStore(path)
+            store.save_system(empty_system_config())
+            loaded, exists = store.load_system()
+            self.assertTrue(exists)
+            self.assertEqual(loaded, empty_system_config())
+
+
+if __name__ == "__main__":
+    unittest.main()

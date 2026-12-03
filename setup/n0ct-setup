@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""N0ctOS setup engine entry point."""
+from pathlib import Path
+import sys
+
+_here = Path(__file__).resolve().parent
+for _candidate in (
+    _here,
+    _here.parent / "share" / "N0ctOS" / "setup" / "python",
+    Path("/usr/share/N0ctOS/setup/python"),
+):
+    if (_candidate / "n0ct_setup").is_dir():
+        sys.path.insert(0, str(_candidate))
+        break
+
+from n0ct_setup.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())
