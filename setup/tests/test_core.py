@@ -155,6 +155,13 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("dont-chroot: true", profile)
         self.assertIn("oem-setup: true", profile)
 
+    def test_modify_profile_runs_n0ctosusers_view_and_jobs(self):
+        root = Path(__file__).resolve().parents[2]
+        profile = (root / "configs/modify/settings.conf").read_text(encoding="utf-8")
+        sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
+        self.assertEqual(sequence.count("n0ctosusers"), 2)
+        self.assertIn("- n0ctosusers", sequence)
+
     def test_install_profile_retains_partition_and_bootloader_steps(self):
         root = Path(__file__).resolve().parents[2]
         profile = (root / "configs/install/settings.conf").read_text(encoding="utf-8")

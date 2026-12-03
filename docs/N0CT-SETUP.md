@@ -55,6 +55,26 @@ This prevents a non-admin user from gaining cross-account preference access
 merely because Calamares or n0ct-setup was elevated for a privileged operation.
 Administrators can still select other local accounts.
 
+## Modify-mode account defaults page
+
+Modify mode includes the `n0ctosusers` Calamares view step. It consumes
+`n0ct-setup accounts --json` to populate the account selector and
+`n0ct-setup status --json --target-uid UID` to read the selected account's
+preferences. The endpoint returns only the accounts the caller may select:
+administrators can select ordinary local accounts, while non-admin callers
+see only their own account.
+
+The page currently edits common XDG application defaults. Installed desktop
+entries are discovered from the selected account's local applications
+directory and the system application directories. Changes remain in memory
+while the page is open and are saved in the Modify execution phase by
+`n0ct-setup apply`.
+
+The selected UID exists only in Calamares memory and as a process argument.
+The temporary JSON template contains preference values only; it does not
+contain account names, UIDs, GIDs or home paths. Adding and changing account
+credentials is a separate part of the account-management implementation.
+
 ## Session startup
 
 Run n0ct-setup --startup from the per-user desktop-session startup helper.
