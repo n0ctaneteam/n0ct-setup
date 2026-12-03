@@ -211,13 +211,19 @@ class AccountOperationTests(unittest.TestCase):
             lookups = iter((KeyError("missing"), account))
             calls = []
 
+            def get_account(_username):
+                value = next(lookups)
+                if isinstance(value, BaseException):
+                    raise value
+                return value
+
             def fake_runner(command, **kwargs):
                 calls.append((command, kwargs))
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
 
             with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
                 "n0ct_setup.account_ops.pwd.getpwnam",
-                side_effect=lambda _username: next(lookups),
+                side_effect=get_account,
             ), patch(
                 "n0ct_setup.account_ops.grp.getgrnam",
                 return_value=SimpleNamespace(gr_gid=10),
