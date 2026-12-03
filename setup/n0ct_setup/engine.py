@@ -68,17 +68,21 @@ def apply_template(
     system_config, _ = store.load_system()
     preferences = store.load_preferences(context)[0] if context is not None else None
 
+    dispatcher_kwargs = {}
+    if patches_dir is not None:
+        dispatcher_kwargs["patches_dir"] = patches_dir
+    if patch_runner is not None:
+        dispatcher_kwargs["runner"] = patch_runner
+
     if dry_run:
+        # Ask n0ct-patch for its own diff/package preview too. No state is saved.
+        if plan["patches"]:
+            dispatch_explicit_batch(plan["patches"], dry_run=True, **dispatcher_kwargs)
         plan["dry_run"] = True
         return plan
 
     if plan["patches"]:
-        kwargs = {}
-        if patches_dir is not None:
-            kwargs["patches_dir"] = patches_dir
-        if patch_runner is not None:
-            kwargs["runner"] = patch_runner
-        dispatch_explicit_batch(plan["patches"], **kwargs)
+        dispatch_explicit_batch(plan["patches"], **dispatcher_kwargs)
 
     if has_system_changes:
         installed = system_config["installed"]

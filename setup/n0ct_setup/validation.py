@@ -12,9 +12,13 @@ SYSTEM_DOMAINS = tuple(
     if definition["scope"] == "system"
 )
 IDENTITY_KEYS = {
-    "user", "users", "uid", "gid", "username", "user_name",
-    "home", "home_dir", "target_user", "target_uid", "account", "accounts", "owner",
+    "user", "users", "uid", "user_id", "gid", "username", "user_name",
+    "home", "home_dir", "homepath", "homedir", "target_user", "target_uid",
+    "account", "accounts", "accountname", "owner",
+    "fullname", "realname", "displayname", "login", "loginname",
+    "email", "useremail",
 }
+HOME_PATH_RE = re.compile(r"^(?:/home/[^/]+(?:/|$)|/run/user/[0-9]+(?:/|$)|~(?:/|$))")
 MIME_RE = re.compile(r"^[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+$")
 SCHEME_RE = re.compile(r"^x-scheme-handler/[A-Za-z0-9.+_-]+$")
 DESKTOP_RE = re.compile(r"^[A-Za-z0-9_.+-]+\.desktop$")
@@ -30,6 +34,8 @@ def _reject_identity_fields(value: Any, location: str = "$") -> None:
     elif isinstance(value, list):
         for index, nested in enumerate(value):
             _reject_identity_fields(nested, f"{location}[{index}]")
+    elif isinstance(value, str) and HOME_PATH_RE.match(value.strip()):
+        raise ValueError(f"{location}: account-specific home/runtime paths are not allowed in configuration")
 
 
 def _require_object(value: Any, name: str) -> dict:

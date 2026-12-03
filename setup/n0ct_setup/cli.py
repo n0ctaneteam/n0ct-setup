@@ -1,6 +1,7 @@
 """Command-line interface for n0ct-setup."""
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -134,6 +135,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         print("\nCustom keybinding editing requires the Calamares graphical configurator.")
         return 0
+    except subprocess.CalledProcessError as exc:
+        print(f"n0ct-setup: external operation failed with exit status {exc.returncode}", file=sys.stderr)
+        return 1
     except (ValueError, PermissionError, RuntimeError, OSError) as exc:
         print(f"n0ct-setup: {exc}", file=sys.stderr)
         return 1

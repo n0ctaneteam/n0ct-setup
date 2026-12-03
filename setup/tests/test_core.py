@@ -59,6 +59,12 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "identity field"):
             validate_template(value)
 
+    def test_rejects_home_path_even_when_nested_under_an_unrelated_key(self):
+        value = empty_system_config()
+        value["settings"]["cache_path"] = "/home/someone/.cache"
+        with self.assertRaisesRegex(ValueError, "home/runtime paths"):
+            validate_system_config(value)
+
     def test_rejects_unknown_domain_selection(self):
         value = {
             "schema_version": 1,

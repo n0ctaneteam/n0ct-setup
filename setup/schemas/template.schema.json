@@ -4,7 +4,7 @@
   "title": "N0ctOS setup template",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "system", "preferences"],
+  "required": ["schema_version"],
   "properties": {
     "schema_version": {"const": 1},
     "system": {
@@ -20,12 +20,24 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "xdg_defaults": {"$ref": "preferences.schema.json#/$defs/xdg_defaults"},
+        "xdg_defaults": {"$ref": "#/$defs/xdg_defaults"},
         "keybindings": {"type": "object"}
       }
     }
   },
   "$defs": {
+    "xdg_defaults": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(x-scheme-handler/[A-Za-z0-9.+_-]+|[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+)$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {"type": "null"},
+          {"type": "string", "pattern": "^[A-Za-z0-9_.+-]+\\.desktop$"}
+        ]
+      }
+    },
     "selections": {
       "type": "object",
       "additionalProperties": false,
