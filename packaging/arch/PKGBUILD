@@ -18,6 +18,9 @@ depends=(
     'icu'
     'python'
     'python-jsonschema'
+    'python-pyyaml'
+    'python-toml'
+    'parted'
 )
 makedepends=(
     'cmake'
