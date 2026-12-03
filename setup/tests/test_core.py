@@ -203,7 +203,7 @@ class UserContextTests(unittest.TestCase):
 
     def test_root_escalated_from_wheel_admin_can_edit_another_account(self):
         admin = self.fake_account(1000, "admin", gid=1000)
-        target = self.fake_account(1001, "target", gid=1001)
+        target = self.fake_account(1001, "target", gid=1001, home="/home/target")
         accounts = {1000: admin, 1001: target}
 
         def get_account(uid):
