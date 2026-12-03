@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: yum install -y git-core jq curl
       - name: "prepare source"
-        uses: calamares/actions/generic-checkout@v5
+        uses: actions/checkout@v4
       - name: "install dependencies"
         shell: bash
         run: ./ci/deps-fedora-qt6.sh
