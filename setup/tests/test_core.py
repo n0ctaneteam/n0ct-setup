@@ -9,7 +9,7 @@ from n0ct_setup.catalog import export_catalog
 from n0ct_setup.hardware import detect_hardware
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
-from n0ct_setup.users import list_accessible_accounts, require_administrator_caller, resolve_user_context
+from n0ct_setup.users import UserContext, list_accessible_accounts, require_administrator_caller, resolve_user_context
 from n0ct_setup.validation import (
     empty_preferences,
     empty_system_config,
@@ -178,6 +178,61 @@ class ProfileTests(unittest.TestCase):
         profile = (root / "configs/install/settings.conf").read_text(encoding="utf-8")
         self.assertIn("- partition", profile)
         self.assertIn("- bootloader", profile)
+
+
+class SystemApplyAuthorizationTests(unittest.TestCase):
+    def test_self_only_preference_update_does_not_require_admin(self):
+        class Store:
+            def __init__(self):
+                self.saved_preferences = None
+
+            def load_system(self):
+                return empty_system_config(), False
+
+            def load_preferences(self, context):
+                return empty_preferences(), False
+
+            def save_preferences(self, value, context):
+                self.saved_preferences = (value, context)
+
+        context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {},
+            "preferences": {
+                "xdg_defaults": {"text/html": "browser.desktop"},
+            },
+        }
+
+        with patch("n0ct_setup.engine.resolve_user_context", return_value=context), patch(
+            "n0ct_setup.engine.require_administrator_caller",
+            side_effect=AssertionError("self-only preference updates must not require admin"),
+        ):
+            result = apply_template(template, store=store, target_uid=context.uid)
+
+        self.assertFalse(result["dry_run"])
+        self.assertEqual(
+            store.saved_preferences[0]["xdg_defaults"]["text/html"],
+            "browser.desktop",
+        )
+        self.assertEqual(store.saved_preferences[1], context)
+
+    def test_system_changes_require_authorized_admin_caller(self):
+        sessions = export_catalog()["domains"]["sessions"]["options"]
+        selected_session = next(iter(sessions))
+        template = {
+            "schema_version": 1,
+            "system": {"add": {"sessions": [selected_session]}},
+            "preferences": {},
+        }
+
+        with patch(
+            "n0ct_setup.engine.require_administrator_caller",
+            side_effect=PermissionError("caller is not an administrator"),
+        ):
+            with self.assertRaisesRegex(PermissionError, "not an administrator"):
+                apply_template(template, store=object())
 
 
 class AccountOperationTests(unittest.TestCase):

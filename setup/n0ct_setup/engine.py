@@ -1,11 +1,10 @@
 """Template planning and application."""
 from copy import deepcopy
-import os
 
 from .catalog import CONFIG
 from .patches import dispatch_explicit_batch
 from .store import ConfigStore
-from .users import resolve_user_context
+from .users import require_administrator_caller, resolve_user_context
 from .validation import SYSTEM_DOMAINS, validate_template
 
 
@@ -61,8 +60,8 @@ def apply_template(
     preference_changes = plan["preference_changes"]
     has_preference_changes = bool(preference_changes)
 
-    if has_system_changes and not dry_run and os.geteuid() != 0:
-        raise PermissionError("system configuration changes require administrator privileges")
+    if has_system_changes and not dry_run:
+        require_administrator_caller()
 
     context = resolve_user_context(target_uid) if has_preference_changes else None
     system_config, _ = store.load_system()

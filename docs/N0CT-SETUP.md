@@ -42,8 +42,9 @@ Account context is resolved at runtime using the OS account database.
 
 - An unprivileged process may target only its own account.
 - A root-escalated process may target its original caller by default.
-- Cross-account preference changes require the original caller to belong to
-  the wheel or sudo administrator group.
+- Cross-account preference changes, system configuration changes and
+  account creation require the original caller to belong to the wheel or sudo
+  administrator group.
 - The original caller is resolved from PKEXEC_UID or SUDO_UID when available.
   A direct root invocation is treated as administrator-level access.
 - A target UID is transient input and is never persisted.
