@@ -50,6 +50,30 @@ Account context is resolved at runtime using the OS account database.
 This lets administrators configure other accounts while ordinary users can
 configure only themselves.
 
+## Fresh-install disk protection
+
+When Calamares is launched from an installed N0ctOS system (ID=n0ctos) and
+the user chooses **Install N0ctOS**, the partition backend protects the disks
+that currently contain /, /boot, /boot/efi and /efi.
+
+The guard resolves mounted sources with findmnt, follows encrypted/LVM and
+other block-device dependencies with lsblk, and protects the complete
+parent-device chain. It blocks partition changes on those devices, selected
+bootloader destinations on those devices, and reuse of those devices for the
+new installation's root or EFI mountpoints. This is intentionally
+conservative: it protects the parent disk, not only the individual mounted
+partition.
+
+The normal partition-page requirement blocks the user before execution. A
+second guard job is placed at the beginning of the partition job list as a
+backstop; if the plan is unsafe, no partition jobs are queued. If the running
+root/EFI device chain cannot be identified, disk changes are blocked rather
+than guessed.
+
+This guard does not run for the live ISO profile (ID=n0ctos-iso) or Modify
+mode (oem-setup: true). Modify mode has no partitioning, mounting,
+filesystem-formatting or bootloader-installation stages.
+
 ## Session startup
 
 Run n0ct-setup --startup from the per-user desktop-session startup helper.

@@ -13,6 +13,8 @@
 
 #include "core/PartitionCoreModule.h"
 
+#include "Settings.h"
+
 #include "core/BootLoaderModel.h"
 #include "core/ColorUtils.h"
 #include "core/DeviceList.h"
@@ -58,14 +60,276 @@
 #include <kpmcore/fs/lvm2_pv.h>
 
 // Qt
+#include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QFutureWatcher>
+#include <QProcess>
+#include <QSet>
 #include <QStandardItemModel>
 #include <QtConcurrent/QtConcurrent>
+
+#include <utility>
 
 using Calamares::Partition::isPartitionFreeSpace;
 using Calamares::Partition::isPartitionNew;
 using Calamares::Partition::PartitionIterator;
+
+namespace
+{
+QString
+runningOsId()
+{
+    QFile file( QStringLiteral( "/etc/os-release" ) );
+    if ( !file.open( QIODevice::ReadOnly | QIODevice::Text ) )
+    {
+        return {};
+    }
+
+    while ( !file.atEnd() )
+    {
+        const QString line = QString::fromUtf8( file.readLine() ).trimmed();
+        if ( !line.startsWith( QStringLiteral( "ID=" ) ) )
+        {
+            continue;
+        }
+
+        QString value = line.mid( 3 ).trimmed();
+        if ( value.size() >= 2
+             && ( ( value.startsWith( '"' ) && value.endsWith( '"' ) )
+                  || ( value.startsWith( '\'' ) && value.endsWith( '\'' ) ) ) )
+        {
+            value = value.mid( 1, value.size() - 2 );
+        }
+        return value;
+    }
+
+    return {};
+}
+
+QStringList
+runCommandLines( const QString& program, const QStringList& arguments, bool* succeeded )
+{
+    QProcess process;
+    process.start( program, arguments );
+
+    if ( !process.waitForStarted( 3000 ) || !process.waitForFinished( 5000 ) )
+    {
+        process.kill();
+        process.waitForFinished();
+        if ( succeeded )
+        {
+            *succeeded = false;
+        }
+        return {};
+    }
+
+    const bool ok = process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+    if ( succeeded )
+    {
+        *succeeded = ok;
+    }
+    if ( !ok )
+    {
+        return {};
+    }
+
+    return QString::fromLocal8Bit( process.readAllStandardOutput() )
+        .split( QLatin1Char( '\n' ), Qt::SkipEmptyParts );
+}
+
+QString
+canonicalBlockPath( QString path )
+{
+    path = path.trimmed();
+
+    // findmnt may append a Btrfs subvolume or filesystem root in brackets.
+    const auto bracket = path.indexOf( QLatin1Char( '[' ) );
+    if ( bracket >= 0 )
+    {
+        path.truncate( bracket );
+    }
+
+    if ( path.startsWith( QStringLiteral( "UUID=" ) ) )
+    {
+        path = QStringLiteral( "/dev/disk/by-uuid/" ) + path.mid( 5 );
+    }
+    else if ( path.startsWith( QStringLiteral( "PARTUUID=" ) ) )
+    {
+        path = QStringLiteral( "/dev/disk/by-partuuid/" ) + path.mid( 9 );
+    }
+    else if ( path.startsWith( QStringLiteral( "LABEL=" ) ) )
+    {
+        path = QStringLiteral( "/dev/disk/by-label/" ) + path.mid( 6 );
+    }
+
+    if ( !path.startsWith( QStringLiteral( "/dev/" ) ) )
+    {
+        return {};
+    }
+
+    const QString canonical = QFileInfo( path ).canonicalFilePath();
+    return canonical.isEmpty() ? path : canonical;
+}
+
+QStringList
+blockDeviceTree( const QString& source, bool* succeeded )
+{
+    const QString blockPath = canonicalBlockPath( source );
+    if ( blockPath.isEmpty() )
+    {
+        if ( succeeded )
+        {
+            *succeeded = false;
+        }
+        return {};
+    }
+
+    bool commandSucceeded = false;
+    const QStringList rows = runCommandLines(
+        QStringLiteral( "lsblk" ),
+        { QStringLiteral( "--inverse" ),
+          QStringLiteral( "--list" ),
+          QStringLiteral( "--noheadings" ),
+          QStringLiteral( "--paths" ),
+          QStringLiteral( "--output" ),
+          QStringLiteral( "NAME" ),
+          blockPath },
+        &commandSucceeded );
+
+    QStringList result;
+    if ( commandSucceeded )
+    {
+        result.reserve( rows.size() + 1 );
+        for ( const QString& row : rows )
+        {
+            const QString canonical = canonicalBlockPath( row );
+            if ( !canonical.isEmpty() && !result.contains( canonical ) )
+            {
+                result.append( canonical );
+            }
+        }
+        if ( !result.contains( blockPath ) )
+        {
+            result.append( blockPath );
+        }
+    }
+
+    if ( succeeded )
+    {
+        *succeeded = commandSucceeded && !result.isEmpty();
+    }
+    return result;
+}
+
+QString
+mountedSource( const QString& mountPoint, bool* succeeded )
+{
+    const QStringList rows = runCommandLines(
+        QStringLiteral( "findmnt" ),
+        { QStringLiteral( "--noheadings" ),
+          QStringLiteral( "--raw" ),
+          QStringLiteral( "--output" ),
+          QStringLiteral( "SOURCE" ),
+          QStringLiteral( "--target" ),
+          mountPoint },
+        succeeded );
+    return rows.isEmpty() ? QString() : rows.first().trimmed();
+}
+
+QSet< QString >
+protectedRunningSystemDevices( QStringList* errors )
+{
+    QSet< QString > protectedDevices;
+    const QStringList mountPoints = {
+        QStringLiteral( "/" ),
+        QStringLiteral( "/boot" ),
+        QStringLiteral( "/boot/efi" ),
+        QStringLiteral( "/efi" )
+    };
+
+    for ( const QString& mountPoint : mountPoints )
+    {
+        if ( mountPoint != QStringLiteral( "/" ) && !QFileInfo::exists( mountPoint ) )
+        {
+            continue;
+        }
+
+        bool mountResolved = false;
+        const QString source = mountedSource( mountPoint, &mountResolved );
+        if ( !mountResolved || source.isEmpty() )
+        {
+            errors->append(
+                QCoreApplication::translate( "PartitionCoreModule",
+                                             "Could not determine which device backs %1." )
+                    .arg( mountPoint ) );
+            continue;
+        }
+
+        bool treeResolved = false;
+        const QStringList tree = blockDeviceTree( source, &treeResolved );
+        if ( !treeResolved )
+        {
+            errors->append(
+                QCoreApplication::translate( "PartitionCoreModule",
+                                             "Could not resolve the block-device chain for %1 (%2)." )
+                    .arg( mountPoint, source ) );
+            continue;
+        }
+
+        for ( const QString& device : tree )
+        {
+            protectedDevices.insert( device );
+        }
+    }
+
+    return protectedDevices;
+}
+
+bool
+intersectsProtectedDevices( const QStringList& deviceTree, const QSet< QString >& protectedDevices )
+{
+    for ( const QString& device : deviceTree )
+    {
+        if ( protectedDevices.contains( device ) )
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+class RunningSystemDiskGuardJob final : public Calamares::Job
+{
+public:
+    explicit RunningSystemDiskGuardJob( QString details )
+        : m_details( std::move( details ) )
+    {
+    }
+
+    QString prettyName() const override
+    {
+        return QCoreApplication::translate( "PartitionCoreModule", "Protect the running N0ctOS system" );
+    }
+
+    QString prettyStatusMessage() const override
+    {
+        return QCoreApplication::translate( "PartitionCoreModule", "Checking protected system disks…" );
+    }
+
+    Calamares::JobResult exec() override
+    {
+        return Calamares::JobResult::error(
+            QCoreApplication::translate( "PartitionCoreModule",
+                                         "This install plan would modify a disk used by the running N0ctOS system." ),
+            m_details );
+    }
+
+private:
+    QString m_details;
+};
+}  // namespace
 
 PartitionCoreModule::RefreshHelper::RefreshHelper( PartitionCoreModule* module )
     : m_module( module )
@@ -646,6 +910,15 @@ findEssentialLVs( const QList< PartitionCoreModule::DeviceInfo* >& infos )
 Calamares::JobList
 PartitionCoreModule::jobs( const Config* config ) const
 {
+    const QStringList protectionIssues = runningSystemProtectionIssues();
+    if ( !protectionIssues.isEmpty() )
+    {
+        // This is the execution-time backstop. checkRequirements() blocks the
+        // normal UI path; returning only this failing job prevents queued disk
+        // operations if another caller ever bypasses the page validation.
+        return { Calamares::job_ptr( new RunningSystemDiskGuardJob( protectionIssues.join( QLatin1Char( '\n' ) ) ) ) };
+    }
+
     Calamares::JobList lst;
     QList< Device* > devices;
 
@@ -696,6 +969,137 @@ PartitionCoreModule::jobs( const Config* config ) const
     lst << automountControl;
 
     return lst;
+}
+
+QStringList
+PartitionCoreModule::runningSystemProtectionIssues() const
+{
+    const auto* settings = Calamares::Settings::instance();
+
+    // Only a fresh install launched from an installed N0ctOS session needs
+    // this guard. The ISO profile is ID=n0ctos-iso; Modify has oem-setup set.
+    if ( runningOsId() != QStringLiteral( "n0ctos" ) || ( settings && settings->isSetupMode() ) )
+    {
+        return {};
+    }
+
+    QStringList issues;
+    const QSet< QString > protectedDevices = protectedRunningSystemDevices( &issues );
+    if ( protectedDevices.isEmpty() )
+    {
+        issues.append(
+            QCoreApplication::translate(
+                "PartitionCoreModule",
+                "The running N0ctOS root and EFI devices could not be verified. Disk changes are blocked for safety." ) );
+        return issues;
+    }
+
+    const QStringList protectedMountPoints = {
+        QStringLiteral( "/" ),
+        QStringLiteral( "/boot" ),
+        QStringLiteral( "/boot/efi" ),
+        QStringLiteral( "/efi" )
+    };
+
+    for ( const DeviceInfo* info : m_deviceInfos )
+    {
+        QStringList plannedProtectedMounts;
+        for ( auto it = PartitionIterator::begin( info->device.data() );
+              it != PartitionIterator::end( info->device.data() );
+              ++it )
+        {
+            const QString mountPoint = PartitionInfo::mountPoint( *it );
+            if ( protectedMountPoints.contains( mountPoint ) )
+            {
+                plannedProtectedMounts.append( mountPoint );
+            }
+        }
+
+        const bool deviceHasChanges = info->isDirty();
+        if ( !deviceHasChanges && plannedProtectedMounts.isEmpty() )
+        {
+            continue;
+        }
+
+        bool selectedTreeResolved = false;
+        const QStringList selectedTree = blockDeviceTree(
+            info->device->deviceNode(), &selectedTreeResolved );
+        if ( !selectedTreeResolved )
+        {
+            issues.append(
+                QCoreApplication::translate( "PartitionCoreModule",
+                                             "Could not verify the selected disk %1." )
+                    .arg( info->device->deviceNode() ) );
+            continue;
+        }
+
+        if ( intersectsProtectedDevices( selectedTree, protectedDevices ) )
+        {
+            if ( deviceHasChanges )
+            {
+                issues.append(
+                    QCoreApplication::translate(
+                        "PartitionCoreModule",
+                        "Partition changes target %1, which contains the running N0ctOS root or EFI system." )
+                        .arg( info->device->deviceNode() ) );
+            }
+
+            if ( !plannedProtectedMounts.isEmpty() )
+            {
+                issues.append(
+                    QCoreApplication::translate(
+                        "PartitionCoreModule",
+                        "The running system disk %1 is selected for the new installation at mountpoint(s): %2." )
+                        .arg( info->device->deviceNode(), plannedProtectedMounts.join( QStringLiteral( ", " ) ) ) );
+            }
+        }
+    }
+    if ( !m_bootLoaderInstallPath.isEmpty() )
+    {
+        QString bootTarget = m_bootLoaderInstallPath;
+        if ( !bootTarget.startsWith( QStringLiteral( "/dev/" ) ) )
+        {
+            bool mountResolved = false;
+            const QString source = mountedSource( bootTarget, &mountResolved );
+            if ( mountResolved )
+            {
+                bootTarget = source;
+            }
+            else
+            {
+                issues.append(
+                    QCoreApplication::translate(
+                        "PartitionCoreModule",
+                        "Could not verify the selected bootloader destination %1." )
+                        .arg( m_bootLoaderInstallPath ) );
+            }
+        }
+
+        if ( bootTarget.startsWith( QStringLiteral( "/dev/" ) ) )
+        {
+            bool bootTreeResolved = false;
+            const QStringList bootTree = blockDeviceTree( bootTarget, &bootTreeResolved );
+            if ( !bootTreeResolved )
+            {
+                issues.append(
+                    QCoreApplication::translate(
+                        "PartitionCoreModule",
+                        "Could not resolve the selected bootloader destination %1." )
+                        .arg( m_bootLoaderInstallPath ) );
+            }
+            else if ( intersectsProtectedDevices( bootTree, protectedDevices ) )
+            {
+                issues.append(
+                    QCoreApplication::translate(
+                        "PartitionCoreModule",
+                        "The selected bootloader destination %1 belongs to the running N0ctOS system." )
+                        .arg( m_bootLoaderInstallPath ) );
+            }
+        }
+    }
+
+    issues.removeDuplicates();
+    return issues;
 }
 
 bool

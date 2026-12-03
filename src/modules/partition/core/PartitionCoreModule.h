@@ -191,6 +191,9 @@ public:
      */
     Calamares::JobList jobs( const Config* ) const;
 
+    /// @brief Reports disk changes that would overwrite the currently booted N0ctOS.
+    QStringList runningSystemProtectionIssues() const;
+
     bool hasRootMountPoint() const;
 
     QList< Partition* > efiSystemPartitions() const;

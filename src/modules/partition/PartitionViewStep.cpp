@@ -973,6 +973,23 @@ PartitionViewStep::checkRequirements()
 #endif
     } );
 
+    const QStringList protectionIssues = m_core->runningSystemProtectionIssues();
+    if ( !protectionIssues.isEmpty() )
+    {
+        l.append( {
+            QLatin1String( "n0ctos-running-system-protection" ),
+            [] { return tr( "does not modify disks used by the running N0ctOS system." ); },
+            [ protectionIssues ]
+            {
+                return tr( "This install would change a disk that contains the currently running N0ctOS root or EFI system. "
+                           "Choose a different disk, or cancel and use Modify this system.\n\n%1" )
+                    .arg( protectionIssues.join( QLatin1Char( '\n' ) ) );
+            },
+            false,  // satisfied
+            true    // required
+        } );
+    }
+
     return l;
 }
 
