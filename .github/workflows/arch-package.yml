@@ -37,6 +37,22 @@ jobs:
           chown -R builder:builder "$GITHUB_WORKSPACE"
           su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && ./scripts/build-package.sh"
 
+      - name: Verify installed package payload
+        shell: bash
+        run: |
+          package="$(find dist -maxdepth 1 -type f -name '*.pkg.tar.zst' -print -quit)"
+          test -n "$package"
+          contents="$(bsdtar -tf "$package")"
+          grep -Fxq 'usr/bin/n0ct-setup' <<< "$contents"
+          grep -Fxq 'usr/bin/n0ct-setup-ui' <<< "$contents"
+          grep -Fxq 'usr/share/calamares/modules/n0ctosusers.conf' <<< "$contents"
+          grep -Fxq 'usr/share/calamares/settings.conf' <<< "$contents"
+          grep -Fxq 'etc/calamares/n0ctos/install/settings.conf' <<< "$contents"
+          grep -Fxq 'etc/calamares/n0ctos/modify/settings.conf' <<< "$contents"
+          grep -Fxq 'usr/share/polkit-1/actions/io.calamares.calamares.policy' <<< "$contents"
+          grep -Fxq 'usr/lib/n0ctos-setup/python/n0ct_setup/account_ops.py' <<< "$contents"
+          grep -Fxq 'usr/share/n0ctos-setup/schemas/template.schema.json' <<< "$contents"
+
       - name: Upload Arch package
         uses: actions/upload-artifact@v4
         with:
