@@ -256,11 +256,20 @@ class UserContextTests(unittest.TestCase):
             self.fake_account(1002, "daemon", shell="/usr/bin/nologin"),
         ]
 
+        def account_group(name):
+            if name == "wheel":
+                return SimpleNamespace(gr_gid=10)
+            raise KeyError(name)
+
         with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
             "n0ct_setup.users.os.geteuid", return_value=0
-        ), patch.dict("os.environ", {}, clear=True), patch(
-            "n0ct_setup.users.pwd.getpwall", return_value=records
-        ), patch("n0ct_setup.users._minimum_user_uid", return_value=1000):
+        ), patch.dict("os.environ", {"PKEXEC_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=current
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000, 10]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=account_group
+        ), patch("n0ct_setup.users.pwd.getpwall", return_value=records), patch(
+            "n0ct_setup.users._minimum_user_uid", return_value=1000
+        ):
             result = list_accessible_accounts()
 
         self.assertTrue(result["can_manage_others"])
