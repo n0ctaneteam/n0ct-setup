@@ -521,9 +521,10 @@ N0ctOSUsersViewStep::scanAvailableApplications()
 
     for (auto it = m_currentDefaults.cbegin(); it != m_currentDefaults.cend(); ++it)
     {
-        if (!entries.contains(it.value()))
+        const QString desktopId = it.value().toString();
+        if (!desktopId.isEmpty() && !entries.contains(desktopId))
         {
-            entries.insert(it.value(), it.value());
+            entries.insert(desktopId, desktopId);
         }
     }
 

@@ -10,7 +10,7 @@ frontend.
 |---|---|
 | Calamares | UI, install/modify mode, partitioning, bootloader and account-management pages |
 | n0ct-setup | Catalog, templates, validation, detection/resolution/planning, state and patch selection |
-| n0ct-patch | YAML patch interpretation and execution |
+| n0ct-patch | YAML patch interpretation and execution; supplied by N0ctOS and expected on `PATH` |
 | NPK (n0ct-pkg) | Package add/remove/update operations requested by patches |
 
 n0ct-setup does not implement another YAML engine or package manager.
@@ -75,6 +75,26 @@ The temporary JSON template contains preference values only; it does not
 contain account names, UIDs, GIDs or home paths. Adding and changing account
 credentials is a separate part of the account-management implementation.
 
+## Ownership boundary and installation hand-off
+
+N0ctOS owns its base-system installation and the `n0ct-patch` implementation.
+This repository owns the Calamares frontend and the `n0ct-setup` configuration
+backend. It does not implement a second Arch bootstrapper, clone the N0ctOS
+repository, package `n0ct-patch`, or install/deploy that executable.
+
+When a fresh-install configuration is applied, `n0ct-setup` resolves the
+selected patch files and invokes the external `n0ct-patch` executable by name.
+The executable must already be available on `PATH` in the environment where
+the apply job runs. If it is missing, the apply operation fails clearly; this
+repository does not silently download or replace it.
+
+The N0ctOS installation flow is responsible for preparing the target system
+and making its own base installer and patch tooling available. Calamares
+collects the install/configuration choices and runs the relevant `n0ct-setup`
+jobs at the appropriate point in that flow. Modify mode works against the
+already booted N0ctOS system and must not run partitioning, filesystem,
+mounting or bootloader-installation steps.
+
 ## Session startup
 
 Run n0ct-setup --startup from the per-user desktop-session startup helper.
@@ -119,6 +139,30 @@ The --target-uid argument is transient. It is not written to templates,
 system state or preferences. apply --dry-run asks n0ct-patch to render its
 own dry-run summary and diffs, and does not persist configuration state.
 
+## Arch package build
+
+From an Arch Linux development environment:
+
+    scripts/build-package.sh
+
+The script builds an installable Arch package from the current working tree
+and places the resulting `.pkg.tar.zst` file in `dist/`. Without arguments
+it asks once whether to install the built package. Use:
+
+    scripts/build-package.sh -i
+
+to install automatically after a successful build, without an install
+confirmation prompt. The script itself must run as an ordinary user;
+`makepkg` must not run as root. Installation is performed through
+`sudo pacman -U`.
+
+The package contains the Calamares frontend, N0ctOS-specific modules and
+profiles, the `n0ct-setup` Python CLI/backend, and its schemas. The Python
+backend is installed under `/usr/lib/n0ctos-setup/python`, with schemas under
+`/usr/share/n0ctos-setup/schemas`. The N0ctOS tree remains separate under
+`/usr/share/N0ctOS`. The package does **not** include `n0ct-patch`; the N0ctOS
+installation must provide it on `PATH`.
+
 ## Catalog
 
 The single Python CONFIG object in setup/n0ct_setup/catalog.py is the source
@@ -136,7 +180,7 @@ The CLI must explain that custom keybinding editing is unavailable there and
 requires the Calamares graphical frontend. CLI users may still apply a
 validated template created by Calamares.
 
-Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.\n\nDomain option expressions and patch mappings are intentionally the next phase;
+Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.Domain option expressions and patch mappings are intentionally the next phase;
 this commit establishes the contracts and helpers.
 
 ## Patch dispatch

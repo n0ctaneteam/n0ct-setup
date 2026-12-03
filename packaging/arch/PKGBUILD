@@ -1,0 +1,66 @@
+# Maintainer: N0ctOS Team
+pkgname=n0ct-setup
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="N0ctOS graphical installer/configurator and configuration backend"
+arch=('x86_64')
+url="https://github.com/n0ctaneteam/n0ct-setup"
+license=('BSD-2-Clause' 'GPL-3.0-or-later' 'LGPL-2.1-only' 'LGPL-3.0-or-later' 'MIT' 'CC0-1.0' 'CC-BY-4.0')
+depends=(
+    'qt6-base'
+    'qt6-declarative'
+    'qt6-svg'
+    'kcoreaddons'
+    'yaml-cpp'
+    'kpmcore'
+    'polkit-qt6'
+    'libpwquality'
+    'icu'
+    'python'
+    'python-jsonschema'
+)
+makedepends=(
+    'cmake'
+    'ninja'
+    'extra-cmake-modules'
+    'qt6-tools'
+    'boost'
+    'git'
+)
+checkdepends=('python-jsonschema')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cmake -S "$srcdir/n0ct-setup" -B "$srcdir/n0ct-setup/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_SYSCONFDIR=/etc \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_INSTALL_DATADIR=share \
+        -DWITH_QT6=ON \
+        -DWITH_QML=ON \
+        -DWITH_PYTHON=ON \
+        -DWITH_PYBIND11=ON \
+        -DBUILD_TESTING=OFF \
+        -DBUILD_SCHEMA_TESTING=OFF \
+        -DBUILD_CRASH_REPORTING=OFF \
+        -DINSTALL_POLKIT=ON \
+        -DINSTALL_CONFIG=OFF \
+        -DBUILD_APPSTREAM=OFF \
+        -DBUILD_APPDATA=OFF
+
+    cmake --build "$srcdir/n0ct-setup/build" --parallel
+}
+
+check() {
+    PYTHONPATH="$srcdir/n0ct-setup/setup" \
+        python -m unittest discover -s "$srcdir/n0ct-setup/setup/tests" -v
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install "$srcdir/n0ct-setup/build"
+
+    install -d "$pkgdir/usr/share/licenses/$pkgname"
+    cp -a "$srcdir/n0ct-setup/LICENSES/." "$pkgdir/usr/share/licenses/$pkgname/"
+}

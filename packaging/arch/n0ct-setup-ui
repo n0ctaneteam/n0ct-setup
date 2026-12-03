@@ -1,0 +1,3 @@
+#!/bin/sh
+# N0ctOS Setup graphical frontend.
+exec /usr/bin/calamares "$@"
