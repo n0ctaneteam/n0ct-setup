@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from n0ct_setup.account_ops import available_shells, create_local_account
 from n0ct_setup.catalog import export_catalog
+from n0ct_setup.engine import apply_template
 from n0ct_setup.resolver import resolve_selections
 from n0ct_setup.startup import run_startup
 from n0ct_setup.hardware import detect_hardware
