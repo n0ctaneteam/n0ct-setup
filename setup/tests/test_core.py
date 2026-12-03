@@ -9,7 +9,7 @@ from n0ct_setup.catalog import export_catalog
 from n0ct_setup.hardware import detect_hardware
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
-from n0ct_setup.users import list_accessible_accounts, resolve_user_context
+from n0ct_setup.users import list_accessible_accounts, require_administrator_caller, resolve_user_context
 from n0ct_setup.validation import (
     empty_preferences,
     empty_system_config,
@@ -370,6 +370,42 @@ class UserContextTests(unittest.TestCase):
             self.assertEqual(resolve_user_context(1001).uid, 1001)
             with self.assertRaises(PermissionError):
                 resolve_user_context(0)
+
+    def test_account_creation_denied_for_elevated_non_admin(self):
+        caller = self.fake_account(1000, "ordinary")
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"SUDO_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=caller
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=KeyError
+        ):
+            with self.assertRaises(PermissionError):
+                require_administrator_caller()
+
+    def test_account_creation_allowed_for_wheel_admin(self):
+        admin = self.fake_account(1000, "admin")
+
+        def get_group(name):
+            if name == "wheel":
+                return SimpleNamespace(gr_gid=10)
+            raise KeyError(name)
+
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {"PKEXEC_UID": "1000"}, clear=True), patch(
+            "n0ct_setup.users.pwd.getpwuid", return_value=admin
+        ), patch("n0ct_setup.users.os.getgrouplist", return_value=[1000, 10]), patch(
+            "n0ct_setup.users.grp.getgrnam", side_effect=get_group
+        ):
+            self.assertEqual(require_administrator_caller(), 1000)
+
+    def test_direct_root_can_create_accounts(self):
+        with patch("n0ct_setup.users.os.getuid", return_value=0), patch(
+            "n0ct_setup.users.os.geteuid", return_value=0
+        ), patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(require_administrator_caller(), 0)
 
     def test_admin_account_list_contains_human_accounts_only_and_no_home_paths(self):
         current = self.fake_account(1000, "admin", gecos="Admin Person,Room 1", shell="/bin/zsh")
