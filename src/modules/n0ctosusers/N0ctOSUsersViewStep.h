@@ -35,6 +35,7 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
 
 public:
     explicit N0ctOSUsersViewStep(QObject* parent = nullptr);
+    ~N0ctOSUsersViewStep() override;
 
     QString prettyName() const override;
     QString prettyStatus() const override;

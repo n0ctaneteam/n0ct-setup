@@ -182,6 +182,11 @@ private:
 class N0ctOSCreateUserJob final : public Calamares::Job
 {
 public:
+    ~N0ctOSCreateUserJob() override
+    {
+        m_password.fill(QChar(0));
+    }
+
     N0ctOSCreateUserJob(
         QString executable,
         QString username,
@@ -319,6 +324,11 @@ N0ctOSUsersViewStep::N0ctOSUsersViewStep(QObject* parent)
     : Calamares::QmlViewStep(parent)
     , m_setupExecutable(QStandardPaths::findExecutable(QStringLiteral("n0ct-setup")))
 {
+}
+
+N0ctOSUsersViewStep::~N0ctOSUsersViewStep()
+{
+    m_pendingPassword.fill(QChar(0));
 }
 
 QString
