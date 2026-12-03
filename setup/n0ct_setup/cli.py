@@ -69,6 +69,16 @@ def build_parser() -> argparse.ArgumentParser:
     accounts = commands.add_parser("accounts", help="list accounts accessible to the current caller")
     accounts.add_argument("--json", action="store_true", required=True)
 
+    create_user = commands.add_parser(
+        "user-create",
+        help="create a local user account (administrator only; password read from stdin)",
+    )
+    create_user.add_argument("--username", required=True)
+    create_user.add_argument("--full-name", required=True)
+    create_user.add_argument("--shell", required=True)
+    create_user.add_argument("--administrator", action="store_true")
+    create_user.add_argument("--json", action="store_true", required=True)
+
     detect = commands.add_parser("detect", help="read hardware inventory and recommendations")
     detect.add_argument("kind", nargs="?", choices=("hardware",), default="hardware")
     detect.add_argument("--json", action="store_true", required=True)
