@@ -759,6 +759,10 @@ install(
     FILES "${CMAKE_CURRENT_SOURCE_DIR}/configs/modify/settings.conf"
     DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/calamares/n0ctos/modify"
 )
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/configs/modify-user/settings.conf"
+    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/calamares/n0ctos/modify-user"
+)
 
 ### Uninstall
 #

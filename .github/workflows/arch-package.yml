@@ -49,6 +49,7 @@ jobs:
           grep -Fxq 'usr/share/calamares/settings.conf' <<< "$contents"
           grep -Fxq 'etc/calamares/n0ctos/install/settings.conf' <<< "$contents"
           grep -Fxq 'etc/calamares/n0ctos/modify/settings.conf' <<< "$contents"
+          grep -Fxq 'etc/calamares/n0ctos/modify-user/settings.conf' <<< "$contents"
           grep -Fxq 'usr/share/polkit-1/actions/io.calamares.calamares.policy' <<< "$contents"
           grep -Fxq 'usr/lib/n0ctos-setup/python/n0ct_setup/account_ops.py' <<< "$contents"
           grep -Fxq 'usr/share/n0ctos-setup/schemas/template.schema.json' <<< "$contents"

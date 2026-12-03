@@ -55,6 +55,21 @@ This prevents a non-admin user from gaining cross-account preference access
 merely because Calamares or n0ct-setup was elevated for a privileged operation.
 Administrators can still select other local accounts.
 
+## Unprivileged self-only Modify mode
+
+On an installed N0ctOS system, a caller who is not authorized to manage
+other accounts is launched directly as the desktop user and receives the
+separate `modify-user` Calamares profile. This profile contains only the
+`n0ctosusers` page and its execution job. It has no system configuration,
+account creation, partitioning, filesystem, mount or bootloader operations.
+
+Users in the `wheel` or `sudo` group are launched through `pkexec` and receive
+the full Install/Modify selector. Before selecting the administrator profile,
+Calamares asks `n0ct-setup accounts --json` whether the original caller is
+authorized to manage other accounts. The same backend authorization is
+re-checked by every privileged operation; profile selection is not the
+security boundary.
+
 ## Modify-mode account defaults page
 
 Modify mode includes the `n0ctosusers` Calamares view step. It consumes

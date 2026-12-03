@@ -1,8 +1,27 @@
 #!/bin/sh
-# Launch Calamares with its installed Polkit action. pkexec sets PKEXEC_UID,
-# which n0ct-setup uses to distinguish the desktop caller from the root process.
+# Let ordinary N0ctOS desktop users open the self-only preferences page.
+# Installed-system administrators and live installers use Calamares' Polkit action.
+
+if [ "$(id -u)" -eq 0 ]; then
+    exec /usr/bin/calamares "$@"
+fi
+
+OS_ID=
+if [ -r /etc/os-release ]; then
+    . /etc/os-release
+    OS_ID=${ID:-}
+fi
+
+if [ "$OS_ID" = "n0ctos" ]; then
+    GROUPS=" $(id -nG 2>/dev/null || true) "
+    case "$GROUPS" in
+        *" wheel "*|*" sudo "*) ;;
+        *) exec /usr/bin/calamares "$@" ;;
+    esac
+fi
+
 PKEXEC="$(command -v pkexec)" || {
-    printf '%s\n' "n0ct-setup-ui: pkexec is required to launch Calamares." >&2
+    printf '%s\n' "n0ct-setup-ui: pkexec is required for installation and system administration." >&2
     exit 127
 }
 exec "$PKEXEC" /usr/bin/calamares "$@"
