@@ -54,6 +54,18 @@ Rectangle {
                     color: Branding.styleString( index == ViewManager.currentStepIndex ? Branding.SidebarTextCurrent : Branding.SidebarText );
                     text: display;
                 }
+
+                MouseArea {
+                    anchors.fill: parent;
+                    enabled: {
+                        // Depend on this revision so page-validity changes
+                        // refresh the clickable state.
+                        var revision = ViewManager.navigationRevision;
+                        return ViewManager.canNavigateToStep(index);
+                    }
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor;
+                    onClicked: ViewManager.navigateToStep(index);
+                }
             }
         }
 

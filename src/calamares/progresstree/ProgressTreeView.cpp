@@ -52,6 +52,17 @@ ProgressTreeView::setModel( QAbstractItemModel* model )
              this,
              &ProgressTreeView::update,
              Qt::UniqueConnection );
+
+    connect( this,
+             &QListView::clicked,
+             this,
+             [ this ]( const QModelIndex& index )
+             {
+                 if ( auto* manager = Calamares::ViewManager::instance() )
+                 {
+                     manager->navigateToStep( index.row() );
+                 }
+             } );
 }
 
 void

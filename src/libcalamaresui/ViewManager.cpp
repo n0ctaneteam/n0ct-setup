@@ -227,6 +227,7 @@ ViewManager::onInitComplete()
     }
 
     emit currentStepChanged();
+    refreshNavigationStatus();
 }
 
 void
@@ -238,8 +239,16 @@ ViewManager::updateNextStatus( bool status )
         if ( vs == m_steps.at( m_currentStep ) )
         {
             UPDATE_NEXT_BUTTON_PROPERTY( vs, status );
+            refreshNavigationStatus();
         }
     }
+}
+
+void
+ViewManager::refreshNavigationStatus()
+{
+    ++m_navigationRevision;
+    emit navigationRevisionChanged();
 }
 
 ViewStepList
@@ -270,6 +279,80 @@ stepIsExecute( const ViewStepList& steps, int index )
 {
     return ( 0 <= index ) && ( index < steps.count() )
         && ( qobject_cast< ExecutionViewStep* >( steps.at( index ) ) != nullptr );
+}
+
+bool
+ViewManager::canNavigateToStep( int index ) const
+{
+    if ( !currentStepValid() || index < 0 || index >= m_steps.count() || index == m_currentStep )
+    {
+        return false;
+    }
+
+    // Never navigate into, out of, or across the execution phase.
+    const int first = index < m_currentStep ? index : m_currentStep;
+    const int last = index > m_currentStep ? index : m_currentStep;
+    for ( int i = first; i <= last; ++i )
+    {
+        if ( stepIsExecute( m_steps, i ) )
+        {
+            return false;
+        }
+    }
+
+    // Backward navigation is always safe: those steps have already been
+    // visited. Forward navigation is allowed only through ready, single-phase
+    // steps, so the sidebar cannot skip required input or an unfinished page.
+    if ( index < m_currentStep )
+    {
+        return true;
+    }
+
+    for ( int i = m_currentStep; i < index; ++i )
+    {
+        const auto* step = m_steps.at( i );
+        if ( !step || !step->isAtEnd() || !step->isNextEnabled() )
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool
+ViewManager::navigateToStep( int index )
+{
+    if ( !canNavigateToStep( index ) )
+    {
+        return false;
+    }
+
+    const int previousIndex = m_currentStep;
+    m_steps.at( previousIndex )->onLeave();
+
+    // Intermediate pages have already been visited and left through the
+    // normal sequence. Only the visible source and destination change now.
+
+    m_currentStep = index;
+    m_stack->setCurrentIndex( m_currentStep );
+    ViewStep* step = m_steps.at( m_currentStep );
+    step->onActivate();
+
+    UPDATE_NEXT_BUTTON_PROPERTY( step, step->isNextEnabled() );
+    UPDATE_BUTTON_PROPERTY( backEnabled,
+                            ( m_currentStep == 0 && step->isAtBeginning() )
+                                ? false
+                                : step->isBackEnabled() );
+
+    const auto* const settings = Calamares::Settings::instance();
+    updateCancelEnabled( !settings->disableCancel() );
+    updateBackAndNextVisibility( true );
+    updateButtonLabels();
+
+    emit currentStepChanged();
+    refreshNavigationStatus();
+    return true;
 }
 
 static inline bool
@@ -398,6 +481,7 @@ ViewManager::next()
     }
 
     updateButtonLabels();
+    refreshNavigationStatus();
 }
 
 void
@@ -490,6 +574,7 @@ ViewManager::back()
                                 : m_steps.at( m_currentStep )->isBackEnabled() );
 
     updateButtonLabels();
+    refreshNavigationStatus();
 }
 
 void
