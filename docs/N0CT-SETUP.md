@@ -159,7 +159,9 @@ confirmation prompt. The script itself must run as an ordinary user;
 The package contains the Calamares frontend, N0ctOS-specific modules and
 profiles, the `n0ct-setup` Python CLI/backend, and its schemas. The desktop
 launcher runs Calamares through `pkexec` and the installed Polkit action;
-the original desktop caller remains available to the backend as `PKEXEC_UID`. The Python
+the original desktop caller remains available to the backend as `PKEXEC_UID`. CMake's
+`INSTALL_CONFIG` option is enabled so module-specific `.conf` files and the
+normal Calamares settings fallback are installed alongside the N0ctOS profiles. The Python
 backend is installed under `/usr/lib/n0ctos-setup/python`, with schemas under
 `/usr/share/n0ctos-setup/schemas`. The N0ctOS tree remains separate under
 `/usr/share/N0ctOS`. The package does **not** include `n0ct-patch`; the N0ctOS
