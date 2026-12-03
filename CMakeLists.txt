@@ -675,6 +675,7 @@ if(WITH_PYBIND11)
     add_subdirectory(3rdparty/pybind11)
 endif()
 add_subdirectory(src)
+add_subdirectory(setup)
 
 add_feature_info(Python ${WITH_PYTHON} "Python job modules")
 add_feature_info(Pybind11 ${WITH_PYBIND11} "Python using bundled pybind11")
@@ -747,6 +748,17 @@ install(FILES man/calamares.8 DESTINATION ${CMAKE_INSTALL_MANDIR}/man8/)
 if(INSTALL_CONFIG)
     install(FILES settings.conf DESTINATION share/calamares)
 endif()
+
+# N0ctOS has two runtime settings profiles. They are selected before Settings
+# parses the module sequence, so the chroot policy is fixed for the entire run.
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/configs/install/settings.conf"
+    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/calamares/n0ctos/install"
+)
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/configs/modify/settings.conf"
+    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/calamares/n0ctos/modify"
+)
 
 ### Uninstall
 #

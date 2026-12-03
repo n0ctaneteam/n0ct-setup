@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://n0ctos.org/schemas/system.schema.json",
+  "title": "N0ctOS system configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "core", "installed", "settings"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "core": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["audio", "bluetooth", "network"],
+      "properties": {
+        "audio": {"const": "pipewire"},
+        "bluetooth": {"const": "bluez"},
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["manager", "wifi_fallback"],
+          "properties": {
+            "manager": {"const": "NetworkManager"},
+            "wifi_fallback": {"const": "iwd"}
+          }
+        }
+      }
+    },
+    "installed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environments": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "sessions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "applications": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "power_profiles": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "automatic_updates": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "zram": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "hardware": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "kernels": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "security": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "services": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "development": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      }
+    },
+    "settings": {"type": "object"}
+  }
+}

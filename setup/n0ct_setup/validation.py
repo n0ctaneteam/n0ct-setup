@@ -1,0 +1,160 @@
+"""Strict validators for setup state and configuration templates."""
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from .catalog import CONFIG
+
+SCHEMA_VERSION = 1
+SYSTEM_DOMAINS = tuple(
+    name for name, definition in CONFIG["domains"].items()
+    if definition["scope"] == "system"
+)
+IDENTITY_KEYS = {
+    "user", "users", "uid", "user_id", "gid", "username", "user_name",
+    "home", "home_dir", "homepath", "homedir", "target_user", "target_uid",
+    "account", "accounts", "accountname", "owner",
+    "fullname", "realname", "displayname", "login", "loginname",
+    "email", "useremail", "gecos", "shell", "user_shell", "login_shell",
+    "groups", "primary_group", "password", "passwd", "password_hash",
+    "credential", "credentials", "personal_details", "user_details",
+    "created_by", "modified_by",
+}
+HOME_PATH_RE = re.compile(
+    r"^(?:/home/[^/]+(?:/|$)|/root(?:/|$)|/run/user/[0-9]+(?:/|$)|~(?:[^/]+)?(?:/|$))"
+)
+MIME_RE = re.compile(r"^[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+$")
+SCHEME_RE = re.compile(r"^x-scheme-handler/[A-Za-z0-9.+_-]+$")
+DESKTOP_RE = re.compile(r"^[A-Za-z0-9_.+-]+\.desktop$")
+
+
+def _reject_identity_fields(value: Any, location: str = "$") -> None:
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            normalized = str(key).strip().casefold().replace("-", "_")
+            if normalized in IDENTITY_KEYS:
+                raise ValueError(f"{location}: account identity field {key!r} is not allowed in configuration")
+            _reject_identity_fields(nested, f"{location}.{key}")
+    elif isinstance(value, list):
+        for index, nested in enumerate(value):
+            _reject_identity_fields(nested, f"{location}[{index}]")
+    elif isinstance(value, str) and HOME_PATH_RE.match(value.strip()):
+        raise ValueError(f"{location}: account-specific home/runtime paths are not allowed in configuration")
+
+
+def _require_object(value: Any, name: str) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError(f"{name} must be a JSON object")
+    return value
+
+
+def _check_keys(value: dict, allowed: set[str], name: str) -> None:
+    unknown = set(value) - allowed
+    if unknown:
+        raise ValueError(f"{name} contains unsupported field(s): {', '.join(sorted(unknown))}")
+
+
+def _check_string_list(value: Any, name: str) -> list[str]:
+    if not isinstance(value, list) or any(not isinstance(item, str) or not item for item in value):
+        raise ValueError(f"{name} must be an array of non-empty strings")
+    if len(value) != len(set(value)):
+        raise ValueError(f"{name} must not contain duplicate entries")
+    return value
+
+
+def empty_system_config() -> dict:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "core": {
+            "audio": "pipewire",
+            "bluetooth": "bluez",
+            "network": {"manager": "NetworkManager", "wifi_fallback": "iwd"},
+        },
+        "installed": {domain: [] for domain in SYSTEM_DOMAINS},
+        "settings": {},
+    }
+
+
+def empty_preferences() -> dict:
+    return {"schema_version": SCHEMA_VERSION, "xdg_defaults": {}, "keybindings": {}}
+
+
+def validate_system_config(value: Any) -> dict:
+    value = _require_object(value, "system.json")
+    _reject_identity_fields(value)
+    _check_keys(value, {"schema_version", "core", "installed", "settings"}, "system.json")
+    if value.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError(f"unsupported system.json schema_version: {value.get('schema_version')!r}")
+    if value.get("core") != empty_system_config()["core"]:
+        raise ValueError("system.json core components must match the fixed N0ctOS audio, Bluetooth and network stack")
+    installed = _require_object(value.get("installed"), "system.json.installed")
+    _check_keys(installed, set(SYSTEM_DOMAINS), "system.json.installed")
+    for domain in SYSTEM_DOMAINS:
+        installed.setdefault(domain, [])
+        _check_string_list(installed[domain], f"system.json.installed.{domain}")
+    _require_object(value.get("settings", {}), "system.json.settings")
+    return value
+
+
+def validate_preferences(value: Any) -> dict:
+    value = _require_object(value, "preferences.json")
+    _reject_identity_fields(value)
+    _check_keys(value, {"schema_version", "xdg_defaults", "keybindings"}, "preferences.json")
+    if value.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError(f"unsupported preferences.json schema_version: {value.get('schema_version')!r}")
+    defaults = _require_object(value.get("xdg_defaults", {}), "preferences.json.xdg_defaults")
+    for mime_type, desktop_file in defaults.items():
+        if not isinstance(mime_type, str) or not (MIME_RE.fullmatch(mime_type) or SCHEME_RE.fullmatch(mime_type)):
+            raise ValueError(f"invalid XDG MIME type or handler: {mime_type!r}")
+        if desktop_file is not None and (
+            not isinstance(desktop_file, str) or not DESKTOP_RE.fullmatch(desktop_file)
+        ):
+            raise ValueError(f"invalid XDG desktop entry for {mime_type!r}: {desktop_file!r}")
+    _require_object(value.get("keybindings", {}), "preferences.json.keybindings")
+    return value
+
+
+def validate_template(value: Any) -> dict:
+    value = _require_object(value, "template")
+    _reject_identity_fields(value)
+    _check_keys(value, {"schema_version", "system", "preferences"}, "template")
+    if value.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError(f"unsupported template schema_version: {value.get('schema_version')!r}")
+    system = _require_object(value.get("system", {}), "template.system")
+    _check_keys(system, {"add", "remove", "settings"}, "template.system")
+    for action in ("add", "remove"):
+        selections = _require_object(system.get(action, {}), f"template.system.{action}")
+        _check_keys(selections, set(SYSTEM_DOMAINS), f"template.system.{action}")
+        for domain, identifiers in selections.items():
+            _check_string_list(identifiers, f"template.system.{action}.{domain}")
+            options = CONFIG["domains"][domain].get("options", {})
+            unknown = set(identifiers) - set(options)
+            if unknown:
+                raise ValueError(
+                    f"unknown {domain} option(s): {', '.join(sorted(unknown))}; "
+                    "the domain catalog has not registered these identifiers"
+                )
+    _require_object(system.get("settings", {}), "template.system.settings")
+    preferences = _require_object(value.get("preferences", {}), "template.preferences")
+    _check_keys(preferences, {"xdg_defaults", "keybindings"}, "template.preferences")
+    validate_preferences({"schema_version": SCHEMA_VERSION, **preferences})
+    return value
+
+
+def load_json(path: Path) -> dict:
+    def unique_pairs(pairs):
+        result = {}
+        for key, item in pairs:
+            if key in result:
+                raise ValueError(f"duplicate JSON key: {key}")
+            result[key] = item
+        return result
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
+    except OSError as exc:
+        raise ValueError(f"cannot read {path}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON in {path}: {exc}") from exc
+    _reject_identity_fields(value)
+    return _require_object(value, str(path))

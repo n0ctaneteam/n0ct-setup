@@ -89,7 +89,9 @@ public:
     static Settings* instance();
     /// @brief Find a settings.conf, following @p debugMode
     static Settings* init( bool debugMode );
-    /// @brief Explicif filename, debug is always true (for testing)
+    /// @brief Explicit settings filename, preserving the caller's debug mode.
+    static Settings* init( const QString& filename, bool debugMode );
+    /// @brief Explicit filename; debug is enabled for tests and developer use.
     static Settings* init( const QString& filename );
 
     /// @brief Get the path this settings was created for (may be empty)

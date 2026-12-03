@@ -29,6 +29,7 @@ class UIDLLEXPORT ViewManager : public QAbstractListModel
 {
     Q_OBJECT
     Q_PROPERTY( int currentStepIndex READ currentStepIndex NOTIFY currentStepChanged FINAL )
+    Q_PROPERTY( quint64 navigationRevision READ navigationRevision NOTIFY navigationRevisionChanged FINAL )
 
     Q_PROPERTY( bool nextEnabled READ nextEnabled NOTIFY nextEnabledChanged FINAL )
     Q_PROPERTY( QString nextLabel READ nextLabel NOTIFY nextLabelChanged FINAL )
@@ -100,6 +101,7 @@ public:
      * @return the index.
      */
     int currentStepIndex() const;
+    quint64 navigationRevision() const { return m_navigationRevision; }
 
     enum class Confirmation
     {
@@ -126,6 +128,20 @@ public Q_SLOTS:
      * or to the first page of the next ViewStep if the current ViewStep doesn't
      * have any more pages.
      */
+    /**
+     * @brief canNavigateToStep reports whether the sidebar may safely open a step.
+     *
+     * Previously visited pages can be revisited. Forward navigation requires
+     * every intervening view step to be complete and never crosses execution.
+     */
+    Q_INVOKABLE bool canNavigateToStep( int index ) const;
+
+    /**
+     * @brief navigateToStep switches to an eligible view step from the sidebar.
+     * @return true when the requested step became active.
+     */
+    Q_INVOKABLE bool navigateToStep( int index );
+
     void next();
     bool nextEnabled() const
     {
@@ -221,6 +237,7 @@ public Q_SLOTS:
 
 signals:
     void currentStepChanged();
+    void navigationRevisionChanged();
     void ensureSize( QSize size ) const;  // See ViewStep::ensureSize()
     void cancelEnabled( bool enabled ) const;
 
@@ -247,6 +264,7 @@ private:
     void updateButtonLabels();
     void updateCancelEnabled( bool enabled );
     void updateBackAndNextVisibility( bool visible );
+    void refreshNavigationStatus();
 
     inline bool currentStepValid() const { return ( 0 <= m_currentStep ) && ( m_currentStep < m_steps.length() ); }
 
@@ -254,6 +272,7 @@ private:
 
     ViewStepList m_steps;
     int m_currentStep;
+    quint64 m_navigationRevision = 0;
 
     QWidget* m_widget;
     QStackedWidget* m_stack;
