@@ -43,6 +43,7 @@ jobs:
         run: |
           bash -n scripts/build-package.sh
           bash -n packaging/arch/PKGBUILD
+          sh -n packaging/arch/n0ct-setup-ui
       - name: "build"
         shell: bash
         run: ./ci/build.sh
