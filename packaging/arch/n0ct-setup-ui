@@ -13,8 +13,8 @@ if [ -r /etc/os-release ]; then
 fi
 
 if [ "$OS_ID" = "n0ctos" ]; then
-    GROUPS=" $(id -nG 2>/dev/null || true) "
-    case "$GROUPS" in
+    USER_GROUP_LIST=" $(id -nG 2>/dev/null || true) "
+    case "$USER_GROUP_LIST" in
         *" wheel "*|*" sudo "*) ;;
         *) exec /usr/bin/calamares "$@" ;;
     esac
