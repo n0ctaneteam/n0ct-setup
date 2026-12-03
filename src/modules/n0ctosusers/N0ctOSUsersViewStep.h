@@ -24,6 +24,8 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
 
     Q_PROPERTY(QVariantList accounts READ accounts NOTIFY accountsChanged)
     Q_PROPERTY(QVariantList availableApplications READ availableApplications NOTIFY availableApplicationsChanged)
+    Q_PROPERTY(QVariantList availableShells READ availableShells NOTIFY availableShellsChanged)
+    Q_PROPERTY(bool accountCreationPending READ accountCreationPending NOTIFY accountCreationChanged)
     Q_PROPERTY(QVariantList preferenceRows READ preferenceRows NOTIFY preferenceRowsChanged)
     Q_PROPERTY(int selectedUid READ selectedUid NOTIFY selectedAccountChanged)
     Q_PROPERTY(int selectedAccountIndex READ selectedAccountIndex NOTIFY selectedAccountChanged)
@@ -47,6 +49,8 @@ public:
 
     QVariantList accounts() const { return m_accounts; }
     QVariantList availableApplications() const { return m_availableApplications; }
+    QVariantList availableShells() const { return m_availableShells; }
+    bool accountCreationPending() const { return m_accountCreationPending; }
     QVariantList preferenceRows() const { return m_preferenceRows; }
     int selectedUid() const { return m_selectedUid; }
     int selectedAccountIndex() const;
@@ -58,6 +62,13 @@ public:
     Q_INVOKABLE void setDefaultApplication(const QString& mimeType, const QString& desktopId);
     Q_INVOKABLE void clearDefaultApplication(const QString& mimeType);
     Q_INVOKABLE void reloadAccounts();
+    Q_INVOKABLE bool queueAccountCreation(
+        const QString& username,
+        const QString& fullName,
+        const QString& shell,
+        const QString& password,
+        bool administrator
+    );
 
 protected:
     QObject* getConfig() override { return this; }
@@ -65,6 +76,8 @@ protected:
 Q_SIGNALS:
     void accountsChanged();
     void availableApplicationsChanged();
+    void availableShellsChanged();
+    void accountCreationChanged();
     void preferenceRowsChanged();
     void selectedAccountChanged();
     void readyChanged();
@@ -80,9 +93,17 @@ private:
     QString m_setupExecutable;
     QVariantList m_accounts;
     QVariantList m_availableApplications;
+    QVariantList m_availableShells;
     QVariantList m_preferenceRows;
     QVariantMap m_currentDefaults;
     QMap<int, QVariantMap> m_changesByUid;
+    QString m_pendingUsername;
+    QString m_pendingFullName;
+    QString m_pendingShell;
+    mutable QString m_pendingPassword;
+    bool m_pendingAdministrator = false;
+    bool m_accountCreationPending = false;
+    mutable bool m_accountCreationJobCreated = false;
     int m_selectedUid = -1;
     bool m_canManageOthers = false;
     bool m_ready = false;

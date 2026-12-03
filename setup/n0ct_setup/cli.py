@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     except subprocess.CalledProcessError as exc:
         print(f"n0ct-setup: external operation failed with exit status {exc.returncode}", file=sys.stderr)
         return 1
-    except (ValueError, PermissionError, RuntimeError, OSError) as exc:
+    except (ValueError, PermissionError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         print(f"n0ct-setup: {exc}", file=sys.stderr)
         return 1
 

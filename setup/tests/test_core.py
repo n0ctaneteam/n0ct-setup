@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from n0ct_setup.account_ops import available_shells, create_local_account
 from n0ct_setup.catalog import export_catalog
 from n0ct_setup.hardware import detect_hardware
 from n0ct_setup.paths import preferences_path
@@ -167,6 +168,125 @@ class ProfileTests(unittest.TestCase):
         profile = (root / "configs/install/settings.conf").read_text(encoding="utf-8")
         self.assertIn("- partition", profile)
         self.assertIn("- bootloader", profile)
+
+
+class AccountOperationTests(unittest.TestCase):
+    def _shell_fixture(self, root):
+        shell_dir = root / "bin"
+        shell_dir.mkdir()
+        bash = shell_dir / "bash"
+        bash.write_text("#!/bin/sh\n")
+        bash.chmod(0o755)
+        shells_file = root / "shells"
+        shells_file.write_text(f"{bash}\n")
+        return bash, shells_file
+
+    def test_shell_discovery_omits_disabled_and_missing_shells(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            shell_dir = root / "bin"
+            shell_dir.mkdir()
+            bash = shell_dir / "bash"
+            nologin = shell_dir / "nologin"
+            false_shell = shell_dir / "false"
+            missing = shell_dir / "missing"
+            for shell in (bash, nologin, false_shell):
+                shell.write_text("#!/bin/sh\n")
+                shell.chmod(0o755)
+            shells_file = root / "shells"
+            shells_file.write_text(
+                f"{bash}\n{nologin}\n{false_shell}\n{missing}\n"
+            )
+
+            self.assertEqual(
+                [item["path"] for item in available_shells(shells_file)],
+                [str(bash)],
+            )
+
+    def test_create_account_passes_password_only_to_chpasswd_stdin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            shell, shells_file = self._shell_fixture(root)
+            account = SimpleNamespace(pw_uid=2201, pw_name="newuser")
+            lookups = iter((KeyError("missing"), account))
+            calls = []
+
+            def fake_runner(command, **kwargs):
+                calls.append((command, kwargs))
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
+                "n0ct_setup.account_ops.pwd.getpwnam",
+                side_effect=lambda _username: next(lookups),
+            ), patch(
+                "n0ct_setup.account_ops.grp.getgrnam",
+                return_value=SimpleNamespace(gr_gid=10),
+            ), patch(
+                "n0ct_setup.account_ops.shutil.which",
+                side_effect=lambda command: f"/usr/bin/{command}",
+            ):
+                result = create_local_account(
+                    "newuser",
+                    "New User",
+                    str(shell),
+                    "SafePassphrase123!",
+                    administrator=True,
+                    runner=fake_runner,
+                    shells_file=shells_file,
+                )
+
+            self.assertTrue(result["created"])
+            self.assertEqual(result["uid"], 2201)
+            self.assertTrue(result["administrator"])
+            self.assertEqual(len(calls), 2)
+            self.assertIn("--groups", calls[0][0])
+            self.assertIn("wheel", calls[0][0])
+            self.assertNotIn("SafePassphrase123!", calls[0][0])
+            self.assertEqual(calls[1][0], ["/usr/bin/chpasswd"])
+            self.assertEqual(calls[1][1]["input"], "newuser:SafePassphrase123!\n")
+            self.assertNotIn("SafePassphrase123!", calls[1][0])
+
+    def test_create_account_removes_new_account_when_password_setup_fails(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            shell, shells_file = self._shell_fixture(Path(temporary))
+            calls = []
+
+            def fake_runner(command, **kwargs):
+                calls.append(command)
+                if command[0] == "/usr/bin/chpasswd":
+                    return SimpleNamespace(returncode=1, stdout="", stderr="PAM rejected password")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
+                "n0ct_setup.account_ops.pwd.getpwnam", side_effect=KeyError("missing")
+            ), patch(
+                "n0ct_setup.account_ops.shutil.which",
+                side_effect=lambda command: f"/usr/bin/{command}",
+            ):
+                with self.assertRaisesRegex(RuntimeError, "newly created account was removed"):
+                    create_local_account(
+                        "newuser",
+                        "New User",
+                        str(shell),
+                        "SafePassphrase123!",
+                        runner=fake_runner,
+                        shells_file=shells_file,
+                    )
+
+            self.assertEqual(
+                [Path(command[0]).name for command in calls],
+                ["useradd", "chpasswd", "userdel"],
+            )
+            self.assertIn("--remove", calls[2])
+
+    def test_create_account_rejects_invalid_shell_and_password(self):
+        with patch("n0ct_setup.account_ops.require_administrator_caller"):
+            for password in ("short", "contains:colon", "contains\nnewline"):
+                with self.subTest(password=password):
+                    with self.assertRaises(ValueError):
+                        create_local_account(
+                            "newuser", "New User", "/bin/bash", password
+                        )
 
 
 class UserContextTests(unittest.TestCase):

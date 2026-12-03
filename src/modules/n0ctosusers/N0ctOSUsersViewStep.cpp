@@ -178,6 +178,136 @@ private:
     int m_targetUid;
     QVariantMap m_changes;
 };
+
+class N0ctOSCreateUserJob final : public Calamares::Job
+{
+public:
+    N0ctOSCreateUserJob(
+        QString executable,
+        QString username,
+        QString fullName,
+        QString shell,
+        QString password,
+        bool administrator
+    )
+        : m_executable(std::move(executable))
+        , m_username(std::move(username))
+        , m_fullName(std::move(fullName))
+        , m_shell(std::move(shell))
+        , m_password(std::move(password))
+        , m_administrator(administrator)
+    {
+    }
+
+    QString prettyName() const override
+    {
+        return QCoreApplication::translate("N0ctOSCreateUserJob", "Create local user account");
+    }
+
+    QString prettyDescription() const override
+    {
+        return QCoreApplication::translate(
+            "N0ctOSCreateUserJob", "Create the requested local account and configure its password.");
+    }
+
+    QString prettyStatusMessage() const override
+    {
+        return QCoreApplication::translate("N0ctOSCreateUserJob", "Creating local user account…");
+    }
+
+    Calamares::JobResult exec() override
+    {
+        QStringList arguments{
+            QStringLiteral("user-create"),
+            QStringLiteral("--username"), m_username,
+            QStringLiteral("--full-name"), m_fullName,
+            QStringLiteral("--shell"), m_shell,
+            QStringLiteral("--json")
+        };
+        if (m_administrator)
+        {
+            arguments.append(QStringLiteral("--administrator"));
+        }
+
+        QProcess process;
+        process.setProgram(m_executable);
+        process.setArguments(arguments);
+        process.start();
+
+        if (!process.waitForStarted(3000))
+        {
+            m_password.fill(QChar(0));
+            return Calamares::JobResult::error(
+                QCoreApplication::translate("N0ctOSCreateUserJob", "Could not start n0ct-setup."),
+                process.errorString());
+        }
+
+        QByteArray secret = m_password.toUtf8();
+        m_password.fill(QChar(0));
+        const qint64 expectedPasswordBytes = secret.size();
+        const qint64 passwordBytesWritten = process.write(secret);
+        const qint64 newlineBytesWritten = process.write("\n", 1);
+        secret.fill('\0');
+        process.closeWriteChannel();
+
+        if (passwordBytesWritten != expectedPasswordBytes || newlineBytesWritten != 1)
+        {
+            process.kill();
+            process.waitForFinished();
+            return Calamares::JobResult::error(
+                QCoreApplication::translate(
+                    "N0ctOSCreateUserJob", "Could not send the new account credentials to n0ct-setup."),
+                process.errorString());
+        }
+
+        if (!process.waitForFinished(30000))
+        {
+            process.kill();
+            process.waitForFinished();
+            return Calamares::JobResult::error(
+                QCoreApplication::translate(
+                    "N0ctOSCreateUserJob", "Account creation timed out."),
+                process.errorString());
+        }
+
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+        {
+            QString details = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+            if (details.isEmpty())
+            {
+                details = QCoreApplication::translate(
+                    "N0ctOSCreateUserJob", "n0ct-setup exited with status %1.")
+                              .arg(process.exitCode());
+            }
+            return Calamares::JobResult::error(
+                QCoreApplication::translate("N0ctOSCreateUserJob", "Could not create the local account."),
+                details);
+        }
+
+        QJsonParseError parseError;
+        const QJsonDocument output = QJsonDocument::fromJson(
+            process.readAllStandardOutput(), &parseError );
+        if (parseError.error != QJsonParseError::NoError || !output.isObject()
+            || !output.object().value(QStringLiteral("created")).toBool()
+            || output.object().value(QStringLiteral("username")).toString() != m_username)
+        {
+            return Calamares::JobResult::error(
+                QCoreApplication::translate(
+                    "N0ctOSCreateUserJob", "n0ct-setup returned an invalid account-creation result."),
+                parseError.errorString());
+        }
+
+        return Calamares::JobResult::ok();
+    }
+
+private:
+    QString m_executable;
+    QString m_username;
+    QString m_fullName;
+    QString m_shell;
+    QString m_password;
+    bool m_administrator;
+};
 } // namespace
 
 CALAMARES_PLUGIN_FACTORY_DEFINITION(
@@ -344,6 +474,27 @@ N0ctOSUsersViewStep::reloadAccounts()
     }
 
     m_canManageOthers = response.value(QStringLiteral("can_manage_others")).toBool();
+    m_availableShells.clear();
+    const QJsonArray availableShells = response.value(QStringLiteral("available_shells")).toArray();
+    for (const QJsonValue& value : availableShells)
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const QJsonObject shell = value.toObject();
+        const QString path = shell.value(QStringLiteral("path")).toString();
+        const QString name = shell.value(QStringLiteral("name")).toString();
+        if (!path.isEmpty() && !name.isEmpty())
+        {
+            m_availableShells.append(QVariantMap{
+                {QStringLiteral("path"), path},
+                {QStringLiteral("name"), name}
+            });
+        }
+    }
+    emit availableShellsChanged();
+
     m_accounts.clear();
 
     const QJsonArray accounts = response.value(QStringLiteral("accounts")).toArray();
@@ -431,6 +582,80 @@ N0ctOSUsersViewStep::selectAccount(int uid)
     m_selectedUid = uid;
     emit selectedAccountChanged();
     loadSelectedPreferences();
+}
+
+bool
+N0ctOSUsersViewStep::queueAccountCreation(
+    const QString& username,
+    const QString& fullName,
+    const QString& shell,
+    const QString& password,
+    bool administrator
+)
+{
+    if (!m_canManageOthers)
+    {
+        setStatus(tr("Only an administrator can create local accounts."), false);
+        return false;
+    }
+    if (m_accountCreationPending)
+    {
+        setStatus(tr("An account creation request is already queued."), false);
+        return false;
+    }
+
+    static const QRegularExpression usernamePattern(
+        QStringLiteral("^[a-z_][a-z0-9_-]{0,30}$"));
+    if (!usernamePattern.match(username).hasMatch())
+    {
+        setStatus(tr("Use a lowercase username with letters, digits, underscores or hyphens."), false);
+        return false;
+    }
+
+    const QString normalizedFullName = fullName.trimmed();
+    if (normalizedFullName.isEmpty() || normalizedFullName.size() > 128
+        || normalizedFullName.contains(QLatin1Char(':'))
+        || normalizedFullName.contains(QRegularExpression(QStringLiteral("[\\\\x00-\\\\x1f\\\\x7f]"))))
+    {
+        setStatus(tr("Enter a full name using 1 to 128 printable characters."), false);
+        return false;
+    }
+
+    if (password.size() < 8 || password.size() > 4096
+        || password.contains(QLatin1Char(':'))
+        || password.contains(QLatin1Char('\n'))
+        || password.contains(QLatin1Char('\r'))
+        || password.contains(QChar(0)))
+    {
+        setStatus(tr("The password must be at least 8 characters and cannot contain a colon or line break."), false);
+        return false;
+    }
+
+    bool shellAvailable = false;
+    for (const QVariant& value : m_availableShells)
+    {
+        if (value.toMap().value(QStringLiteral("path")).toString() == shell)
+        {
+            shellAvailable = true;
+            break;
+        }
+    }
+    if (!shellAvailable)
+    {
+        setStatus(tr("Select a valid login shell."), false);
+        return false;
+    }
+
+    m_pendingUsername = username;
+    m_pendingFullName = normalizedFullName;
+    m_pendingShell = shell;
+    m_pendingPassword = password;
+    m_pendingAdministrator = administrator;
+    m_accountCreationPending = true;
+    m_accountCreationJobCreated = false;
+    emit accountCreationChanged();
+    setStatus(tr("The new account will be created when you continue."), true);
+    return true;
 }
 
 void
@@ -620,6 +845,20 @@ Calamares::JobList
 N0ctOSUsersViewStep::jobs() const
 {
     Calamares::JobList result;
+    if (m_accountCreationPending && !m_accountCreationJobCreated)
+    {
+        result.append(Calamares::job_ptr(new N0ctOSCreateUserJob(
+            m_setupExecutable,
+            m_pendingUsername,
+            m_pendingFullName,
+            m_pendingShell,
+            m_pendingPassword,
+            m_pendingAdministrator
+        )));
+        m_pendingPassword.fill(QChar(0));
+        m_accountCreationJobCreated = true;
+    }
+
     for (auto it = m_changesByUid.cbegin(); it != m_changesByUid.cend(); ++it)
     {
         if (!it.value().isEmpty())
