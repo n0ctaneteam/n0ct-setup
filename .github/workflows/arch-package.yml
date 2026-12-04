@@ -69,11 +69,13 @@ jobs:
             'usr/lib/n0ct-setup/n0ct-setup-ui'
             'usr/share/icons/hicolor/512x512/apps/n0ct-setup.png'
             'usr/share/n0ct-setup/modules/n0ctosusers.conf'
+            'usr/share/n0ct-setup/modules/n0ctossettings.conf'
             'usr/share/n0ct-setup/settings.conf'
             'usr/share/n0ct-setup/branding/default/branding.desc'
             'usr/share/n0ct-setup/branding/default/stylesheet.qss'
             'usr/share/n0ct-setup/branding/default/show.qml'
             'usr/lib/n0ct-setup/modules/n0ctosusers/module.desc'
+            'usr/lib/n0ct-setup/modules/n0ctossettings/module.desc'
             'etc/n0ct-setup/n0ctos/install/settings.conf'
             'etc/n0ct-setup/n0ctos/modify/settings.conf'
             'etc/n0ct-setup/n0ctos/modify-user/settings.conf'
@@ -109,6 +111,19 @@ jobs:
           package_info="$(bsdtar -xOf "$package" .PKGINFO)"
           if grep -Eq '^(conflict|replaces|provides) = calamares$' <<< "$package_info"; then
             printf '%s\n' 'n0ct-setup must not conflict with, replace, or provide calamares.' >&2
+            exit 1
+          fi
+
+          # Install and administrator Modify share the N0ctOS system settings page.
+          for profile in "etc/n0ct-setup/n0ctos/install/settings.conf" "etc/n0ct-setup/n0ctos/modify/settings.conf"; do
+            if ! bsdtar -xOf "$package" "$profile" | grep -Fq 'n0ctossettings'; then
+              printf 'N0ctOS profile does not schedule n0ctossettings: %s\\n' "$profile" >&2
+              exit 1
+            fi
+          done
+
+          if ! bsdtar -xOf "$package" 'usr/share/n0ct-setup/modules/finished.conf' | grep -Fq 'restartNowMode: user-unchecked'; then
+            printf '%s\\n' 'N0ctOS Finish page must expose an optional, unchecked restart choice.' >&2
             exit 1
           fi
 
