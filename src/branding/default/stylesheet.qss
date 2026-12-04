@@ -396,3 +396,124 @@ QPushButton#aboutButton { qproperty-icon: url(:/data/images/release.svg); }
 #licenseItem {  }
 #licenseItemFullText {  }
 */
+
+
+/*===============================*/
+/* N0ctOS DARK / TRANSLUCENT VIEWS */
+/*===============================*/
+
+QWidget,
+QFrame,
+QAbstractScrollArea,
+QScrollArea,
+QStackedWidget {
+  color: #f0edff;
+  background-color: transparent;
+}
+
+QAbstractItemView,
+QListView,
+QTreeView,
+QTableView {
+  color: #f0edff;
+  background-color: rgba(15, 5, 41, 0.78);
+  alternate-background-color: rgba(30, 12, 61, 0.65);
+  selection-background-color: #bf0c7d;
+  selection-color: #ffffff;
+  border: 1px solid #009cad;
+  outline: 0;
+}
+
+QLineEdit,
+QTextEdit,
+QPlainTextEdit,
+QComboBox,
+QSpinBox,
+QDoubleSpinBox {
+  color: #f0edff;
+  background-color: rgba(15, 5, 41, 0.88);
+  selection-background-color: #bf0c7d;
+  selection-color: #ffffff;
+  border: 1px solid #009cad;
+  border-radius: 5px;
+  padding: 5px;
+}
+
+QPushButton,
+QToolButton {
+  color: #f0edff;
+  background-color: rgba(0, 156, 173, 0.72);
+  border: 1px solid #00d6e6;
+  border-radius: 7px;
+  padding: 6px 12px;
+}
+
+QPushButton:hover,
+QToolButton:hover {
+  color: #ffffff;
+  background-color: rgba(223, 28, 141, 0.82);
+  border: 1px solid #ff3fa9;
+}
+
+QPushButton:disabled,
+QToolButton:disabled {
+  color: #807895;
+  background-color: rgba(48, 76, 93, 0.55);
+  border-color: #304c5d;
+}
+
+QCheckBox,
+QRadioButton {
+  color: #f0edff;
+  spacing: 8px;
+}
+
+QCheckBox::indicator,
+QRadioButton::indicator {
+  width: 17px;
+  height: 17px;
+  border: 1px solid #00bccd;
+  background-color: rgba(15, 5, 41, 0.8);
+}
+
+QCheckBox::indicator:checked,
+QRadioButton::indicator:checked {
+  background-color: #df1c8d;
+  border: 2px solid #00d6e6;
+}
+
+QProgressBar {
+  color: #f0edff;
+  background-color: rgba(15, 5, 41, 0.75);
+  border: 1px solid #009cad;
+  border-radius: 5px;
+  text-align: center;
+}
+
+QProgressBar::chunk {
+  background-color: #00bccd;
+  border-radius: 4px;
+}
+
+QQuickWidget {
+  background: transparent;
+  border: 0;
+}
+
+#summaryStep,
+#summaryStep QWidget,
+#summaryStep QScrollArea,
+#summaryStep QScrollArea QWidget {
+  background: transparent;
+  color: #f0edff;
+}
+
+#sidebarApp {
+  background: transparent;
+}
+
+#sidebarMenuApp {
+  background-color: rgba(15, 5, 41, 0.90);
+  border: 1px solid #830c6d;
+  border-radius: 12px;
+}

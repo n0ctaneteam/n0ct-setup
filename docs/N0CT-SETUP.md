@@ -118,6 +118,46 @@ The temporary JSON template contains preference values only; it does not
 contain account names, UIDs, GIDs or home paths. Adding and changing account
 credentials is a separate part of the account-management implementation.
 
+## Shared N0ctOS system settings
+
+The Install and administrator Modify profiles use the same `n0ctossettings`
+view module and execution job. The page is data-driven from
+`n0ct-setup catalog --json`; it does not maintain separate Install and Modify
+option lists. Install applies the template inside the mounted target system,
+while Modify applies it to the currently booted N0ctOS system.
+
+The shared page provides:
+- Recommended and Advanced setup profiles.
+- The fixed PipeWire, BlueZ and NetworkManager/iwd core stack as read-only
+  platform information.
+- CPU, PCI display/network/audio inventory, graphics recommendations and CPU
+  microcode recommendations.
+- Linux, linux-lts, linux-zen and linux-hardened kernel inventory, selection
+  and headers toggles, while retaining detected custom kernels on Modify.
+- Dynamic categories for environments, sessions, applications, power profiles,
+  automatic updates, ZRAM, hardware, kernels, security, services and
+  development. Only options actually supplied by the N0ctOS catalogue are
+  selectable.
+
+The Summary page is a read-only preview of the view steps' pending changes.
+It does not call `jobs()` while collecting summaries, because jobs may hold
+one-shot state such as a queued account password. Account/default-app changes
+and the selected system configuration are reported before the execution phase.
+
+**Current integration boundary:** the catalogue in this repository currently
+contains the domain definitions but empty option maps. Consequently those
+categories render an explicit "no reviewed options registered" state rather
+than pretending that packages or services will be changed. N0ctOS must supply
+real catalogue option definitions and their existing `n0ct-patch` YAML
+mappings before package, service, power-profile, ZRAM, security or driver
+operations can be applied. Kernel detection and selection are currently
+read-only planning data; installing/removing kernel packages also needs
+N0ctOS-owned patch mappings.
+
+Keybindings are user-scoped in the backend schema, but there is not yet an
+action registry or a session adapter that applies those bindings. They are not
+presented as an editable working feature until that integration exists.
+
 ## Ownership boundary and installation hand-off
 
 N0ctOS owns its base-system installation and the `n0ct-patch` implementation.

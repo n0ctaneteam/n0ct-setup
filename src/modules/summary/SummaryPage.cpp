@@ -24,8 +24,10 @@
 #include "viewpages/ExecutionViewStep.h"
 
 #include <QBoxLayout>
+#include <QFrame>
 #include <QLabel>
 #include <QScrollArea>
+#include <QSizePolicy>
 
 SummaryPage::SummaryPage( Config* config, QWidget* parent )
     : QWidget()
@@ -35,17 +37,28 @@ SummaryPage::SummaryPage( Config* config, QWidget* parent )
     Q_UNUSED( parent )
 
     this->setObjectName( "summaryStep" );
+    this->setAttribute( Qt::WA_TranslucentBackground );
+    this->setAutoFillBackground( false );
+    this->setStyleSheet( QStringLiteral( "QWidget#summaryStep { background: transparent; }" ) );
 
     QVBoxLayout* layout = new QVBoxLayout( this );
     layout->setContentsMargins( 0, 0, 0, 0 );
 
     QLabel* headerLabel = new QLabel( this );
     headerLabel->setObjectName( "summaryTitle" );
+    headerLabel->setStyleSheet(
+        QStringLiteral( "QLabel#summaryTitle { color: #00d6e6; font-size: 14px; font-weight: 600; padding: 4px 2px 10px 2px; background: transparent; }" ) );
+    headerLabel->setWordWrap( true );
     headerLabel->setText( config->message() );
     connect( config, &Config::messageChanged, headerLabel, &QLabel::setText );
     layout->addWidget( headerLabel );
     layout->addWidget( m_scrollArea );
     m_scrollArea->setWidgetResizable( true );
+    m_scrollArea->setAttribute( Qt::WA_TranslucentBackground );
+    m_scrollArea->setAutoFillBackground( false );
+    m_scrollArea->viewport()->setAutoFillBackground( false );
+    m_scrollArea->viewport()->setStyleSheet( QStringLiteral( "background: transparent;" ) );
+    m_scrollArea->setStyleSheet( QStringLiteral( "QScrollArea { background: transparent; border: 0; }" ) );
     m_scrollArea->setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
     // If Calamares will grow, then only show scrollbar when it's needed
     // (e.g. when the screen is full).
@@ -61,7 +74,9 @@ createTitleLabel( const QString& text, const QFont& titleFont )
     QLabel* label = new QLabel( text );
     label->setObjectName( "summaryItemTitle" );
     label->setFont( titleFont );
-    label->setContentsMargins( 0, 0, 0, 0 );
+    label->setContentsMargins( 2, 4, 2, 4 );
+    label->setStyleSheet(
+        QStringLiteral( "QLabel#summaryItemTitle { color: #ff3fa9; background: transparent; border: 0; }" ) );
 
     return label;
 }
@@ -72,24 +87,36 @@ createBodyLabel( const QString& text, const QPalette& bodyPalette )
     QLabel* label = new QLabel;
     label->setObjectName( "summaryItemBody" );
     label->setMargin( Calamares::defaultFontHeight() / 2 );
-    label->setAutoFillBackground( true );
+    label->setAutoFillBackground( false );
     label->setPalette( bodyPalette );
+    label->setWordWrap( true );
+    label->setTextFormat( Qt::RichText );
+    label->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Preferred );
+    label->setStyleSheet(
+        QStringLiteral( "QLabel#summaryItemBody { color: #ded8f4; background-color: rgba(15, 5, 41, 0.82); border: 1px solid #009cad; border-radius: 9px; padding: 9px; }" ) );
     label->setText( text );
     return label;
 }
 
 static QWidget*
-createStepWidget( const QString& description, QWidget* innerWidget, const QPalette& palette )
+createStepWidget( const QString& description, QWidget* innerWidget, const QPalette& palette, const QString& accentColor )
 {
     QWidget* w = new QWidget();
     QHBoxLayout* itemBodyLayout = new QHBoxLayout;
     w->setLayout( itemBodyLayout );
 
-    // Indent the inner box by a bit
-    itemBodyLayout->addSpacing( Calamares::defaultFontHeight() * 2 );
+    // A narrow alternating accent stripe gives each summary card the cyan /
+    // pink glow language from the existing N0ctOS stylesheet.
+    itemBodyLayout->addSpacing( Calamares::defaultFontHeight() );
+    QFrame* accent = new QFrame( w );
+    accent->setFixedWidth( 4 );
+    accent->setMinimumHeight( 34 );
+    accent->setStyleSheet( QStringLiteral( "QFrame { background-color: %1; border: 0; border-radius: 2px; }" ).arg( accentColor ) );
+    itemBodyLayout->addWidget( accent, 0, Qt::AlignTop );
     QVBoxLayout* itemBodyCoreLayout = new QVBoxLayout;
     itemBodyLayout->addLayout( itemBodyCoreLayout );
     Calamares::unmarginLayout( itemBodyLayout );
+    itemBodyLayout->setSpacing( 10 );
 
     itemBodyCoreLayout->addSpacing( Calamares::defaultFontHeight() / 2 );
     if ( innerWidget )
@@ -129,6 +156,9 @@ SummaryPage::buildWidgets( Config* config, SummaryViewStep* viewstep )
 
     delete m_contentWidget;  // It might have been created previously
     m_contentWidget = new QWidget;
+    m_contentWidget->setAttribute( Qt::WA_TranslucentBackground );
+    m_contentWidget->setAutoFillBackground( false );
+    m_contentWidget->setStyleSheet( QStringLiteral( "background: transparent;" ) );
     m_layout = new QVBoxLayout( m_contentWidget );
     Calamares::unmarginLayout( m_layout );
 
@@ -159,8 +189,10 @@ SummaryPage::buildWidgets( Config* config, SummaryViewStep* viewstep )
             m_layout->addSpacing( SECTION_SPACING );
         }
 
+        const QString accentColor = row % 2 == 0 ? QStringLiteral( "#00d6e6" )
+                                                   : QStringLiteral( "#ff3fa9" );
         m_layout->addWidget( createTitleLabel( title, titleFont ) );
-        m_layout->addWidget( createStepWidget( text, widget, bodyPalette ) );
+        m_layout->addWidget( createStepWidget( text, widget, bodyPalette, accentColor ) );
     }
     m_layout->addStretch();
 

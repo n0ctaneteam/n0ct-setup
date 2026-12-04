@@ -16,7 +16,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#10121d"
+        color: "transparent"
 
         ColumnLayout {
             anchors.fill: parent
@@ -47,8 +47,8 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 radius: 10
-                color: "#191d2d"
-                border.color: "#30364d"
+                color: "#cc0f0529"
+                border.color: "#009cad"
                 implicitHeight: accountRow.implicitHeight + 24
 
                 RowLayout {
@@ -307,7 +307,7 @@ Item {
                             width: defaultsList.width
                             height: 46
                             radius: 7
-                            color: "#20263a"
+                            color: "#b3190b35"
 
                             RowLayout {
                                 anchors.fill: parent

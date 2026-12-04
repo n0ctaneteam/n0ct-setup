@@ -131,8 +131,9 @@ public Q_SLOTS:
     /**
      * @brief canNavigateToStep reports whether the sidebar may safely open a step.
      *
-     * Previously visited pages can be revisited. Forward navigation requires
-     * every intervening view step to be complete and never crosses execution.
+     * Only steps already reached through the normal Next flow are available;
+     * users may revisit those steps within the current show phase. Navigation
+     * never enters, leaves, or crosses an execution step.
      */
     Q_INVOKABLE bool canNavigateToStep( int index ) const;
 
@@ -272,6 +273,7 @@ private:
 
     ViewStepList m_steps;
     int m_currentStep;
+    int m_maxNavigableStep = 0;
     quint64 m_navigationRevision = 0;
 
     QWidget* m_widget;

@@ -1,0 +1,1022 @@
+/* === N0ctOS Setup ===
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include "N0ctOSSettingsViewStep.h"
+
+#include "CppJob.h"
+#include "Settings.h"
+#include "utils/Logger.h"
+#include "utils/System.h"
+#include "utils/Variant.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QUuid>
+
+#include <algorithm>
+#include <chrono>
+
+namespace
+{
+QString
+humanize(const QString& identifier)
+{
+    QString value = identifier;
+    value.replace(QLatin1Char('_'), QLatin1Char(' '));
+    value.replace(QLatin1Char('-'), QLatin1Char(' '));
+    if (!value.isEmpty())
+    {
+        value[0] = value.at(0).toUpper();
+    }
+    return value;
+}
+
+QStringList
+jsonStringList(const QJsonValue& value)
+{
+    QStringList result;
+    for (const QJsonValue& item : value.toArray())
+    {
+        if (item.isString() && !item.toString().isEmpty())
+        {
+            result.append(item.toString());
+        }
+    }
+    return result;
+}
+
+class N0ctOSSettingsApplyJob final : public Calamares::Job
+{
+public:
+    N0ctOSSettingsApplyJob(
+        const QString& executable,
+        const QJsonObject& settingsTemplate,
+        bool installTarget)
+        : m_executable(executable)
+        , m_template(settingsTemplate)
+        , m_installTarget(installTarget)
+    {
+    }
+
+    QString prettyName() const override
+    {
+        return QObject::tr("Apply N0ctOS system settings");
+    }
+
+    QString prettyDescription() const override
+    {
+        return QObject::tr(
+            "Apply the selected N0ctOS component options and save the shared system configuration.");
+    }
+
+    Calamares::JobResult exec() override
+    {
+        Calamares::System* system = Calamares::System::instance();
+        const QString temporaryPath = QStringLiteral("/tmp/n0ct-setup-settings-%1.json")
+            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const QByteArray payload = QJsonDocument(m_template).toJson(QJsonDocument::Indented);
+
+        if (!system->createTargetParentDirs(temporaryPath))
+        {
+            return Calamares::JobResult::error(
+                QObject::tr("Could not prepare the N0ctOS settings template."),
+                QObject::tr("Failed to create the temporary directory in the target system."));
+        }
+
+        const auto created = system->createTargetFile(
+            temporaryPath, payload, Calamares::System::WriteMode::Overwrite);
+        if (!created)
+        {
+            return Calamares::JobResult::error(
+                QObject::tr("Could not write the N0ctOS settings template."),
+                QObject::tr("The target system refused the temporary settings file."));
+        }
+
+        // The installer runs the backend as root inside the target system.
+        // Do not let a PKEXEC_UID/SUDO_UID inherited from the live ISO cause
+        // the target's authorization layer to resolve a *live* account UID
+        // against the newly installed system's passwd/group database.
+        // Modify mode intentionally retains those markers so the backend can
+        // enforce the administrator-vs-self preference boundary.
+        QStringList command;
+        if (m_installTarget)
+        {
+            command = {
+                QStringLiteral("env"),
+                QStringLiteral("-u"), QStringLiteral("PKEXEC_UID"),
+                QStringLiteral("-u"), QStringLiteral("SUDO_UID"),
+                m_executable,
+                QStringLiteral("apply"),
+                temporaryPath
+            };
+        }
+        else
+        {
+            command = {m_executable, QStringLiteral("apply"), temporaryPath};
+        }
+        const auto result = system->targetEnvCommand(
+            command, QString(), QString(), std::chrono::seconds(600));
+        system->removeTargetFile(temporaryPath);
+
+        if (result.getExitCode() != 0)
+        {
+            return result.explainProcess(command, std::chrono::seconds(600));
+        }
+        return Calamares::JobResult::ok();
+    }
+
+private:
+    QString m_executable;
+    QJsonObject m_template;
+    bool m_installTarget = false;
+};
+} // namespace
+
+N0ctOSSettingsViewStep::N0ctOSSettingsViewStep(QObject* parent)
+    : Calamares::QmlViewStep(parent)
+{
+    m_setupExecutable = QStandardPaths::findExecutable(QStringLiteral("n0ct-setup"));
+    if (m_setupExecutable.isEmpty())
+    {
+        m_setupExecutable = QStringLiteral("/usr/bin/n0ct-setup");
+    }
+
+    const auto* settings = Calamares::Settings::instance();
+    m_mode = settings && settings->isSetupMode()
+        ? QStringLiteral("modify")
+        : QStringLiteral("install");
+
+}
+
+QString
+N0ctOSSettingsViewStep::prettyName() const
+{
+    return tr("N0ctOS Settings", "@label");
+}
+
+QString
+N0ctOSSettingsViewStep::prettyStatus() const
+{
+    if (!m_ready)
+    {
+        return tr("N0ctOS system settings could not be loaded.");
+    }
+
+    QStringList descriptions;
+    bool hasCatalogueChanges = false;
+
+    for (const QVariant& domainValue : m_domainRows)
+    {
+        const QVariantMap domain = domainValue.toMap();
+        const QString domainId = domain.value(QStringLiteral("id")).toString();
+        const QString domainLabel = domain.value(QStringLiteral("label")).toString();
+        const QStringList original = m_originalSelections.value(domainId);
+        const QStringList selected = m_selectedSelections.value(domainId);
+        for (const QString& option : selected)
+        {
+            if (!original.contains(option))
+            {
+                descriptions.append(tr("%1: enable %2.")
+                                        .arg(domainLabel.toHtmlEscaped(),
+                                             humanize(option).toHtmlEscaped()));
+                hasCatalogueChanges = true;
+            }
+        }
+        for (const QString& option : original)
+        {
+            if (!selected.contains(option))
+            {
+                descriptions.append(tr("%1: disable %2.")
+                                        .arg(domainLabel.toHtmlEscaped(),
+                                             humanize(option).toHtmlEscaped()));
+                hasCatalogueChanges = true;
+            }
+        }
+    }
+
+    if (!hasCatalogueChanges)
+    {
+        descriptions.append(tr("No catalogue-backed component changes are selected."));
+    }
+
+    descriptions.append(tr("Configuration profile: %1.").arg(humanize(m_profile).toHtmlEscaped()));
+    descriptions.append(tr("Hardware driver mode: %1.").arg(humanize(m_hardwareMode).toHtmlEscaped()));
+
+    QStringList kernelAdds;
+    QStringList kernelRemoves;
+    for (const QString& kernel : m_selectedKernels)
+    {
+        if (!m_installedKernels.contains(kernel))
+        {
+            kernelAdds.append(humanize(kernel));
+        }
+    }
+    for (const QString& kernel : m_installedKernels)
+    {
+        if (!m_selectedKernels.contains(kernel))
+        {
+            kernelRemoves.append(humanize(kernel));
+        }
+    }
+    if (m_mode == QStringLiteral("install"))
+    {
+        descriptions.append(tr("Requested kernel profiles for the new system: %1.")
+                                .arg([&]() {
+                                    QStringList names;
+                                    for (const QString& kernel : m_selectedKernels)
+                                    {
+                                        names.append(humanize(kernel));
+                                    }
+                                    return names.join(QStringLiteral(", ")).toHtmlEscaped();
+                                }()));
+    }
+    else if (m_kernelInventoryLoaded)
+    {
+        if (!kernelAdds.isEmpty())
+        {
+            descriptions.append(tr("Add kernel profiles: %1.")
+                                    .arg(kernelAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
+        }
+        if (!kernelRemoves.isEmpty())
+        {
+            descriptions.append(tr("Remove kernel profiles: %1.")
+                                    .arg(kernelRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
+        }
+        if (kernelAdds.isEmpty() && kernelRemoves.isEmpty())
+        {
+            descriptions.append(tr("Keep the currently installed kernel selection."));
+        }
+    }
+    else
+    {
+        descriptions.append(tr(
+            "Installed kernel inventory is unavailable; no kernel package changes are inferred."));
+    }
+    QStringList headerAdds;
+    QStringList headerRemoves;
+    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded)
+    {
+        for (const QString& kernel : m_selectedHeaders)
+        {
+            if (!m_installedHeaders.contains(kernel))
+            {
+                headerAdds.append(humanize(kernel));
+            }
+        }
+        for (const QString& kernel : m_installedHeaders)
+        {
+            if (!m_selectedHeaders.contains(kernel))
+            {
+                headerRemoves.append(humanize(kernel));
+            }
+        }
+    }
+    if (!headerAdds.isEmpty())
+    {
+        descriptions.append(tr("Request kernel headers: %1.")
+                                .arg(headerAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
+    }
+    if (!headerRemoves.isEmpty())
+    {
+        descriptions.append(tr("Remove kernel headers: %1.")
+                                .arg(headerRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
+    }
+    descriptions.append(tr(
+        "Kernel package and header changes are saved as intent only until N0ctOS publishes matching kernel patch mappings."));
+
+    return descriptions.join(QStringLiteral("<br/>"));
+}
+
+bool
+N0ctOSSettingsViewStep::isNextEnabled() const
+{
+    return m_ready;
+}
+
+bool
+N0ctOSSettingsViewStep::isBackEnabled() const
+{
+    return true;
+}
+
+bool
+N0ctOSSettingsViewStep::isAtBeginning() const
+{
+    return true;
+}
+
+bool
+N0ctOSSettingsViewStep::isAtEnd() const
+{
+    return true;
+}
+
+Calamares::JobList
+N0ctOSSettingsViewStep::jobs() const
+{
+    if (!m_ready)
+    {
+        return {};
+    }
+
+    return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
+        m_setupExecutable, buildTemplate(), m_mode == QStringLiteral("install")))};
+}
+
+void
+N0ctOSSettingsViewStep::setConfigurationMap(const QVariantMap& configurationMap)
+{
+    const QString configuredExecutable = Calamares::getString(
+        configurationMap, QStringLiteral("setupExecutable"));
+    if (!configuredExecutable.isEmpty())
+    {
+        m_setupExecutable = configuredExecutable;
+    }
+    // Load after applying any executable override, but before the QML page is
+    // instantiated so its initial property values are already available.
+    loadBackendData();
+    Calamares::QmlViewStep::setConfigurationMap(configurationMap);
+}
+
+bool
+N0ctOSSettingsViewStep::runJsonCommand(
+    const QStringList& arguments,
+    QJsonObject* result,
+    QString* error) const
+{
+    QProcess process;
+    process.setProgram(m_setupExecutable);
+    process.setArguments(arguments);
+    process.start();
+
+    if (!process.waitForStarted(3000))
+    {
+        if (error)
+        {
+            *error = process.errorString();
+        }
+        return false;
+    }
+
+    if (!process.waitForFinished(30000))
+    {
+        process.kill();
+        process.waitForFinished();
+        if (error)
+        {
+            *error = tr("n0ct-setup timed out while loading configuration data.");
+        }
+        return false;
+    }
+
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+    {
+        if (error)
+        {
+            *error = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+            if (error->isEmpty())
+            {
+                *error = tr("n0ct-setup exited with status %1.").arg(process.exitCode());
+            }
+        }
+        return false;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject())
+    {
+        if (error)
+        {
+            *error = tr("n0ct-setup returned invalid JSON: %1").arg(parseError.errorString());
+        }
+        return false;
+    }
+
+    if (result)
+    {
+        *result = document.object();
+    }
+    return true;
+}
+
+void
+N0ctOSSettingsViewStep::loadBackendData()
+{
+    setStatus(tr("Loading the N0ctOS component catalogue…"), false);
+
+    QJsonObject catalog;
+    QString error;
+    if (!runJsonCommand({QStringLiteral("catalog"), QStringLiteral("--json")}, &catalog, &error))
+    {
+        setStatus(tr("Could not load the N0ctOS component catalogue: %1").arg(error), false);
+        cWarning() << "N0ctOS settings catalogue unavailable:" << error;
+        return;
+    }
+    loadCatalog(catalog);
+
+    if (m_mode == QStringLiteral("modify"))
+    {
+        QJsonObject status;
+        QString statusError;
+        if (runJsonCommand({QStringLiteral("status"), QStringLiteral("--json")}, &status, &statusError))
+        {
+            loadInstalledState(status);
+        }
+        else
+        {
+            cWarning() << "Could not load existing N0ctOS settings:" << statusError;
+            setStatus(tr("Could not read the existing N0ctOS configuration: %1").arg(statusError), false);
+            return;
+        }
+    }
+
+    QJsonObject hardware;
+    QString hardwareError;
+    if (runJsonCommand(
+            {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
+            &hardware,
+            &hardwareError))
+    {
+        loadHardware(hardware);
+    }
+    else
+    {
+        cWarning() << "N0ctOS hardware inventory is unavailable:" << hardwareError;
+    }
+
+    QJsonObject kernels;
+    QString kernelError;
+    if (runJsonCommand(
+            {QStringLiteral("detect"), QStringLiteral("kernels"), QStringLiteral("--json")},
+            &kernels,
+            &kernelError))
+    {
+        loadKernels(kernels);
+    }
+    else
+    {
+        cWarning() << "N0ctOS kernel inventory is unavailable:" << kernelError;
+        // Keep persisted Modify selections intact. Fresh installs still need
+        // a deterministic default even when the live ISO cannot enumerate kernels.
+        if (m_mode == QStringLiteral("install"))
+        {
+            m_selectedKernels = {QStringLiteral("linux-zen")};
+            m_selectedHeaders = m_selectedKernels;
+        }
+    }
+
+    setStatus(tr("Settings are ready. Review the selections before continuing."), true);
+}
+
+void
+N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
+{
+    m_domainRows.clear();
+    const QJsonObject domainDefinitions = catalog.value(QStringLiteral("domains")).toObject();
+
+    for (auto it = domainDefinitions.begin(); it != domainDefinitions.end(); ++it)
+    {
+        const QJsonObject definition = it.value().toObject();
+        if (definition.value(QStringLiteral("scope")).toString() != QStringLiteral("system"))
+        {
+            continue;
+        }
+
+        const QString domainId = it.key();
+        if (domainId == QStringLiteral("hardware") || domainId == QStringLiteral("kernels"))
+        {
+            continue;
+        }
+
+        const QJsonObject optionDefinitions = definition.value(QStringLiteral("options")).toObject();
+        QVariantList options;
+        for (auto optionIt = optionDefinitions.begin(); optionIt != optionDefinitions.end(); ++optionIt)
+        {
+            const QJsonObject option = optionIt.value().toObject();
+            const QString label = option.value(QStringLiteral("label")).toString(
+                option.value(QStringLiteral("name")).toString(humanize(optionIt.key())));
+            options.append(QVariantMap{
+                {QStringLiteral("id"), optionIt.key()},
+                {QStringLiteral("label"), label},
+                {QStringLiteral("description"), option.value(QStringLiteral("description")).toString()}
+            });
+        }
+
+        const QString label = definition.value(QStringLiteral("label")).toString(humanize(domainId));
+        const bool advanced = definition.value(QStringLiteral("advanced")).toBool(false);
+        m_domainRows.append(QVariantMap{
+            {QStringLiteral("id"), domainId},
+            {QStringLiteral("label"), label},
+            {QStringLiteral("description"), definition.value(QStringLiteral("description")).toString()},
+            {QStringLiteral("selection"), definition.value(QStringLiteral("selection")).toString(QStringLiteral("multiple"))},
+            {QStringLiteral("advanced"), advanced},
+            {QStringLiteral("options"), options}
+        });
+
+        m_originalSelections.insert(domainId, {});
+        QStringList defaults;
+        if (m_mode == QStringLiteral("install"))
+        {
+            const QJsonValue defaultValue = definition.value(QStringLiteral("default"));
+            if (defaultValue.isArray())
+            {
+                defaults = jsonStringList(defaultValue);
+            }
+            else if (defaultValue.isString() && !defaultValue.toString().isEmpty())
+            {
+                defaults.append(defaultValue.toString());
+            }
+        }
+        m_selectedSelections.insert(domainId, defaults);
+    }
+}
+
+void
+N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
+{
+    const QJsonObject system = status.value(QStringLiteral("system")).toObject();
+    const QJsonObject installed = system.value(QStringLiteral("installed")).toObject();
+    for (auto it = installed.begin(); it != installed.end(); ++it)
+    {
+        const QStringList values = jsonStringList(it.value());
+        m_originalSelections.insert(it.key(), values);
+        m_selectedSelections.insert(it.key(), values);
+    }
+
+    const QJsonObject settings = system.value(QStringLiteral("settings")).toObject();
+    m_savedSettings = settings.value(QStringLiteral("setup")).toObject().toVariantMap();
+    const QString savedProfile = m_savedSettings.value(QStringLiteral("profile")).toString();
+    if (savedProfile == QStringLiteral("recommended") || savedProfile == QStringLiteral("advanced"))
+    {
+        m_profile = savedProfile;
+    }
+
+    const QString savedHardwareMode = m_savedSettings.value(QStringLiteral("hardware")).toMap()
+        .value(QStringLiteral("mode")).toString();
+    if (savedHardwareMode == QStringLiteral("auto") || savedHardwareMode == QStringLiteral("manual"))
+    {
+        m_hardwareMode = savedHardwareMode;
+    }
+    // Recommended mode is intentionally automatic. Do not restore a hidden
+    // advanced-only manual state and leave both radio buttons unchecked.
+    if (m_profile == QStringLiteral("recommended"))
+    {
+        m_hardwareMode = QStringLiteral("auto");
+    }
+
+    const QVariantMap savedKernels = m_savedSettings.value(QStringLiteral("kernels")).toMap();
+    m_hasSavedKernelSelection = savedKernels.contains(QStringLiteral("selected"));
+    m_hasSavedHeaderSelection = savedKernels.contains(QStringLiteral("headers"));
+    if (m_hasSavedKernelSelection)
+    {
+        m_selectedKernels = savedKernels.value(QStringLiteral("selected")).toStringList();
+    }
+    if (m_hasSavedHeaderSelection)
+    {
+        m_selectedHeaders = savedKernels.value(QStringLiteral("headers")).toStringList();
+    }
+}
+
+void
+N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)
+{
+    const QJsonObject cpu = hardware.value(QStringLiteral("cpu")).toObject();
+    const QJsonObject graphics = hardware.value(QStringLiteral("graphics")).toObject();
+    m_hardwareSummary = QVariantMap{
+        {QStringLiteral("cpu"), cpu.toVariantMap()},
+        {QStringLiteral("virtualization"), hardware.value(QStringLiteral("virtualization")).toObject().toVariantMap()},
+        {QStringLiteral("summary"), hardware.value(QStringLiteral("summary")).toObject().toVariantMap()},
+        {QStringLiteral("microcodeRecommendation"), cpu.value(QStringLiteral("microcode_recommendation")).toObject().toVariantMap()}
+    };
+    m_hardwareRecommendations = graphics.value(QStringLiteral("recommendations")).toArray().toVariantList();
+
+    m_hardwareDevices.clear();
+    const QJsonArray devices = hardware.value(QStringLiteral("pci_devices")).toArray();
+    for (const QJsonValue& value : devices)
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const QJsonObject device = value.toObject();
+        m_hardwareDevices.append(QVariantMap{
+            {QStringLiteral("address"), device.value(QStringLiteral("address")).toString()},
+            {QStringLiteral("type"), device.value(QStringLiteral("type")).toString()},
+            {QStringLiteral("vendor"), device.value(QStringLiteral("vendor")).toString()},
+            {QStringLiteral("deviceId"), device.value(QStringLiteral("device_id")).toString()},
+            {QStringLiteral("driver"), device.value(QStringLiteral("driver")).toString()}
+        });
+    }
+    emit inventoryChanged();
+}
+
+void
+N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
+{
+    // A successful CLI invocation is not sufficient: pacman -Qq can fail on
+    // an incomplete target or damaged package database while the detector
+    // still returns an otherwise valid JSON document. Treat that inventory
+    // as unknown so Modify never overwrites persisted selections with empties.
+    if (!inventory.value(QStringLiteral("package_database_available")).toBool(false))
+    {
+        cWarning() << "N0ctOS kernel inventory is incomplete: package database unavailable.";
+        if (m_mode == QStringLiteral("install") && m_selectedKernels.isEmpty())
+        {
+            // The target is still empty in fresh-install mode. Preserve the
+            // documented default even when the live ISO package DB is unreadable.
+            m_selectedKernels = {QStringLiteral("linux-zen")};
+            m_selectedHeaders = m_selectedKernels;
+        }
+        return;
+    }
+
+    m_kernelInventoryLoaded = true;
+    m_kernelRows.clear();
+    const QStringList detectedCustomKernels =
+        jsonStringList(inventory.value(QStringLiteral("additional_installed_kernels")));
+    // Inventory describes the live ISO in fresh-install mode, not the target.
+    // Preserve custom kernels only when modifying the currently booted system.
+    m_customKernels = m_mode == QStringLiteral("modify")
+        ? detectedCustomKernels
+        : QStringList{};
+
+    QStringList detectedInstalled;
+    QStringList detectedHeaders;
+    const QJsonArray profiles = inventory.value(QStringLiteral("profiles")).toArray();
+    for (const QJsonValue& value : profiles)
+    {
+        const QJsonObject profile = value.toObject();
+        const QString id = profile.value(QStringLiteral("id")).toString();
+        if (profile.value(QStringLiteral("installed")).toBool())
+        {
+            detectedInstalled.append(id);
+        }
+        if (profile.value(QStringLiteral("headers_installed")).toBool())
+        {
+            detectedHeaders.append(id);
+        }
+    }
+
+    if (m_mode == QStringLiteral("modify"))
+    {
+        if (!m_hasSavedKernelSelection)
+        {
+            m_selectedKernels = detectedInstalled;
+            if (m_selectedKernels.isEmpty())
+            {
+                m_selectedKernels = m_customKernels;
+            }
+        }
+        for (const QString& customKernel : m_customKernels)
+        {
+            if (!m_selectedKernels.contains(customKernel))
+            {
+                m_selectedKernels.append(customKernel);
+            }
+        }
+        if (!m_hasSavedHeaderSelection)
+        {
+            m_selectedHeaders = detectedHeaders;
+        }
+    }
+    else if (m_selectedKernels.isEmpty())
+    {
+        m_selectedKernels = {inventory.value(QStringLiteral("default_for_fresh_install")).toString(
+            QStringLiteral("linux-zen"))};
+        m_selectedHeaders = m_selectedKernels;
+    }
+
+    // A fresh install targets an empty system; never treat the live ISO's
+    // kernel packages as already installed in the destination.
+    m_installedKernels = m_mode == QStringLiteral("modify")
+        ? detectedInstalled + m_customKernels
+        : QStringList{};
+    m_installedHeaders = m_mode == QStringLiteral("modify")
+        ? detectedHeaders
+        : QStringList{};
+
+    for (const QJsonValue& value : profiles)
+    {
+        QJsonObject profile = value.toObject();
+        const QString id = profile.value(QStringLiteral("id")).toString();
+        m_kernelRows.append(QVariantMap{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("label"), humanize(id)},
+            {QStringLiteral("package"), profile.value(QStringLiteral("package")).toString()},
+            {QStringLiteral("headersPackage"), profile.value(QStringLiteral("headers_package")).toString()},
+            {QStringLiteral("installed"),
+                m_mode == QStringLiteral("modify") && profile.value(QStringLiteral("installed")).toBool()},
+            {QStringLiteral("running"),
+                m_mode == QStringLiteral("modify") && profile.value(QStringLiteral("running")).toBool()},
+            {QStringLiteral("selected"), m_selectedKernels.contains(id)},
+            {QStringLiteral("headersSelected"), m_selectedHeaders.contains(id)}
+        });
+    }
+
+    emit inventoryChanged();
+}
+
+QVariantList
+N0ctOSSettingsViewStep::domains() const
+{
+    QVariantList result;
+    for (const QVariant& domainValue : m_domainRows)
+    {
+        QVariantMap domain = domainValue.toMap();
+        const QString domainId = domain.value(QStringLiteral("id")).toString();
+        QVariantList options;
+        for (const QVariant& optionValue : domain.value(QStringLiteral("options")).toList())
+        {
+            QVariantMap option = optionValue.toMap();
+            const QString optionId = option.value(QStringLiteral("id")).toString();
+            option.insert(QStringLiteral("selected"), m_selectedSelections.value(domainId).contains(optionId));
+            options.append(option);
+        }
+        domain.insert(QStringLiteral("options"), options);
+        result.append(domain);
+    }
+    return result;
+}
+
+QVariantList
+N0ctOSSettingsViewStep::kernels() const
+{
+    QVariantList result;
+    for (const QVariant& rowValue : m_kernelRows)
+    {
+        QVariantMap row = rowValue.toMap();
+        const QString id = row.value(QStringLiteral("id")).toString();
+        row.insert(QStringLiteral("selected"), m_selectedKernels.contains(id));
+        row.insert(QStringLiteral("headersSelected"), m_selectedHeaders.contains(id));
+        result.append(row);
+    }
+    return result;
+}
+
+bool
+N0ctOSSettingsViewStep::optionSelected(const QString& domain, const QString& option) const
+{
+    return m_selectedSelections.value(domain).contains(option);
+}
+
+void
+N0ctOSSettingsViewStep::setOptionSelected(
+    const QString& domain,
+    const QString& option,
+    bool selected)
+{
+    bool knownOption = false;
+    QString selectionMode;
+    for (const QVariant& domainValue : m_domainRows)
+    {
+        const QVariantMap definition = domainValue.toMap();
+        if (definition.value(QStringLiteral("id")).toString() != domain)
+        {
+            continue;
+        }
+        selectionMode = definition.value(QStringLiteral("selection")).toString();
+        for (const QVariant& optionValue : definition.value(QStringLiteral("options")).toList())
+        {
+            if (optionValue.toMap().value(QStringLiteral("id")).toString() == option)
+            {
+                knownOption = true;
+                break;
+            }
+        }
+        break;
+    }
+
+    if (!knownOption)
+    {
+        return;
+    }
+
+    QStringList values = m_selectedSelections.value(domain);
+    if (selected)
+    {
+        if (selectionMode != QStringLiteral("multiple"))
+        {
+            values.clear();
+        }
+        if (!values.contains(option))
+        {
+            values.append(option);
+        }
+    }
+    else
+    {
+        values.removeAll(option);
+    }
+
+    m_selectedSelections.insert(domain, values);
+    emit settingsChanged();
+}
+
+void
+N0ctOSSettingsViewStep::setKernelSelected(const QString& kernel, bool selected)
+{
+    bool knownKernel = false;
+    for (const QVariant& row : m_kernelRows)
+    {
+        if (row.toMap().value(QStringLiteral("id")).toString() == kernel)
+        {
+            knownKernel = true;
+            break;
+        }
+    }
+    if (!knownKernel)
+    {
+        return;
+    }
+
+    QStringList values = m_selectedKernels;
+    if (selected && !values.contains(kernel))
+    {
+        values.append(kernel);
+    }
+    else if (!selected)
+    {
+        values.removeAll(kernel);
+    }
+
+    if (values.isEmpty() && m_customKernels.isEmpty())
+    {
+        // Re-emit the model so the QML CheckBox returns to the still-selected
+        // state rather than remaining visually unchecked after this rejection.
+        emit settingsChanged();
+        setStatus(tr("At least one kernel must remain selected."), true);
+        return;
+    }
+
+    m_selectedKernels = values;
+    if (!selected)
+    {
+        m_selectedHeaders.removeAll(kernel);
+    }
+    emit settingsChanged();
+    setStatus(tr("Kernel selection updated. Package changes require a published N0ctOS kernel patch mapping."), true);
+}
+
+void
+N0ctOSSettingsViewStep::setKernelHeaders(const QString& kernel, bool enabled)
+{
+    if (!m_selectedKernels.contains(kernel))
+    {
+        return;
+    }
+
+    if (enabled && !m_selectedHeaders.contains(kernel))
+    {
+        m_selectedHeaders.append(kernel);
+    }
+    else if (!enabled)
+    {
+        m_selectedHeaders.removeAll(kernel);
+    }
+    emit settingsChanged();
+}
+
+void
+N0ctOSSettingsViewStep::setProfile(const QString& profile)
+{
+    if (profile != QStringLiteral("recommended") && profile != QStringLiteral("advanced"))
+    {
+        return;
+    }
+    if (m_profile != profile || (profile == QStringLiteral("recommended")
+                                 && m_hardwareMode != QStringLiteral("auto")))
+    {
+        m_profile = profile;
+        if (m_profile == QStringLiteral("recommended"))
+        {
+            m_hardwareMode = QStringLiteral("auto");
+        }
+        emit settingsChanged();
+    }
+}
+
+void
+N0ctOSSettingsViewStep::setHardwareMode(const QString& mode)
+{
+    if (mode != QStringLiteral("auto") && mode != QStringLiteral("manual"))
+    {
+        return;
+    }
+    if (m_hardwareMode != mode)
+    {
+        m_hardwareMode = mode;
+        emit settingsChanged();
+    }
+}
+
+QJsonObject
+N0ctOSSettingsViewStep::buildTemplate() const
+{
+    QJsonObject add;
+    QJsonObject remove;
+
+    for (auto it = m_selectedSelections.cbegin(); it != m_selectedSelections.cend(); ++it)
+    {
+        const QString domain = it.key();
+        QStringList knownOptions;
+        for (const QVariant& domainValue : m_domainRows)
+        {
+            const QVariantMap definition = domainValue.toMap();
+            if (definition.value(QStringLiteral("id")).toString() != domain)
+            {
+                continue;
+            }
+            for (const QVariant& optionValue : definition.value(QStringLiteral("options")).toList())
+            {
+                knownOptions.append(optionValue.toMap().value(QStringLiteral("id")).toString());
+            }
+            break;
+        }
+
+        QStringList toAdd;
+        QStringList toRemove;
+        for (const QString& value : it.value())
+        {
+            if (knownOptions.contains(value) && !m_originalSelections.value(domain).contains(value))
+            {
+                toAdd.append(value);
+            }
+        }
+        for (const QString& value : m_originalSelections.value(domain))
+        {
+            if (knownOptions.contains(value) && !it.value().contains(value))
+            {
+                toRemove.append(value);
+            }
+        }
+        if (!toAdd.isEmpty())
+        {
+            add.insert(domain, QJsonArray::fromStringList(toAdd));
+        }
+        if (!toRemove.isEmpty())
+        {
+            remove.insert(domain, QJsonArray::fromStringList(toRemove));
+        }
+    }
+
+    QJsonObject kernels;
+    // In Modify mode, a failed kernel probe must not overwrite stored kernel
+    // intent with empty lists. Write only fields whose state is known.
+    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded || m_hasSavedKernelSelection)
+    {
+        kernels.insert(QStringLiteral("selected"), QJsonArray::fromStringList(m_selectedKernels));
+    }
+    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded || m_hasSavedHeaderSelection)
+    {
+        kernels.insert(QStringLiteral("headers"), QJsonArray::fromStringList(m_selectedHeaders));
+    }
+
+    QJsonObject setup;
+    setup.insert(QStringLiteral("profile"), m_profile);
+    setup.insert(QStringLiteral("hardware"), QJsonObject{
+        {QStringLiteral("mode"), m_hardwareMode}
+    });
+    if (!kernels.isEmpty())
+    {
+        setup.insert(QStringLiteral("kernels"), kernels);
+    }
+
+    QJsonObject system;
+    system.insert(QStringLiteral("add"), add);
+    system.insert(QStringLiteral("remove"), remove);
+    system.insert(QStringLiteral("settings"), QJsonObject{
+        {QStringLiteral("setup"), setup}
+    });
+
+    return QJsonObject{
+        {QStringLiteral("schema_version"), 1},
+        {QStringLiteral("system"), system}
+    };
+}
+
+void
+N0ctOSSettingsViewStep::setStatus(const QString& message, bool ready)
+{
+    if (m_statusMessage != message)
+    {
+        m_statusMessage = message;
+        emit statusChanged();
+    }
+    if (m_ready != ready)
+    {
+        m_ready = ready;
+        emit statusChanged();
+        emit nextStatusChanged(ready);
+    }
+}
+
+CALAMARES_PLUGIN_FACTORY_DEFINITION(
+    N0ctOSSettingsViewStepFactory,
+    registerPlugin<N0ctOSSettingsViewStep>();
+)

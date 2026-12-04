@@ -25,6 +25,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWidget>
+#include <QPalette>
 #if QT_VERSION > QT_VERSION_CHECK( 6, 0, 0 )
 #include <QQuickWindow>
 #endif
@@ -73,9 +74,21 @@ QmlViewStep::QmlViewStep( QObject* parent )
 {
     Calamares::registerQmlModels();
 
+    // Keep the widget and its scene graph transparent so QML pages can use
+    // the shared dark shell and translucent N0ctOS panels without a white
+    // backing rectangle being painted below the page.
+    m_widget->setAttribute( Qt::WA_TranslucentBackground );
+    m_widget->setAutoFillBackground( false );
+    QPalette transparentPalette = m_widget->palette();
+    transparentPalette.setColor( QPalette::Window, Qt::transparent );
+    m_widget->setPalette( transparentPalette );
+
     m_qmlWidget = new QQuickWidget;
     m_qmlWidget->setResizeMode( QQuickWidget::SizeRootObjectToView );
     m_qmlWidget->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Expanding );
+    m_qmlWidget->setAttribute( Qt::WA_TranslucentBackground );
+    m_qmlWidget->setAutoFillBackground( false );
+    m_qmlWidget->setClearColor( Qt::transparent );
     m_qmlEngine = m_qmlWidget->engine();
 
     QVBoxLayout* layout = new QVBoxLayout( m_widget );

@@ -1,112 +1,128 @@
-/* === This file is part of Calamares - <https://calamares.io> ===
- *
- *   SPDX-FileCopyrightText: 2021 Anke Boersma <demm@kaosx.us>
- *   SPDX-License-Identifier: GPL-3.0-or-later
- *
- *   Calamares is Free Software: see the License-Identifier above.
- *
- */
+/* N0ctOS Setup summary: transparent, responsive and focused on pending changes. */
 
 import io.n0ctos.setup.core 1.0
 import io.n0ctos.setup.ui 1.0
 
 import QtQuick 2.15
-import QtQuick.Controls 2.13
-import QtQuick.Layouts 1.3
-import org.kde.kirigami 2.7 as Kirigami
-import QtGraphicalEffects 1.0
-import QtQuick.Window 2.3
+import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
 
-Kirigami.ScrollablePage {
-    width: 860 //parent.width //860
-    height: 640 //parent.height //640
+Item {
+    id: root
+    implicitWidth: 900
+    implicitHeight: 640
 
-    Kirigami.Theme.backgroundColor: "#EFF0F1"
-    Kirigami.Theme.textColor: "#1F1F1F"
+    readonly property color foreground: "#f0edff"
+    readonly property color muted: "#b7b0d0"
+    readonly property color cyan: "#00d6e6"
+    readonly property color pink: "#ff3fa9"
 
-    header: Kirigami.Heading {
-        Layout.fillWidth: true
-        height: 100
-        horizontalAlignment: Qt.AlignHCenter
-        color: Kirigami.Theme.textColor
-        font.weight: Font.Medium
-        font.pointSize: 12
-        text: config.message
-
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
     }
 
-    RowLayout {
-        width: parent.width
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 14
 
-        Component {
-            id: _delegate
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 5
 
-            Rectangle {
-                id: rect
-                border.color: "#BDC3C7"
-                width: parent.width - 80
-                implicitHeight: message.implicitHeight + title.implicitHeight + 20
-                anchors.horizontalCenter: parent.horizontalCenter
+            Label {
+                Layout.fillWidth: true
+                text: config.title
+                color: root.foreground
+                font.pixelSize: 25
+                font.weight: Font.DemiBold
+            }
 
-                Item {
-                    width: parent.width - 80
-                    implicitHeight: message.implicitHeight + title.implicitHeight + 20
+            Label {
+                Layout.fillWidth: true
+                text: config.message
+                color: root.muted
+                wrapMode: Text.WordWrap
+            }
 
-                    Kirigami.FormLayout {
+            Label {
+                Layout.fillWidth: true
+                text: "Review each section below. These are the changes queued for the next step."
+                color: root.cyan
+                wrapMode: Text.WordWrap
+            }
+        }
 
-                        GridLayout {
-                            anchors {
-                                //left: parent.left
-                                top: parent.top
-                                right: parent.right
-                            }
-                            rowSpacing: Kirigami.Units.largeSpacing
-                            columnSpacing: Kirigami.Units.largeSpacing
-                            columns: width > Kirigami.Units.gridUnit * 20 ? 4 : 2
+        ListView {
+            id: summaryList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            spacing: 12
+            model: config.summaryModel
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                            Image {
-                                id: image
-                                Layout.maximumHeight: Kirigami.Units.iconSizes.huge
-                                Layout.preferredWidth: height
-                                Layout.alignment: Qt.AlignTop
-                                fillMode: Image.PreserveAspectFit
-                                source: index === 0 ? "img/lokalize.svg"
-                                    : ( index === 1 ? "img/keyboard.svg"
-                                    : ( index === 2 ? "qrc:/data/images/partition-manual.svg"
-                                    : "qrc:/data/images/partition-partition.svg" ) )
-                            }
-                            ColumnLayout {
+            delegate: Rectangle {
+                required property string title
+                required property string message
+                required property int index
 
-                                Label {
-                                    id: title
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: model.title
-                                    font.weight: Font.Medium
-                                    font.pointSize: 16
-                                }
-                                Rectangle {
-                                    height: 2
-                                    width: 200
-                                    border.color: "#BDC3C7"
-                                }
-                                Label {
-                                    id: message
-                                    Layout.fillWidth: true
-                                    text: model.message
-                                }
-                            }
+                width: summaryList.width
+                implicitHeight: summaryContent.implicitHeight + 28
+                radius: 13
+                color: "#b30f0529"
+                border.width: 1
+                border.color: index % 2 === 0 ? root.cyan : root.pink
+
+                ColumnLayout {
+                    id: summaryContent
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Rectangle {
+                            Layout.preferredWidth: 4
+                            Layout.fillHeight: true
+                            radius: 2
+                            color: index % 2 === 0 ? root.cyan : root.pink
                         }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: title
+                            color: root.foreground
+                            font.pixelSize: 17
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: message
+                        textFormat: Text.RichText
+                        color: root.muted
+                        font.pixelSize: 13
+                        wrapMode: Text.WordWrap
+                        onLinkActivated: function(link) { Qt.openUrlExternally(link) }
                     }
                 }
             }
-        }
-    }
 
-    ListView {
-        anchors.fill: parent
-        spacing: 20
-        model: config.summaryModel
-        delegate: _delegate
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: summaryList.count === 0
+            text: "No setup steps have reported pending changes. Return to the previous pages and review your selections."
+            color: root.muted
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
     }
 }

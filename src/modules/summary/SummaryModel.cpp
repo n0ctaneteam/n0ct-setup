@@ -10,6 +10,8 @@
 
 #include "SummaryModel.h"
 
+#include <QCoreApplication>
+#include <QStringList>
 #include <QWidget>
 
 SummaryModel::SummaryModel( QObject* parent )
@@ -63,9 +65,14 @@ SummaryModel::setSummaryList( const Calamares::ViewStepList& steps, bool withWid
         QString text = step->prettyStatus();
         QWidget* widget = withWidgets ? step->createSummaryWidget() : nullptr;
 
-        if ( text.isEmpty() && !widget )
+        // Never call jobs() while building the summary: some view modules
+        // create one-shot jobs and move pending data into them. The summary
+        // must be a side-effect-free read of the current page state.
+        // Always keep a step in the summary, and make missing details explicit.
+        if ( text.isEmpty() )
         {
-            continue;
+            text = QCoreApplication::translate(
+                "SummaryModel", "This step does not provide a detailed change preview." );
         }
 
         m_summary << StepSummary { step->prettyName(), text, widget };

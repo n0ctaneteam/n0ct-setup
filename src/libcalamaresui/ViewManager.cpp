@@ -219,6 +219,7 @@ void
 ViewManager::onInitComplete()
 {
     m_currentStep = 0;
+    m_maxNavigableStep = 0;
 
     // Tell the first view that it's been shown.
     if ( m_steps.count() > 0 )
@@ -289,6 +290,14 @@ ViewManager::canNavigateToStep( int index ) const
         return false;
     }
 
+    // A sidebar entry becomes available only after the user has reached it
+    // through the normal Next flow once. Previously visited pages remain
+    // available for review, but users cannot skip ahead from the welcome page.
+    if ( index > m_maxNavigableStep )
+    {
+        return false;
+    }
+
     // Never navigate into, out of, or across the execution phase.
     const int first = index < m_currentStep ? index : m_currentStep;
     const int last = index > m_currentStep ? index : m_currentStep;
@@ -300,23 +309,10 @@ ViewManager::canNavigateToStep( int index ) const
         }
     }
 
-    // Backward navigation is always safe: those steps have already been
-    // visited. Forward navigation is allowed only through ready, single-phase
-    // steps, so the sidebar cannot skip required input or an unfinished page.
-    if ( index < m_currentStep )
-    {
-        return true;
-    }
-
-    for ( int i = m_currentStep; i < index; ++i )
-    {
-        const auto* step = m_steps.at( i );
-        if ( !step || !step->isAtEnd() || !step->isNextEnabled() )
-        {
-            return false;
-        }
-    }
-
+    // The sidebar is a direct page selector, not the wizard's Next button.
+    // Allow users to open any view step within the current show phase even
+    // when an earlier page is incomplete. Input validation remains enforced
+    // by each page's isNextEnabled() when the user advances normally.
     return true;
 }
 
@@ -331,8 +327,8 @@ ViewManager::navigateToStep( int index )
     const int previousIndex = m_currentStep;
     m_steps.at( previousIndex )->onLeave();
 
-    // Intermediate pages have already been visited and left through the
-    // normal sequence. Only the visible source and destination change now.
+    // This is a direct sidebar selection. Do not mark intervening steps as
+    // completed or invoke their leave/activate handlers.
 
     m_currentStep = index;
     m_stack->setCurrentIndex( m_currentStep );
@@ -416,6 +412,34 @@ ViewManager::next()
     {
         const auto* const settings = Calamares::Settings::instance();
 
+        // The sidebar may open any page directly, but this must not allow an
+        // incomplete install/setup to be started from Summary. Check every
+        // page in this show phase at the point of no return and return to the
+        // first page that still requires input.
+        if ( stepIsExecute( m_steps, m_currentStep + 1 ) )
+        {
+            int phaseStart = m_currentStep;
+            while ( phaseStart > 0 && !stepIsExecute( m_steps, phaseStart - 1 ) )
+            {
+                --phaseStart;
+            }
+
+            for ( int i = phaseStart; i <= m_currentStep; ++i )
+            {
+                const auto* candidate = m_steps.at( i );
+                if ( !candidate || !candidate->isAtEnd() || !candidate->isNextEnabled() )
+                {
+                    if ( i != m_currentStep )
+                    {
+                        cWarning() << "Cannot start execution; returning to incomplete view step"
+                                   << i << ( candidate ? candidate->prettyName() : QString() );
+                        navigateToStep( i );
+                    }
+                    return;
+                }
+            }
+        }
+
         // Special case when the user clicks next on the very last page in a view phase
         // and right before switching to an execution phase.
         // Depending on Calamares::Settings, we show an "are you sure" prompt or not.
@@ -447,7 +471,33 @@ ViewManager::next()
             }
         }
 
+        // A direct sidebar jump does not walk the intermediate pages in
+        // sequence. Before entering execution, ask each page in this show
+        // phase to finalize its current selections into GlobalStorage. This
+        // happens only after the user confirms the irreversible operation,
+        // and excludes the active Summary page (which is left below).
+        if ( stepIsExecute( m_steps, m_currentStep + 1 ) )
+        {
+            int phaseStart = m_currentStep;
+            while ( phaseStart > 0 && !stepIsExecute( m_steps, phaseStart - 1 ) )
+            {
+                --phaseStart;
+            }
+
+            for ( int i = phaseStart; i < m_currentStep; ++i )
+            {
+                if ( ViewStep* phaseStep = m_steps.at( i ) )
+                {
+                    phaseStep->onLeave();
+                }
+            }
+        }
+
         m_currentStep++;
+        if ( m_currentStep < m_steps.count() && m_currentStep > m_maxNavigableStep )
+        {
+            m_maxNavigableStep = m_currentStep;
+        }
 
         m_stack->setCurrentIndex( m_currentStep );  // Does nothing if out of range
         step->onLeave();
