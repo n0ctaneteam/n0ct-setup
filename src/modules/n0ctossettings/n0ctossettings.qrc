@@ -1,0 +1,5 @@
+<RCC>
+  <qresource>
+    <file alias="n0ctossettings.qml">n0ctossettings.qml</file>
+  </qresource>
+</RCC>
