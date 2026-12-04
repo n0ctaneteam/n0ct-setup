@@ -49,9 +49,9 @@ endif()
 install(TARGETS calamares_bin BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/n0ct-setup)
 
 install(
-    FILES ${CMAKE_SOURCE_DIR}/data/images/squid.svg
-    RENAME n0ct-setup.svg
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+    FILES ${CMAKE_SOURCE_DIR}/src/branding/default/N0ctOS_Icon.png
+    RENAME n0ct-setup.png
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps
 )
 
 ### TESTS
