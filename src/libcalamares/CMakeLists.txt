@@ -174,6 +174,8 @@ target_link_libraries(calamares PRIVATE calapmcore)
 #
 calamares_automoc( calamares )
 add_library(N0ctSetup::calamares ALIAS calamares)
+# Legacy aliases are build-tree only: upstream in-tree tests still link these names.
+add_library(Calamares::calamares ALIAS calamares)
 
 ### Installation
 #
