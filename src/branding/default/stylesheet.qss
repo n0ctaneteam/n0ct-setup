@@ -6,7 +6,7 @@
 /*================*/
 /*   COMPONENTS   */
 /*================*/
-QComboBox, QComboBox::focused, QComboBox:on {
+QComboBox, QComboBox:focus, QComboBox:on {
   color: #fff;
   background: #bf0c7d;
 }
@@ -66,11 +66,11 @@ QProgressBar::chunk {
   color: #000;
   background-color: #009cad;
 }
-#view-button-next::hover {
+#view-button-next:hover {
   color: #000;
   background-color: #00bccd;
 }
-#view-button-next::disabled {
+#view-button-next:disabled {
   color: #222;
   background-color: #304c5d;
 }
@@ -79,11 +79,11 @@ QProgressBar::chunk {
   color: #000;
   background-color: #009cad;
 }
-#newVolumeGroupButton::hover {
+#newVolumeGroupButton:hover {
   color: #000;
   background-color: #00bccd;
 }
-#newVolumeGroupButton::disabled {
+#newVolumeGroupButton:disabled {
   color: #222;
   background-color: #304c5d;
 }
@@ -92,11 +92,11 @@ QProgressBar::chunk {
   color: #000;
   background-color: #009cad;
 }
-#resizeVolumeGroupButton::hover {
+#resizeVolumeGroupButton:hover {
   color: #000;
   background-color: #00bccd;
 }
-#resizeVolumeGroupButton::disabled {
+#resizeVolumeGroupButton:disabled {
   color: #222;
   background-color: #304c5d;
 }
@@ -106,11 +106,11 @@ QProgressBar::chunk {
   color: #000;
   background-color: #006c8d;
 }
-#view-button-back::hover {
+#view-button-back:hover {
   color: #000;
   background-color: #403c8d;
 }
-#view-button-back::disabled {
+#view-button-back:disabled {
   color: #222;
   background-color: #304c5d;
 }
@@ -119,11 +119,11 @@ QProgressBar::chunk {
   color: #000;
   background-color: #006c8d;
 }
-#deactivateVolumeGroupButton::hover {
+#deactivateVolumeGroupButton:hover {
   color: #000;
   background-color: #403c8d;
 }
-#deactivateVolumeGroupButton::disabled {
+#deactivateVolumeGroupButton:disabled {
   color: #222;
   background-color: #304c5d;
 }
@@ -132,11 +132,11 @@ QProgressBar::chunk {
   color: #000;
   background-color: #006c8d;
 }
-#view-button-back::hover {
+#view-button-back:hover {
   color: #000;
   background-color: #403c8d;
 }
-#view-button-back::disabled {
+#view-button-back:disabled {
   color: #222;
   background-color: #304c5d;
 }
@@ -146,11 +146,11 @@ QProgressBar::chunk {
   color: #ddd;
   background-color: #600f3d;
 }
-#view-button-cancel::hover {
+#view-button-cancel:hover {
   color: #000;
   background-color: #df1c8d;
 }
-#view-button-cancel::disabled {
+#view-button-cancel:disabled {
   color: #222;
   background-color: #5d3430;
 }
@@ -159,11 +159,11 @@ QProgressBar::chunk {
   color: #ddd;
   background-color: #600f3d;
 }
-#newPartitionTableButton::hover {
+#newPartitionTableButton:hover {
   color: #000;
   background-color: #df1c8d;
 }
-#newPartitionTableButton::disabled {
+#newPartitionTableButton:disabled {
   color: #222;
   background-color: #5d3430;
 }
@@ -172,11 +172,11 @@ QProgressBar::chunk {
   color: #ddd;
   background-color: #600f3d;
 }
-#removeVolumeGroupButton::hover {
+#removeVolumeGroupButton:hover {
   color: #000;
   background-color: #df1c8d;
 }
-#removeVolumeGroupButton::disabled {
+#removeVolumeGroupButton:disabled {
   color: #222;
   background-color: #5d3430;
 }
@@ -185,11 +185,11 @@ QProgressBar::chunk {
   color: #ddd;
   background-color: #600f3d;
 }
-#view-button-cancel::hover {
+#view-button-cancel:hover {
   color: #000;
   background-color: #df1c8d;
 }
-#view-button-cancel::disabled {
+#view-button-cancel:disabled {
   color: #222;
   background-color: #5d3430;
 }

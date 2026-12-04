@@ -348,7 +348,7 @@ endif()
 #
 find_package(${qtname} ${QT_VERSION} CONFIG REQUIRED Concurrent Core DBus Gui LinguistTools Network Svg Widgets)
 if(WITH_QML)
-    find_package(${qtname} ${QT_VERSION} CONFIG REQUIRED Quick QuickWidgets)
+    find_package(${qtname} ${QT_VERSION} CONFIG REQUIRED Quick QuickWidgets QuickControls2)
 endif()
 # Note that some modules need more Qt modules, optionally.
 

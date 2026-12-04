@@ -124,9 +124,9 @@ enum class N0ctOSMode
 };
 
 QString
-osReleaseId()
+readOsReleaseId( const QString& path )
 {
-    QFile file( QStringLiteral( "/etc/os-release" ) );
+    QFile file( path );
     if ( !file.open( QIODevice::ReadOnly | QIODevice::Text ) )
     {
         return {};
@@ -134,22 +134,58 @@ osReleaseId()
 
     while ( !file.atEnd() )
     {
-        QByteArray line = file.readLine().trimmed();
-        if ( !line.startsWith( "ID=" ) )
+        const QByteArray line = file.readLine().trimmed();
+        const qsizetype separator = line.indexOf( '=' );
+        if ( separator < 0 || line.left( separator ).trimmed() != "ID" )
         {
             continue;
         }
 
-        QByteArray value = line.mid( 3 ).trimmed();
+        QByteArray value = line.mid( separator + 1 ).trimmed();
         if ( value.size() >= 2
              && ( ( value.startsWith( '"' ) && value.endsWith( '"' ) )
                   || ( value.startsWith( '\'' ) && value.endsWith( '\'' ) ) ) )
         {
             value = value.mid( 1, value.size() - 2 );
         }
-        return QString::fromUtf8( value );
+        else
+        {
+            const qsizetype comment = value.indexOf( '#' );
+            if ( comment >= 0 )
+            {
+                value = value.left( comment ).trimmed();
+            }
+        }
+
+        return QString::fromUtf8( value ).trimmed().toLower();
     }
 
+    return {};
+}
+
+QString
+osReleaseId()
+{
+    // N0ctOS keeps its product identity separately from Arch's base
+    // /etc/os-release. Prefer the product file so an Arch-derived system
+    // is identified as N0ctOS instead of falling through to generic settings.
+    const QStringList candidates{
+        QStringLiteral( "/usr/share/N0ctOS/os-release" ),
+        QStringLiteral( "/etc/os-release" ),
+        QStringLiteral( "/usr/lib/os-release" ),
+    };
+
+    for ( const QString& path : candidates )
+    {
+        const QString id = readOsReleaseId( path );
+        if ( !id.isEmpty() )
+        {
+            qInfo().noquote() << "N0ctOS Setup detected OS ID" << id << "from" << path;
+            return id;
+        }
+    }
+
+    qWarning() << "N0ctOS Setup could not find an ID in the known os-release files.";
     return {};
 }
 
@@ -246,6 +282,7 @@ selectN0ctOSSettings( bool& cancelled )
     const QString id = osReleaseId();
     if ( id == QStringLiteral( "n0ctos-iso" ) )
     {
+        qInfo() << "Detected the N0ctOS live image; selecting the fresh-install profile.";
         return n0ctosSettingsPath( QStringLiteral( "install" ) );
     }
 
@@ -256,6 +293,7 @@ selectN0ctOSSettings( bool& cancelled )
         // the system-level Install/Modify selector.
         if ( !n0ctosCallerCanManageOthers() )
         {
+            qInfo() << "Detected installed N0ctOS for an unprivileged caller; selecting user Modify profile.";
             return n0ctosSettingsPath( QStringLiteral( "modify-user" ) );
         }
 
@@ -265,11 +303,16 @@ selectN0ctOSSettings( bool& cancelled )
             cancelled = true;
             return {};
         }
-        return n0ctosSettingsPath(
-            mode == N0ctOSMode::Install ? QStringLiteral( "install" ) : QStringLiteral( "modify" ) );
+
+        const QString profile = mode == N0ctOSMode::Install
+            ? QStringLiteral( "install" )
+            : QStringLiteral( "modify" );
+        qInfo().noquote() << "Detected installed N0ctOS; selected profile:" << profile;
+        return n0ctosSettingsPath( profile );
     }
 
     // Arch and other live systems follow the ordinary fresh-install profile.
+    qInfo() << "No N0ctOS product ID found; using the generic fresh-install profile.";
     return {};
 }
 }  // namespace
@@ -323,6 +366,7 @@ main( int argc, char* argv[] )
 
     if ( !n0ctosSettings.isEmpty() )
     {
+        qInfo().noquote() << "Loading N0ctOS settings profile:" << n0ctosSettings;
         const QFileInfo profileFile( n0ctosSettings );
         if ( !profileFile.isFile() || !profileFile.isReadable() )
         {

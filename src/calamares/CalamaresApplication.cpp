@@ -33,6 +33,10 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QScreen>
+#include <QStyleFactory>
+#ifdef WITH_QML
+#include <QQuickStyle>
+#endif
 #include <QTimer>
 
 /// @brief Convenience for "are the settings in debug mode"
@@ -47,6 +51,23 @@ CalamaresApplication::CalamaresApplication( int& argc, char* argv[] )
     , m_mainwindow( nullptr )
     , m_moduleManager( nullptr )
 {
+    // Do not inherit a desktop-specific Qt widget style. N0ctOS Setup uses
+    // Fusion consistently so its controls render the same across supported
+    // desktop environments and display managers.
+    if ( QStyle* fusionStyle = QStyleFactory::create( QStringLiteral( "Fusion" ) ) )
+    {
+        QApplication::setStyle( fusionStyle );
+    }
+    else
+    {
+        qCritical() << "Could not create the required Qt Fusion widget style.";
+    }
+#ifdef WITH_QML
+    // Qt Quick Controls has its own style system; QApplication::setStyle()
+    // does not affect QML controls. Select Fusion before any QML engine loads.
+    QQuickStyle::setStyle( QStringLiteral( "Fusion" ) );
+#endif
+
     // Setting the organization name makes the default cache
     // directory -- where Calamares stores logs, for instance --
     // <org>/<app>/, so we end up with ~/.cache/Calamares/calamares/
@@ -67,6 +88,10 @@ CalamaresApplication::init()
     Logger::setupLogfile();
     cDebug() << "N0ctOS Setup version:" << CALAMARES_VERSION;
     cDebug() << Logger::SubEntry << "Using Qt version:" << qVersion();
+    cDebug() << Logger::SubEntry << "Using Qt widget style:" << style()->metaObject()->className();
+#ifdef WITH_QML
+    cDebug() << Logger::SubEntry << "Using Qt Quick Controls style:" << QQuickStyle::name();
+#endif
     cDebug() << Logger::SubEntry << "Build type:" << CMAKE_BUILD_TYPE;
 #ifdef WITH_PYBIND11
     cDebug() << Logger::SubEntry << "Using PyBind11";
