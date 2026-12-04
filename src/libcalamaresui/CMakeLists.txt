@@ -71,6 +71,8 @@ set_target_properties(
 )
 
 add_library(N0ctSetup::calamaresui ALIAS calamaresui)
+# Build-tree compatibility only; installed exports remain N0ctSetup:: namespaced.
+add_library(Calamares::calamaresui ALIAS calamaresui)
 
 ### Installation
 #
