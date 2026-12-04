@@ -49,6 +49,7 @@ jobs:
           python setup/n0ct-setup catalog --json | python -m json.tool >/dev/null
           python setup/n0ct-setup detect hardware --json | python -m json.tool >/dev/null
           python setup/n0ct-setup detect kernels --json | python -m json.tool >/dev/null
+          python setup/n0ct-setup kernel-plan --mode fresh --json | python -m json.tool >/dev/null
           python setup/n0ct-setup schema kernels --json | python -m json.tool >/dev/null
           python setup/n0ct-setup accounts --json | python -m json.tool >/dev/null
           python setup/n0ct-setup user-create --help >/dev/null
