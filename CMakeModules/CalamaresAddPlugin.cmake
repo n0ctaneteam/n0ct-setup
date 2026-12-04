@@ -128,7 +128,7 @@ function( calamares_add_plugin )
     message( "" )
 
     # create target name once for convenience
-    set( target "n0ct_setup_${PLUGIN_TYPE}_${PLUGIN_NAME}" )
+    set( target "calamares_${PLUGIN_TYPE}_${PLUGIN_NAME}" )
 
     # automatic library linkage
     if(PLUGIN_TYPE STREQUAL "viewmodule")
