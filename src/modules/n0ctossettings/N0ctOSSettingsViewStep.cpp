@@ -598,7 +598,13 @@ void
 N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
 {
     m_kernelRows.clear();
-    m_customKernels = jsonStringList(inventory.value(QStringLiteral("additional_installed_kernels")));
+    const QStringList detectedCustomKernels =
+        jsonStringList(inventory.value(QStringLiteral("additional_installed_kernels")));
+    // Inventory describes the live ISO in fresh-install mode, not the target.
+    // Preserve custom kernels only when modifying the currently booted system.
+    m_customKernels = m_mode == QStringLiteral("modify")
+        ? detectedCustomKernels
+        : QStringList{};
 
     QStringList detectedInstalled;
     QStringList detectedHeaders;
@@ -664,8 +670,10 @@ N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
             {QStringLiteral("label"), humanize(id)},
             {QStringLiteral("package"), profile.value(QStringLiteral("package")).toString()},
             {QStringLiteral("headersPackage"), profile.value(QStringLiteral("headers_package")).toString()},
-            {QStringLiteral("installed"), profile.value(QStringLiteral("installed")).toBool()},
-            {QStringLiteral("running"), profile.value(QStringLiteral("running")).toBool()},
+            {QStringLiteral("installed"),
+                m_mode == QStringLiteral("modify") && profile.value(QStringLiteral("installed")).toBool()},
+            {QStringLiteral("running"),
+                m_mode == QStringLiteral("modify") && profile.value(QStringLiteral("running")).toBool()},
             {QStringLiteral("selected"), m_selectedKernels.contains(id)},
             {QStringLiteral("headersSelected"), m_selectedHeaders.contains(id)}
         });
