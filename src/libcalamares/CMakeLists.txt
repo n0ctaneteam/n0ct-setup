@@ -189,13 +189,12 @@ install(
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
-# Make symlink lib/calamares/libcalamares.so to lib/libcalamares.so.VERSION so
-# lib/calamares can be used as module path for the Python interpreter.
+# Keep a private library lookup helper inside the N0ct Setup libexec directory.
 install(
     CODE
         "
     file( MAKE_DIRECTORY \"\$ENV{DESTDIR}/${CMAKE_INSTALL_FULL_LIBDIR}/n0ct-setup\" )
-    execute_process( COMMAND \"${CMAKE_COMMAND}\" -E create_symlink ../libn0ct-setup-core.so.${CALAMARES_VERSION_SHORT} libcalamares.so WORKING_DIRECTORY \"\$ENV{DESTDIR}/${CMAKE_INSTALL_FULL_LIBDIR}/n0ct-setup\" )
+    execute_process( COMMAND \"${CMAKE_COMMAND}\" -E create_symlink ../libn0ct-setup-core.so.${CALAMARES_VERSION_SHORT} libn0ct-setup-core.so WORKING_DIRECTORY \"\$ENV{DESTDIR}/${CMAKE_INSTALL_FULL_LIBDIR}/n0ct-setup\" )
 "
 )
 
