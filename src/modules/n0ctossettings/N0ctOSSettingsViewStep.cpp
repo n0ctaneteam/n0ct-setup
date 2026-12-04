@@ -534,7 +534,7 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     }
 
     const QJsonObject settings = system.value(QStringLiteral("settings")).toObject();
-    m_savedSettings = settings.value(QStringLiteral("setup")).toObject();
+    m_savedSettings = settings.value(QStringLiteral("setup")).toObject().toVariantMap();
     const QString savedProfile = m_savedSettings.value(QStringLiteral("profile")).toString();
     if (savedProfile == QStringLiteral("recommended") || savedProfile == QStringLiteral("advanced"))
     {
