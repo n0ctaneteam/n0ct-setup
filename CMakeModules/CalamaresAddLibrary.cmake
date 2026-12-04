@@ -87,7 +87,7 @@ function(calamares_add_library)
 
     # add link targets
     target_link_libraries(${target}
-        LINK_PUBLIC ${Calamares_LIBRARIES}
+        LINK_PUBLIC ${N0ctSetup_LIBRARIES}
         ${qtname}::Core
         ${qtname}::Gui
         ${qtname}::Widgets
