@@ -66,9 +66,12 @@ endif()
 set_target_properties(
     calamaresui
     PROPERTIES
+        OUTPUT_NAME n0ct-setup-ui-core
         CXX_VISIBILITY_PRESET hidden
 )
 
+add_library(N0ctSetup::calamaresui ALIAS calamaresui)
+# Build-tree compatibility only; installed exports remain N0ctSetup:: namespaced.
 add_library(Calamares::calamaresui ALIAS calamaresui)
 
 ### Installation
@@ -79,12 +82,12 @@ add_library(Calamares::calamaresui ALIAS calamaresui)
 # where libcalamares and libcalamaresui live in different branches,
 # we're going to glom it all together in the installed headers location.
 
-install(FILES Branding.h ViewManager.h DESTINATION include/libcalamares)
+install(FILES Branding.h ViewManager.h DESTINATION include/n0ct-setup/libcalamares)
 
 # Install each subdir-worth of header files
 foreach(subdir modulesystem utils viewpages widgets)
     file(GLOB subdir_headers "${subdir}/*.h")
-    install(FILES ${subdir_headers} DESTINATION include/libcalamares/${subdir})
+    install(FILES ${subdir_headers} DESTINATION include/n0ct-setup/libcalamares/${subdir})
 endforeach()
 
 calamares_add_test(test_libcalamaresuipaste SOURCES utils/TestPaste.cpp utils/Paste.cpp LIBRARIES calamaresui)

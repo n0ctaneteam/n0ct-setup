@@ -178,7 +178,7 @@ getWidgetSidebar( Calamares::DebugWindowManager* debug,
         CALAMARES_RETRANSLATE_FOR(
             aboutDialog, aboutDialog->setText( QCoreApplication::translate( "calamares-sidebar", "About", "@button" ) );
             aboutDialog->setToolTip(
-                QCoreApplication::translate( "calamares-sidebar", "Show information about Calamares", "@tooltip" ) ); );
+                QCoreApplication::translate( "calamares-sidebar", "Show information about N0ctOS Setup", "@tooltip" ) ); );
         extraButtons->addWidget( aboutDialog );
         aboutDialog->setFlat( true );
         aboutDialog->setCheckable( true );

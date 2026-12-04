@@ -37,7 +37,7 @@ CONFIG = {
         "development": {"scope": "system", "selection": "multiple", "advanced": True, "options": {}},
         "keybindings": {
             "scope": "user", "selection": "frontend", "advanced": False,
-            "cli_editable": False, "frontend_required": "Calamares", "options": {},
+            "cli_editable": False, "frontend_required": "N0ct Setup UI", "options": {},
         },
     },
 }

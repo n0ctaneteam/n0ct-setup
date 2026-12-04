@@ -1,16 +1,16 @@
-# N0ctOS setup engine (Python, installed alongside Calamares).
+# N0ct Setup engine (Python backend installed with the standalone N0ct Setup application).
 install(
     PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/n0ct-setup"
     DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/n0ct_setup"
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/n0ctos-setup/python"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/n0ct-setup/python"
     FILES_MATCHING PATTERN "*.py"
 )
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/schemas"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/n0ctos-setup"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/n0ct-setup"
     FILES_MATCHING PATTERN "*.json"
 )
 install(

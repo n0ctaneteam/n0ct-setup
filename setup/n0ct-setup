@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 _here = Path(__file__).resolve().parent
-for _candidate in (_here, Path("/usr/lib/n0ctos-setup/python")):
+for _candidate in (_here, Path("/usr/lib/n0ct-setup/python")):
     if (_candidate / "n0ct_setup").is_dir():
         sys.path.insert(0, str(_candidate))
         break

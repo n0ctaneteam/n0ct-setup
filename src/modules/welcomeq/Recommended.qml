@@ -10,8 +10,8 @@
 
 /* THIS COMPONENT IS UNUSED -- from the default welcomeq.qml at least */
 
-import io.calamares.core 1.0
-import io.calamares.ui 1.0
+import io.n0ctos.setup.core 1.0
+import io.n0ctos.setup.ui 1.0
 
 import QtQuick 2.7
 import QtQuick.Controls 2.2

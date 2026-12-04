@@ -34,6 +34,7 @@ jobs:
           python -m json.tool setup/schemas/preferences.schema.json >/dev/null
           python -m json.tool setup/schemas/template.schema.json >/dev/null
           python -m json.tool setup/schemas/hardware.schema.json >/dev/null
+          python -m json.tool setup/schemas/kernels.schema.json >/dev/null
 
       - name: Run unit tests
         env:
@@ -47,6 +48,9 @@ jobs:
           python setup/n0ct-setup --version
           python setup/n0ct-setup catalog --json | python -m json.tool >/dev/null
           python setup/n0ct-setup detect hardware --json | python -m json.tool >/dev/null
+          python setup/n0ct-setup detect kernels --json | python -m json.tool >/dev/null
+          python setup/n0ct-setup kernel-plan --mode fresh --json | python -m json.tool >/dev/null
+          python setup/n0ct-setup schema kernels --json | python -m json.tool >/dev/null
           python setup/n0ct-setup accounts --json | python -m json.tool >/dev/null
           python setup/n0ct-setup user-create --help >/dev/null
           python setup/n0ct-setup apply --help >/dev/null

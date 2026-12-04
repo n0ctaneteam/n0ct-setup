@@ -88,7 +88,7 @@ handle_args( CalamaresApplication& a )
     QCommandLineOption xdgOption( QStringList { "X", "xdg-config" }, "Use XDG_{CONFIG,DATA}_DIRS as well." );
 
     QCommandLineParser parser;
-    parser.setApplicationDescription( "Distribution-independent installer framework" );
+    parser.setApplicationDescription( "N0ctOS installer and system configurator" );
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -157,13 +157,13 @@ QString
 n0ctosSettingsPath( const QString& mode )
 {
     return QString::fromUtf8( CMAKE_INSTALL_FULL_SYSCONFDIR )
-        + QStringLiteral( "/calamares/n0ctos/%1/settings.conf" ).arg( mode );
+        + QStringLiteral( "/n0ct-setup/n0ctos/%1/settings.conf" ).arg( mode );
 }
 
 bool
 n0ctosCallerCanManageOthers()
 {
-    // A non-root Calamares process is the ordinary desktop-user path.
+    // A non-root N0ct Setup UI process is the ordinary desktop-user path.
     if ( geteuid() != 0 )
     {
         return false;
@@ -283,17 +283,17 @@ main( int argc, char* argv[] )
 #endif
     CalamaresApplication a( argc, argv );
 
-    KAboutData aboutData( "calamares",
-                          "Calamares",
+    KAboutData aboutData( "n0ct-setup-ui",
+                          "N0ctOS Setup",
                           a.applicationVersion(),
-                          "The universal system installer",
+                          "N0ctOS installer and system configurator",
                           KAboutLicense::GPL_V3,
                           QString(),
                           QString(),
-                          "https://calamares.io",
-                          "https://codeberg.org/Calamares/calamares/issues" );
+                          "https://n0ctaneteam.github.io",
+                          "https://github.com/n0ctaneteam/n0ct-setup/issues" );
     KAboutData::setApplicationData( aboutData );
-    a.setApplicationDisplayName( QString() );  // To avoid putting an extra "Calamares/" into the log-file
+    a.setApplicationDisplayName( QString() );  // To keep the application log path under the N0ctOS Setup name
 
 #ifdef BUILD_CRASH_REPORTING
     KCrash::initialize();
@@ -309,7 +309,7 @@ main( int argc, char* argv[] )
         possiblyUnique = std::make_unique< KDSingleApplication >();
         if ( !possiblyUnique->isPrimaryInstance() )
         {
-            qCritical() << "Calamares is already running.";
+            qCritical() << "N0ctOS Setup is already running.";
             return 87;  // EUSERS on Linux
         }
     }
@@ -338,7 +338,7 @@ main( int argc, char* argv[] )
 
     if ( !Calamares::Settings::instance() || !Calamares::Settings::instance()->isValid() )
     {
-        qCritical() << "Calamares has invalid settings, shutting down.";
+        qCritical() << "N0ctOS Setup has invalid settings, shutting down.";
         return 78;  // EX_CONFIG on FreeBSD
     }
     a.init();

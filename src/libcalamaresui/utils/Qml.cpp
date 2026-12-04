@@ -80,7 +80,7 @@ initQmlModulesDir()
         QDir dir( path );
         if ( dir.exists() && dir.isReadable() )
         {
-            cDebug() << "Using Calamares QML directory" << dir.absolutePath();
+            cDebug() << "Using N0ct Setup QML directory" << dir.absolutePath();
             Calamares::setQmlModulesDir( dir );
             return true;
         }
@@ -224,25 +224,25 @@ registerQmlModels()
         // Because branding and viewmanager have a parent (CalamaresApplication
         // and CalamaresWindow), they will not be deleted by QmlEngine.
         //   https://doc.qt.io/qt-5/qtqml-cppintegration-data.html#data-ownership
-        qmlRegisterSingletonType< Calamares::Branding >( "io.calamares.ui",
+        qmlRegisterSingletonType< Calamares::Branding >( "io.n0ctos.setup.ui",
                                                          1,
                                                          0,
                                                          "Branding",
                                                          []( QQmlEngine*, QJSEngine* ) -> QObject*
                                                          { return Calamares::Branding::instance(); } );
-        qmlRegisterSingletonType< Calamares::ViewManager >( "io.calamares.ui",
+        qmlRegisterSingletonType< Calamares::ViewManager >( "io.n0ctos.setup.ui",
                                                             1,
                                                             0,
                                                             "ViewManager",
                                                             []( QQmlEngine*, QJSEngine* ) -> QObject*
                                                             { return Calamares::ViewManager::instance(); } );
         qmlRegisterSingletonType< Calamares::GlobalStorage >(
-            "io.calamares.core",
+            "io.n0ctos.setup.core",
             1,
             0,
             "Global",
             []( QQmlEngine*, QJSEngine* ) -> QObject* { return Calamares::JobQueue::instance()->globalStorage(); } );
-        qmlRegisterSingletonType< Calamares::Network::Manager >( "io.calamares.core",
+        qmlRegisterSingletonType< Calamares::Network::Manager >( "io.n0ctos.setup.core",
                                                                  1,
                                                                  0,
                                                                  "Network",

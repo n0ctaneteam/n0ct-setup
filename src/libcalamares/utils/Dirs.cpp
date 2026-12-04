@@ -80,7 +80,7 @@ setAppDataDir( const QDir& dir )
 static void
 mungeEnvironment( QStringList& l, const char* name, const char* defaultDirs )
 {
-    static const QString calamaresSubdir = QStringLiteral( "calamares/" );
+    static const QString setupSubdir = QStringLiteral( "n0ct-setup/" );
 
     QStringList dirs = QString( qgetenv( name ) ).split( ':' );
     if ( dirs.isEmpty() )
@@ -96,11 +96,11 @@ mungeEnvironment( QStringList& l, const char* name, const char* defaultDirs )
         }
         if ( s.endsWith( '/' ) )
         {
-            l << ( s + calamaresSubdir ) << s;
+            l << ( s + setupSubdir ) << s;
         }
         else
         {
-            l << ( s + '/' + calamaresSubdir ) << ( s + '/' );
+            l << ( s + '/' + setupSubdir ) << ( s + '/' );
         }
     }
 }

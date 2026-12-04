@@ -10,6 +10,7 @@ from n0ct_setup.engine import apply_template
 from n0ct_setup.resolver import resolve_selections
 from n0ct_setup.startup import run_startup
 from n0ct_setup.hardware import detect_hardware
+from n0ct_setup.kernels import detect_kernels, resolve_kernel_selection
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
 from n0ct_setup.users import UserContext, list_accessible_accounts, require_administrator_caller, resolve_user_context
@@ -868,3 +869,119 @@ class StartupTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KernelDetectionTests(unittest.TestCase):
+    def test_reports_installed_profiles_and_running_kernel_owner(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            module_root = Path(temporary) / "usr/lib/modules"
+            zen_dir = module_root / "6.12.5-zen1-1"
+            lts_dir = module_root / "6.12.8-lts1-1"
+            custom_dir = module_root / "6.12.9-custom1-1"
+            zen_dir.mkdir(parents=True)
+            lts_dir.mkdir(parents=True)
+            custom_dir.mkdir(parents=True)
+            calls = []
+
+            def runner(command, **kwargs):
+                calls.append(command)
+                if command == ["pacman", "-Qq"]:
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout="linux-zen\nlinux-zen-headers\nlinux-lts\ncustom-kernel\n",
+                        stderr="",
+                    )
+                if command == ["pacman", "-Qqo", str(zen_dir)]:
+                    return SimpleNamespace(returncode=0, stdout="linux-zen\n", stderr="")
+                if command == ["pacman", "-Qqo", str(lts_dir)]:
+                    return SimpleNamespace(returncode=0, stdout="linux-lts\n", stderr="")
+                if command == ["pacman", "-Qqo", str(custom_dir)]:
+                    return SimpleNamespace(returncode=0, stdout="custom-kernel\n", stderr="")
+                return SimpleNamespace(returncode=1, stdout="", stderr="not owned")
+
+            result = detect_kernels(
+                module_root=module_root,
+                release=zen_dir.name,
+                runner=runner,
+            )
+
+            self.assertEqual(result["running_package"], "linux-zen")
+            self.assertEqual(
+                result["module_releases"],
+                ["6.12.5-zen1-1", "6.12.8-lts1-1", "6.12.9-custom1-1"],
+            )
+            profiles = {item["id"]: item for item in result["profiles"]}
+            self.assertTrue(profiles["linux-zen"]["installed"])
+            self.assertTrue(profiles["linux-zen"]["headers_installed"])
+            self.assertTrue(profiles["linux-zen"]["running"])
+            self.assertTrue(profiles["linux-lts"]["installed"])
+            self.assertFalse(profiles["linux-lts"]["headers_installed"])
+            self.assertEqual(result["additional_installed_kernels"], ["custom-kernel"])
+            self.assertFalse(result["side_effects"])
+            self.assertEqual(len(calls), 4)
+
+    def test_package_database_unavailable_is_reported_as_partial_inventory(self):
+        def unavailable(command, **kwargs):
+            return SimpleNamespace(returncode=1, stdout="", stderr="pacman unavailable")
+
+        result = detect_kernels(
+            module_root=Path("/path/that/does/not/exist"),
+            release="unknown-release",
+            runner=unavailable,
+        )
+
+        self.assertFalse(result["package_database_available"])
+        self.assertIsNone(result["running_package"])
+        self.assertTrue(all(not item["installed"] for item in result["profiles"]))
+        self.assertFalse(result["side_effects"])
+
+
+class KernelSelectionTests(unittest.TestCase):
+    def test_fresh_install_defaults_to_linux_zen_when_nothing_is_selected(self):
+        result = resolve_kernel_selection([], mode="fresh")
+
+        self.assertEqual(result["add"], ["linux-zen"])
+        self.assertEqual(result["remove"], [])
+        self.assertEqual(result["final"], ["linux-zen"])
+        self.assertTrue(result["default_applied"])
+
+    def test_modify_preserves_existing_kernels_without_silent_replacement(self):
+        installed = ["linux", "linux-lts", "custom-kernel"]
+        result = resolve_kernel_selection(installed, mode="modify")
+
+        self.assertEqual(result["add"], [])
+        self.assertEqual(result["remove"], [])
+        self.assertEqual(result["final"], installed)
+        self.assertFalse(result["default_applied"])
+
+    def test_explicit_changes_keep_other_installed_kernels(self):
+        result = resolve_kernel_selection(
+            installed=["linux", "linux-zen"],
+            add=["linux-lts"],
+            remove=["linux"],
+            mode="modify",
+            running_package="linux",
+        )
+
+        self.assertEqual(result["add"], ["linux-lts"])
+        self.assertEqual(result["remove"], ["linux"])
+        self.assertEqual(result["final"], ["linux-zen", "linux-lts"])
+        self.assertEqual(len(result["warnings"]), 1)
+        self.assertIn("currently running", result["warnings"][0])
+
+    def test_refuses_to_remove_the_last_selected_kernel(self):
+        with self.assertRaisesRegex(ValueError, "at least one kernel"):
+            resolve_kernel_selection(
+                installed=["linux-zen"],
+                remove=["linux-zen"],
+                mode="modify",
+            )
+
+    def test_modify_requires_inventory_when_no_kernel_is_selected(self):
+        with self.assertRaisesRegex(ValueError, "at least one kernel"):
+            resolve_kernel_selection([], mode="modify")
+
+    def test_rejects_unsupported_kernel_profile_requests(self):
+        with self.assertRaisesRegex(ValueError, "unsupported kernel profile"):
+            resolve_kernel_selection(add=["linux-custom"], mode="fresh")
+

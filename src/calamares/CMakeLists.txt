@@ -31,7 +31,7 @@ include_directories(
 # library (it's just the result of a QRC compile).
 add_executable(calamares_bin ${calamaresSources} calamares.qrc)
 target_include_directories(calamares_bin PRIVATE ${CMAKE_SOURCE_DIR})
-set_target_properties(calamares_bin PROPERTIES ENABLE_EXPORTS TRUE RUNTIME_OUTPUT_NAME calamares)
+set_target_properties(calamares_bin PROPERTIES ENABLE_EXPORTS TRUE RUNTIME_OUTPUT_NAME n0ct-setup-ui)
 calamares_automoc( calamares_bin )
 calamares_autouic( calamares_bin )
 calamares_autorcc( calamares_bin )
@@ -46,12 +46,12 @@ if(BUILD_CRASH_REPORTING)
     target_compile_definitions(calamares_bin PRIVATE BUILD_CRASH_REPORTING)
 endif()
 
-install(TARGETS calamares_bin BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS calamares_bin BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/n0ct-setup)
 
 install(
-    FILES ${CMAKE_SOURCE_DIR}/data/images/squid.svg
-    RENAME calamares.svg
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+    FILES ${CMAKE_SOURCE_DIR}/src/branding/default/N0ctOS_Icon.png
+    RENAME n0ct-setup.png
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps
 )
 
 ### TESTS

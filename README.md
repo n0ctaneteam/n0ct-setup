@@ -1,71 +1,66 @@
-<!-- SPDX-FileCopyrightText: no
-     SPDX-License-Identifier: CC0-1.0
--->
+# N0ctOS Setup
 
+N0ctOS Setup is the standalone graphical installer and system configurator for
+N0ctOS, paired with the `n0ct-setup` configuration backend.
 
-# CALAMARES INSTALLER CONFIGURED FOR N0CTOS
+This repository contains a downstream, N0ctOS-customized installer engine
+based on the Calamares 3.4.3 codebase. It is built and installed as **N0ct
+Setup**, not as the upstream `calamares` application. Its executable, shared
+libraries, plugins, QML modules, configuration, desktop entry, Polkit action,
+and data directories use N0ct Setup-specific names and paths. The Arch package
+does not conflict with, replace, or provide the system `calamares` package;
+both can be installed together.
 
+## Components
 
+| Component | Responsibility |
+| --- | --- |
+| `n0ct-setup-ui` | Graphical installer and configurator |
+| `n0ct-setup` | Configuration catalog, validation, hardware detection, dependency resolution, state and patch dispatch |
+| `n0ct-patch` | YAML patch execution, supplied by N0ctOS and expected on `PATH` |
+| `n0ct-pkg` | Package operations delegated to by N0ctOS patches |
 
-# Calamares: Distribution-Independent Installer Framework
----------
+N0ctOS owns its base-system installation and `n0ct-patch`. This repository
+does not bootstrap Arch, clone the N0ctOS repository, or implement another
+YAML interpreter or package manager.
 
-[![Current issue](https://img.shields.io/badge/issue-in_progress-FE9B48)](https://codeberg.org/Calamares/calamares/issues?labels=306730)
-[![Releases](https://img.shields.io/github/release/calamares/calamares.svg)](https://codeberg.org/Calamares/calamares/releases)
-[![License](https://img.shields.io/badge/license-Multiple-green)](./LICENSES)
+## Build
 
+On Arch Linux, install the build dependencies and run:
 
-| [Report a Bug](https://codeberg.org/Calamares/calamares/issues/new) | [Translate](https://app.transifex.com/calamares/calamares/) | [Contribute](CONTRIBUTING.md) | [Chat on Matrix: #calamares:kde.org](https://matrix.to/#/#calamares:kde.org)
-|:--:|:--:|:--:|:--:|
-
-
-> Calamares is a distribution-independent system installer, with an advanced partitioning
-> feature for both manual and automated partitioning operations. Calamares is designed to
-> be customizable by distribution maintainers without the need for cumbersome patching,
-> thanks to third-party branding and external modules support.
-
-## Target Audience
-
-Calamares is a Linux installer; users who install Linux on a computer will hopefully
-use it just **once**, to install their Linux distribution. Calamares is not
-a "ready to use" application: distributions apply a huge amount of customization
-and configuration to Calamares, and the target audience for this repository
-is those distributions, and the people who make those Linux distros.
-
-Calamares has some [generic user documentation](https://calamares.io/docs/users-guide/)
-for end-users, but most of what we have is for distro developers.
-
-## Getting Calamares
-
-Clone Calamares from Codeberg. The default branch is called *calamares*.
-
-```
-git clone https://codeberg.org/Calamares/calamares.git
+```bash
+scripts/build-package.sh
 ```
 
-Calamares is a KDE-Frameworks and Qt-based, C++17, CMake-built application.
-The dependencies are explained in [CONTRIBUTING.md](CONTRIBUTING.md).
+The script builds an installable `.pkg.tar.zst` package as the current user.
+It asks before installing the package. Use `-i` to install automatically:
 
-## Contributing to Calamares
+```bash
+scripts/build-package.sh -i
+```
 
-Calamares welcomes PRs. New issues are welcome, too.
-There are both the Calamares **core** repository (this one)
-and an **extensions** repository ([Calamares extensions](https://codeberg.org/Calamares/calamares-extensions)).
+Do not run the build script or `makepkg` as root.
 
-Contributions to code, modules, documentation, the wiki, and the website are all welcome.
-There is more information in the [CONTRIBUTING.md](CONTRIBUTING.md) file.
+## Runtime
 
-## Join the Conversation
+Launch `n0ct-setup-ui` as the desktop user. Do not use `sudo`; the launcher
+uses Polkit for privileged install and administration flows. For elevated
+sessions under XWayland it grants root display access only for the duration
+of the launch and revokes it when the UI exits.
 
-Issues are **one** place for discussing Calamares if there are concrete
-problems or a new feature to discuss.
-Issues are not a help channel.
-Visit Matrix for help with configuration or compilation.
+The bundled UI executable lives under `/usr/lib/n0ct-setup/`; it does not
+install `/usr/bin/calamares`. Application data and plugins live under
+`/usr/share/n0ct-setup` and `/usr/lib/n0ct-setup`, with profiles under
+`/etc/n0ct-setup`. The Python backend and its schemas use the same private
+directory namespace.
 
-Regular Calamares development chit-chat happens in a [Matrix](https://matrix.org/)
-room, `#calamares:kde.org`. Responsiveness is best during the day
-in Europe, but feel free to idle.
-Matrix is persistent, and we'll see your message eventually.
+See [docs/N0CT-SETUP.md](docs/N0CT-SETUP.md) for the architecture, state
+contracts, account authorization, installation profiles, package build and
+patch-dispatch behavior.
 
-* [![Join us on Matrix](https://img.shields.io/badge/Matrix-%23calamares:kde.org-blue)](https://matrix.to/#/#calamares:kde.org) (needs a Matrix account)
+## Licensing
 
+The embedded installer engine includes upstream Calamares code and retains
+its applicable upstream file headers and licenses. N0ctOS-specific files
+retain their own license notices. See [LICENSES](LICENSES) for the bundled
+license texts.

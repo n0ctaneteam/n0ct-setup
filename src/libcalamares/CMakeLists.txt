@@ -102,6 +102,7 @@ set_target_properties(
     PROPERTIES
         VERSION ${CALAMARES_VERSION_SHORT}
         SOVERSION ${CALAMARES_SOVERSION}
+        OUTPUT_NAME n0ct-setup-core
         CXX_VISIBILITY_PRESET hidden
 )
 target_link_libraries(calamares LINK_PUBLIC yamlcpp::yamlcpp ${qtname}::Core ${qtname}::Network)
@@ -111,7 +112,7 @@ target_compile_definitions(calamares PRIVATE DLLEXPORT_PRO)
 target_include_directories(calamares PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_include_directories(calamares PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-    $<INSTALL_INTERFACE:include/libcalamares>
+    $<INSTALL_INTERFACE:include/n0ct-setup/libcalamares>
 )
 target_include_directories(calamares PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)
 
@@ -172,6 +173,8 @@ target_link_libraries(calamares PRIVATE calapmcore)
 #
 #
 calamares_automoc( calamares )
+add_library(N0ctSetup::calamares ALIAS calamares)
+# Legacy aliases are build-tree only: upstream in-tree tests still link these names.
 add_library(Calamares::calamares ALIAS calamares)
 
 ### Installation
@@ -188,13 +191,12 @@ install(
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
-# Make symlink lib/calamares/libcalamares.so to lib/libcalamares.so.VERSION so
-# lib/calamares can be used as module path for the Python interpreter.
+# Keep a private library lookup helper inside the N0ct Setup libexec directory.
 install(
     CODE
         "
-    file( MAKE_DIRECTORY \"\$ENV{DESTDIR}/${CMAKE_INSTALL_FULL_LIBDIR}/calamares\" )
-    execute_process( COMMAND \"${CMAKE_COMMAND}\" -E create_symlink ../libcalamares.so.${CALAMARES_VERSION_SHORT} libcalamares.so WORKING_DIRECTORY \"\$ENV{DESTDIR}/${CMAKE_INSTALL_FULL_LIBDIR}/calamares\" )
+    file( MAKE_DIRECTORY \"\$ENV{DESTDIR}/${CMAKE_INSTALL_FULL_LIBDIR}/n0ct-setup\" )
+    execute_process( COMMAND \"${CMAKE_COMMAND}\" -E create_symlink ../libn0ct-setup-core.so.${CALAMARES_VERSION_SHORT} libn0ct-setup-core.so WORKING_DIRECTORY \"\$ENV{DESTDIR}/${CMAKE_INSTALL_FULL_LIBDIR}/n0ct-setup\" )
 "
 )
 
@@ -202,12 +204,12 @@ install(
 file(GLOB rootHeaders "*.h")
 install(
     FILES ${CMAKE_CURRENT_BINARY_DIR}/CalamaresConfig.h ${CMAKE_CURRENT_BINARY_DIR}/CalamaresVersion.h ${rootHeaders}
-    DESTINATION include/libcalamares
+    DESTINATION include/n0ct-setup/libcalamares
 )
 # Install each subdir-worth of header files
 foreach(subdir geoip locale modulesystem network partition utils compat packages)
     file(GLOB subdir_headers "${subdir}/*.h")
-    install(FILES ${subdir_headers} DESTINATION include/libcalamares/${subdir})
+    install(FILES ${subdir_headers} DESTINATION include/n0ct-setup/libcalamares/${subdir})
 endforeach()
 
 ### TRANSLATION TESTING
@@ -246,10 +248,10 @@ calamares_add_test(libcalamaresutilspathstest SOURCES utils/TestPaths.cpp)
 # This is not an actual test, it's a test / demo application
 # for experimenting with GeoIP.
 add_executable(test_geoip geoip/test_geoip.cpp ${_geoip_src})
-target_link_libraries(test_geoip Calamares::calamares ${qtname}::Network yamlcpp::yamlcpp)
+target_link_libraries(test_geoip N0ctSetup::calamares ${qtname}::Network yamlcpp::yamlcpp)
 calamares_automoc( test_geoip )
 
 if(TARGET ${qtname}::DBus)
     add_executable(test_automount partition/calautomount.cpp)
-    target_link_libraries(test_automount Calamares::calamares ${qtname}::DBus)
+    target_link_libraries(test_automount N0ctSetup::calamares ${qtname}::DBus)
 endif()

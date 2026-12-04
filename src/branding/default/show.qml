@@ -9,7 +9,7 @@
  */
 
 import QtQuick 2.0;
-import calamares.slideshow 1.0;
+import n0ctos.setup.slideshow 1.0;
 
 Presentation
 {
@@ -43,7 +43,7 @@ Presentation
             text: "This is a customizable QML slideshow.<br/>"+
                   "Distributions should provide their own slideshow and list it in <br/>"+
                   "their custom branding.desc file.<br/>"+
-                  "To create a Calamares presentation in QML, import calamares.slideshow,<br/>"+
+                  "To create a N0ctOS Setup presentation in QML, import calamares.slideshow,<br/>"+
                   "define a Presentation element with as many Slide elements as needed."
             wrapMode: Text.WordWrap
             width: presentation.width
