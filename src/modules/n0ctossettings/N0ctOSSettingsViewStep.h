@@ -24,6 +24,7 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QVariantList domains READ domains NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList kernels READ kernels NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList hardwareDevices READ hardwareDevices NOTIFY inventoryChanged)
+    Q_PROPERTY(QVariantList hardwareRecommendations READ hardwareRecommendations NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantMap hardwareSummary READ hardwareSummary NOTIFY inventoryChanged)
     Q_PROPERTY(QStringList customKernels READ customKernels NOTIFY inventoryChanged)
     Q_PROPERTY(QString mode READ mode CONSTANT)
@@ -48,6 +49,7 @@ public:
     QVariantList domains() const;
     QVariantList kernels() const;
     QVariantList hardwareDevices() const { return m_hardwareDevices; }
+    QVariantList hardwareRecommendations() const { return m_hardwareRecommendations; }
     QVariantMap hardwareSummary() const { return m_hardwareSummary; }
     QStringList customKernels() const { return m_customKernels; }
     QString mode() const { return m_mode; }
@@ -91,6 +93,7 @@ private:
     QVariantList m_domainRows;
     QVariantList m_kernelRows;
     QVariantList m_hardwareDevices;
+    QVariantList m_hardwareRecommendations;
     QVariantMap m_hardwareSummary;
     QStringList m_customKernels;
 
