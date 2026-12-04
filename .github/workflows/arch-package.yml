@@ -76,6 +76,7 @@ jobs:
             'usr/share/polkit-1/actions/org.n0ctos.setup.policy'
             'usr/lib/n0ct-setup/python/n0ct_setup/account_ops.py'
             'usr/share/n0ct-setup/schemas/template.schema.json'
+            'usr/share/n0ct-setup/schemas/kernels.schema.json'
           )
 
           for path in "${required[@]}"; do
