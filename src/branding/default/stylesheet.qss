@@ -397,123 +397,142 @@ QPushButton#aboutButton { qproperty-icon: url(:/data/images/release.svg); }
 #licenseItemFullText {  }
 */
 
-
 /*===============================*/
-/* N0ctOS DARK / TRANSLUCENT VIEWS */
+/* N0ctOS palette extensions     */
 /*===============================*/
 
-QWidget,
-QFrame,
-QAbstractScrollArea,
-QScrollArea,
-QStackedWidget {
-  color: #f0edff;
-  background-color: transparent;
+/*
+ * Keep the original component-specific rules above intact. These rules only
+ * establish the shared application surfaces and common control treatment;
+ * the new settings pages use the same palette in their shared QML shell.
+ */
+QMainWindow,
+QDialog,
+QWidget#mainApp,
+QWidget#centralWidget {
+  color: #E6EAF8;
+  background-color: #0B0D17;
+}
+
+QMenu,
+QMenuBar,
+QToolTip {
+  color: #E6EAF8;
+  background-color: #131626;
+  border: 1px solid #34304D;
+  selection-background-color: #2A85FF;
+  selection-color: #080A15;
+}
+
+QLineEdit,
+QTextEdit,
+QPlainTextEdit,
+QSpinBox,
+QDoubleSpinBox,
+QDateEdit,
+QTimeEdit,
+QDateTimeEdit {
+  color: #E6EAF8;
+  background-color: #131626;
+  selection-background-color: #2A85FF;
+  selection-color: #080A15;
+  border: 1px solid #34304D;
+  border-radius: 7px;
+  padding: 6px 8px;
+}
+
+QLineEdit:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus,
+QSpinBox:focus,
+QDoubleSpinBox:focus,
+QDateEdit:focus,
+QTimeEdit:focus,
+QDateTimeEdit:focus {
+  border: 1px solid #00E5FF;
 }
 
 QAbstractItemView,
 QListView,
 QTreeView,
 QTableView {
-  color: #f0edff;
-  background-color: rgba(15, 5, 41, 0.78);
-  alternate-background-color: rgba(30, 12, 61, 0.65);
-  selection-background-color: #bf0c7d;
-  selection-color: #ffffff;
-  border: 1px solid #009cad;
+  color: #E6EAF8;
+  background-color: #131626;
+  alternate-background-color: #191E31;
+  selection-background-color: #2A85FF;
+  selection-color: #080A15;
+  border: 1px solid #34304D;
   outline: 0;
-}
-
-QLineEdit,
-QTextEdit,
-QPlainTextEdit,
-QComboBox,
-QSpinBox,
-QDoubleSpinBox {
-  color: #f0edff;
-  background-color: rgba(15, 5, 41, 0.88);
-  selection-background-color: #bf0c7d;
-  selection-color: #ffffff;
-  border: 1px solid #009cad;
-  border-radius: 5px;
-  padding: 5px;
 }
 
 QPushButton,
 QToolButton {
-  color: #f0edff;
-  background-color: rgba(0, 156, 173, 0.72);
-  border: 1px solid #00d6e6;
-  border-radius: 7px;
-  padding: 6px 12px;
+  color: #E6EAF8;
+  background-color: #1A1E32;
+  border: 1px solid #8C42FF;
+  border-radius: 8px;
+  padding: 7px 13px;
 }
 
 QPushButton:hover,
 QToolButton:hover {
-  color: #ffffff;
-  background-color: rgba(223, 28, 141, 0.82);
-  border: 1px solid #ff3fa9;
+  color: #080A15;
+  background-color: #2A85FF;
+  border-color: #00E5FF;
+}
+
+QPushButton:pressed,
+QToolButton:pressed {
+  background-color: #8C42FF;
+  color: #080A15;
 }
 
 QPushButton:disabled,
 QToolButton:disabled {
-  color: #807895;
-  background-color: rgba(48, 76, 93, 0.55);
-  border-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
+  border-color: #272B40;
 }
 
 QCheckBox,
 QRadioButton {
-  color: #f0edff;
+  color: #E6EAF8;
   spacing: 8px;
 }
 
 QCheckBox::indicator,
 QRadioButton::indicator {
-  width: 17px;
-  height: 17px;
-  border: 1px solid #00bccd;
-  background-color: rgba(15, 5, 41, 0.8);
+  width: 16px;
+  height: 16px;
+  border: 1px solid #8C42FF;
+  border-radius: 4px;
+  background-color: #131626;
+}
+
+QRadioButton::indicator {
+  border-radius: 8px;
 }
 
 QCheckBox::indicator:checked,
 QRadioButton::indicator:checked {
-  background-color: #df1c8d;
-  border: 2px solid #00d6e6;
+  background-color: #2A85FF;
+  border: 2px solid #00E5FF;
 }
 
 QProgressBar {
-  color: #f0edff;
-  background-color: rgba(15, 5, 41, 0.75);
-  border: 1px solid #009cad;
-  border-radius: 5px;
+  color: #E6EAF8;
+  background-color: #131626;
+  border: 1px solid #34304D;
+  border-radius: 6px;
   text-align: center;
 }
 
 QProgressBar::chunk {
-  background-color: #00bccd;
-  border-radius: 4px;
+  background-color: #00E5FF;
+  border-radius: 5px;
 }
 
 QQuickWidget {
   background: transparent;
   border: 0;
-}
-
-#summaryStep,
-#summaryStep QWidget,
-#summaryStep QScrollArea,
-#summaryStep QScrollArea QWidget {
-  background: transparent;
-  color: #f0edff;
-}
-
-#sidebarApp {
-  background: transparent;
-}
-
-#sidebarMenuApp {
-  background-color: rgba(15, 5, 41, 0.90);
-  border: 1px solid #830c6d;
-  border-radius: 12px;
 }
