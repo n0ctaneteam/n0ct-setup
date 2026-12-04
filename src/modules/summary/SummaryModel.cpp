@@ -72,7 +72,7 @@ SummaryModel::setSummaryList( const Calamares::ViewStepList& steps, bool withWid
         if ( text.isEmpty() )
         {
             text = QCoreApplication::translate(
-                "SummaryModel", "No additional system changes are queued by this step." );
+                "SummaryModel", "This step does not provide a detailed change preview." );
         }
 
         m_summary << StepSummary { step->prettyName(), text, widget };
