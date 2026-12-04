@@ -171,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
                 installed = []
                 if inventory is not None:
                     installed = [item["id"] for item in inventory["profiles"] if item["installed"]]
+                    installed.extend(inventory["additional_installed_kernels"])
                     if inventory["running_package"] and inventory["running_package"] not in installed:
                         installed.append(inventory["running_package"])
                     running_package = inventory["running_package"]
