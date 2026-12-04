@@ -545,34 +545,37 @@ N0ctOSUsersViewStep::isAtEnd() const
 void
 N0ctOSUsersViewStep::onActivate()
 {
-    if (!m_installMode)
+    if (m_installMode)
     {
-        return;
+        auto* storage = Calamares::JobQueue::instance()->globalStorage();
+        const QString username = storage
+            ? storage->value(QStringLiteral("username")).toString().trimmed()
+            : QString();
+        if (username.isEmpty())
+        {
+            setStatus(
+                tr("Complete the account details first. Application defaults will be saved for that account."),
+                false);
+        }
+        else
+        {
+            if (m_installUsername != username)
+            {
+                m_installUsername = username;
+                m_currentDefaults.clear();
+                m_changesByUid.remove(-1);
+            }
+
+            scanAvailableApplications();
+            rebuildPreferenceRows();
+            setStatus(tr("Choose application defaults for %1. They will be saved after the account is created.")
+                          .arg(m_installUsername.toHtmlEscaped()), true);
+        }
     }
 
-    auto* storage = Calamares::JobQueue::instance()->globalStorage();
-    const QString username = storage
-        ? storage->value(QStringLiteral("username")).toString().trimmed()
-        : QString();
-    if (username.isEmpty())
-    {
-        setStatus(
-            tr("Complete the account details first. Application defaults will be saved for that account."),
-            false);
-        return;
-    }
-
-    if (m_installUsername != username)
-    {
-        m_installUsername = username;
-        m_currentDefaults.clear();
-        m_changesByUid.remove(-1);
-    }
-
-    scanAvailableApplications();
-    rebuildPreferenceRows();
-    setStatus(tr("Choose application defaults for %1. They will be saved after the account is created.")
-                  .arg(m_installUsername.toHtmlEscaped()), true);
+    // Preserve QmlViewStep's activation lifecycle so QML hooks and
+    // activatedInCalamares state continue to behave as expected.
+    Calamares::QmlViewStep::onActivate();
 }
 
 int
@@ -667,6 +670,7 @@ N0ctOSUsersViewStep::setConfigurationMap(const QVariantMap& configurationMap)
     {
         m_pageId = QStringLiteral("apps");
     }
+    emit pageChanged();
 
     const QString configuredExecutable = Calamares::getString(
         configurationMap, QStringLiteral("setupExecutable"));
