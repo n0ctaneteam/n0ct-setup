@@ -462,6 +462,28 @@ ViewManager::next()
             }
         }
 
+        // A direct sidebar jump does not walk the intermediate pages in
+        // sequence. Before entering execution, ask each page in this show
+        // phase to finalize its current selections into GlobalStorage. This
+        // happens only after the user confirms the irreversible operation,
+        // and excludes the active Summary page (which is left below).
+        if ( stepIsExecute( m_steps, m_currentStep + 1 ) )
+        {
+            int phaseStart = m_currentStep;
+            while ( phaseStart > 0 && !stepIsExecute( m_steps, phaseStart - 1 ) )
+            {
+                --phaseStart;
+            }
+
+            for ( int i = phaseStart; i < m_currentStep; ++i )
+            {
+                if ( ViewStep* phaseStep = m_steps.at( i ) )
+                {
+                    phaseStep->onLeave();
+                }
+            }
+        }
+
         m_currentStep++;
 
         m_stack->setCurrentIndex( m_currentStep );  // Does nothing if out of range
