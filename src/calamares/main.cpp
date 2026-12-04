@@ -309,7 +309,7 @@ main( int argc, char* argv[] )
         possiblyUnique = std::make_unique< KDSingleApplication >();
         if ( !possiblyUnique->isPrimaryInstance() )
         {
-            qCritical() << "Calamares is already running.";
+            qCritical() << "N0ctOS Setup is already running.";
             return 87;  // EUSERS on Linux
         }
     }
@@ -338,7 +338,7 @@ main( int argc, char* argv[] )
 
     if ( !Calamares::Settings::instance() || !Calamares::Settings::instance()->isValid() )
     {
-        qCritical() << "Calamares has invalid settings, shutting down.";
+        qCritical() << "N0ctOS Setup has invalid settings, shutting down.";
         return 78;  // EX_CONFIG on FreeBSD
     }
     a.init();
