@@ -65,34 +65,10 @@ SummaryModel::setSummaryList( const Calamares::ViewStepList& steps, bool withWid
         QString text = step->prettyStatus();
         QWidget* widget = withWidgets ? step->createSummaryWidget() : nullptr;
 
-        // A view step may not implement prettyStatus(). In that case, use the
-        // descriptions of its queued jobs rather than silently omitting it.
-        if ( text.isEmpty() )
-        {
-            QStringList jobDescriptions;
-            const Calamares::JobList jobs = step->jobs();
-            for ( const auto& job : jobs )
-            {
-                if ( !job )
-                {
-                    continue;
-                }
-
-                QString description = job->prettyDescription().trimmed();
-                if ( description.isEmpty() )
-                {
-                    description = job->prettyName().trimmed();
-                }
-                if ( !description.isEmpty() )
-                {
-                    jobDescriptions.append( description );
-                }
-            }
-            text = jobDescriptions.join( QStringLiteral( "<br/>" ) );
-        }
-
-        // Always keep the step in the summary. Even when a module has no
-        // queued action, make that explicit instead of rendering an empty page.
+        // Never call jobs() while building the summary: some view modules
+        // create one-shot jobs and move pending data into them. The summary
+        // must be a side-effect-free read of the current page state.
+        // Always keep a step in the summary, and make missing details explicit.
         if ( text.isEmpty() )
         {
             text = QCoreApplication::translate(
