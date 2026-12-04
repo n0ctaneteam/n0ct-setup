@@ -815,6 +815,6 @@ set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "N0ctOS installer and system configurator"
 set(CPACK_PACKAGE_DESCRIPTION
     "N0ctOS Setup is the N0ctOS installation and system-configuration application. It bundles a customized installer engine and the n0ct-setup configuration backend."
 )
-set(CPACK_PACKAGE_ICON "data/images/squid.png")
+set(CPACK_PACKAGE_ICON "src/branding/default/N0ctOS_Icon.png")
 
 include(CPack)
