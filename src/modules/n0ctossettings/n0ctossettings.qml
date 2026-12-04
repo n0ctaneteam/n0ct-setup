@@ -218,6 +218,7 @@ Item {
                             onToggled: if (checked) config.hardwareMode = "auto"
                         }
                         RadioButton {
+                            visible: config.profile === "advanced"
                             text: "Manual review"
                             checked: config.hardwareMode === "manual"
                             onToggled: if (checked) config.hardwareMode = "manual"
@@ -300,6 +301,24 @@ Item {
                     }
                     Label {
                         Layout.fillWidth: true
+                        visible: config.profile !== "advanced"
+                        text: {
+                            var selected = config.kernels.filter(function(kernel) {
+                                return kernel.selected
+                            }).map(function(kernel) {
+                                return kernel.label
+                            })
+                            if (config.mode === "modify")
+                                return "Recommended mode preserves the installed kernel selection: " + (selected.join(", ") || "no known kernel profile detected") + "."
+                            return "Recommended mode uses " + (selected.join(", ") || "linux-zen") + " for the new system."
+                        }
+                        color: root.mutedColor
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.profile === "advanced"
                         text: config.mode === "modify"
                             ? "Installed kernels are preserved by default. Select additional profiles or unselect a known profile to request a change."
                             : "The fresh-install default is linux-zen. Select another supported kernel profile as needed."
@@ -308,6 +327,7 @@ Item {
                     }
 
                     Repeater {
+                        visible: config.profile === "advanced"
                         model: config.kernels
                         delegate: RowLayout {
                             Layout.fillWidth: true
@@ -333,6 +353,7 @@ Item {
                     }
 
                     Repeater {
+                        visible: config.profile === "advanced"
                         model: config.customKernels
                         delegate: Label {
                             Layout.fillWidth: true
