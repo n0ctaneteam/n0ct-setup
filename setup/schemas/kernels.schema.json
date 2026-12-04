@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://n0ctos.org/schemas/kernels.schema.json",
+  "title": "N0ctOS kernel inventory result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "architecture",
+    "running_release",
+    "running_package",
+    "running_module_directory_present",
+    "module_releases",
+    "package_database_available",
+    "profiles",
+    "default_for_fresh_install",
+    "selection_policy",
+    "side_effects"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "architecture": {"type": "string"},
+    "running_release": {"type": "string"},
+    "running_package": {"type": ["string", "null"]},
+    "running_module_directory_present": {"type": "boolean"},
+    "module_releases": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    },
+    "package_database_available": {"type": "boolean"},
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "package",
+          "headers_package",
+          "installed",
+          "headers_installed",
+          "running"
+        ],
+        "properties": {
+          "id": {"enum": ["linux", "linux-lts", "linux-zen", "linux-hardened"]},
+          "package": {"type": "string"},
+          "headers_package": {"type": "string"},
+          "installed": {"type": "boolean"},
+          "headers_installed": {"type": "boolean"},
+          "running": {"type": "boolean"}
+        }
+      }
+    },
+    "default_for_fresh_install": {"const": "linux-zen"},
+    "selection_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fresh_install_default",
+        "preserve_installed_on_modify",
+        "remove_only_when_explicitly_requested",
+        "minimum_selected_kernels"
+      ],
+      "properties": {
+        "fresh_install_default": {"const": "linux-zen"},
+        "preserve_installed_on_modify": {"const": true},
+        "remove_only_when_explicitly_requested": {"const": true},
+        "minimum_selected_kernels": {"const": 1}
+      }
+    },
+    "side_effects": {"const": false}
+  }
+}
