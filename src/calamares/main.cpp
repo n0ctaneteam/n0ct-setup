@@ -157,7 +157,7 @@ QString
 n0ctosSettingsPath( const QString& mode )
 {
     return QString::fromUtf8( CMAKE_INSTALL_FULL_SYSCONFDIR )
-        + QStringLiteral( "/calamares/n0ctos/%1/settings.conf" ).arg( mode );
+        + QStringLiteral( "/n0ct-setup/n0ctos/%1/settings.conf" ).arg( mode );
 }
 
 bool
@@ -283,15 +283,15 @@ main( int argc, char* argv[] )
 #endif
     CalamaresApplication a( argc, argv );
 
-    KAboutData aboutData( "calamares",
-                          "Calamares",
+    KAboutData aboutData( "n0ct-setup-ui",
+                          "N0ctOS Setup",
                           a.applicationVersion(),
-                          "The universal system installer",
+                          "N0ctOS installer and system configurator",
                           KAboutLicense::GPL_V3,
                           QString(),
                           QString(),
-                          "https://calamares.io",
-                          "https://codeberg.org/Calamares/calamares/issues" );
+                          "https://n0ctaneteam.github.io",
+                          "https://github.com/n0ctaneteam/n0ct-setup/issues" );
     KAboutData::setApplicationData( aboutData );
     a.setApplicationDisplayName( QString() );  // To avoid putting an extra "Calamares/" into the log-file
 
