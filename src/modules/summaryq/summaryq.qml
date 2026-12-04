@@ -124,6 +124,5 @@ Item {
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
         }
-        }
     }
 }
