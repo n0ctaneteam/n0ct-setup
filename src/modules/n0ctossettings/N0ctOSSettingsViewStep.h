@@ -89,6 +89,9 @@ private:
     QString m_hardwareMode = QStringLiteral("auto");
     QString m_statusMessage;
     bool m_ready = false;
+    bool m_kernelInventoryLoaded = false;
+    bool m_hasSavedKernelSelection = false;
+    bool m_hasSavedHeaderSelection = false;
 
     QVariantList m_domainRows;
     QVariantList m_kernelRows;
