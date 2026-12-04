@@ -89,14 +89,11 @@ CalamaresApplication::CalamaresApplication( int& argc, char* argv[] )
     QApplication::setPalette( darkPalette );
 
 #ifdef WITH_QML
-    // QApplication::setStyle() does not affect QML controls. Set both the
-    // Fusion style and its dark color scheme before creating any QML engine.
+    // QApplication::setStyle() does not affect QML controls. Force Fusion
+    // before any QML engine is created. Fusion reads the standard application
+    // palette, configured above, so the same N0ctOS dark palette is used by
+    // both Widgets and Qt Quick without relying on APIs absent from Qt 6.5.
     QQuickStyle::setStyle( QStringLiteral( "Fusion" ) );
-#if QT_VERSION >= QT_VERSION_CHECK( 6, 5, 0 )
-    QQuickStyle::setColorScheme( Qt::ColorScheme::Dark );
-#else
-    QQuickStyle::setTheme( QQuickStyle::Dark );
-#endif
 #endif
 
     // Setting the organization name makes the default cache
