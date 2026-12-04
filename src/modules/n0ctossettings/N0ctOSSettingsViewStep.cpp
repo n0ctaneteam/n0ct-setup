@@ -170,6 +170,33 @@ N0ctOSSettingsViewStep::prettyStatus() const
     descriptions.append(tr("Configuration profile: %1.").arg(humanize(m_profile).toHtmlEscaped()));
     descriptions.append(tr("Hardware driver mode: %1.").arg(humanize(m_hardwareMode).toHtmlEscaped()));
 
+    for (const QVariant& domainValue : m_domainRows)
+    {
+        const QVariantMap domain = domainValue.toMap();
+        const QString domainId = domain.value(QStringLiteral("id")).toString();
+        const QString domainLabel = domain.value(QStringLiteral("label")).toString();
+        const QStringList original = m_originalSelections.value(domainId);
+        const QStringList selected = m_selectedSelections.value(domainId);
+        for (const QString& option : selected)
+        {
+            if (!original.contains(option))
+            {
+                descriptions.append(tr("%1: enable %2.")
+                                        .arg(domainLabel.toHtmlEscaped(),
+                                             humanize(option).toHtmlEscaped()));
+            }
+        }
+        for (const QString& option : original)
+        {
+            if (!selected.contains(option))
+            {
+                descriptions.append(tr("%1: disable %2.")
+                                        .arg(domainLabel.toHtmlEscaped(),
+                                             humanize(option).toHtmlEscaped()));
+            }
+        }
+    }
+
     QStringList kernelAdds;
     QStringList kernelRemoves;
     for (const QString& kernel : m_selectedKernels)
@@ -215,8 +242,34 @@ N0ctOSSettingsViewStep::prettyStatus() const
             descriptions.append(tr("Keep the currently installed kernel selection."));
         }
     }
+    QStringList headerAdds;
+    QStringList headerRemoves;
+    for (const QString& kernel : m_selectedHeaders)
+    {
+        if (!m_installedHeaders.contains(kernel))
+        {
+            headerAdds.append(humanize(kernel));
+        }
+    }
+    for (const QString& kernel : m_installedHeaders)
+    {
+        if (!m_selectedHeaders.contains(kernel))
+        {
+            headerRemoves.append(humanize(kernel));
+        }
+    }
+    if (!headerAdds.isEmpty())
+    {
+        descriptions.append(tr("Request kernel headers: %1.")
+                                .arg(headerAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
+    }
+    if (!headerRemoves.isEmpty())
+    {
+        descriptions.append(tr("Remove kernel headers: %1.")
+                                .arg(headerRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
+    }
     descriptions.append(tr(
-        "Kernel package changes are not executed until N0ctOS publishes matching kernel patch mappings."));
+        "Kernel package and header changes are saved as intent only until N0ctOS publishes matching kernel patch mappings."));
 
     return descriptions.join(QStringLiteral("<br/>"));
 }
@@ -430,17 +483,31 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
         }
 
         const QString label = definition.value(QStringLiteral("label")).toString(humanize(domainId));
+        const bool advanced = definition.value(QStringLiteral("advanced")).toBool(false);
         m_domainRows.append(QVariantMap{
             {QStringLiteral("id"), domainId},
             {QStringLiteral("label"), label},
             {QStringLiteral("description"), definition.value(QStringLiteral("description")).toString()},
             {QStringLiteral("selection"), definition.value(QStringLiteral("selection")).toString(QStringLiteral("multiple"))},
-            {QStringLiteral("advanced"), definition.value(QStringLiteral("advanced")).toBool(false)},
+            {QStringLiteral("advanced"), advanced},
             {QStringLiteral("options"), options}
         });
 
         m_originalSelections.insert(domainId, {});
-        m_selectedSelections.insert(domainId, {});
+        QStringList defaults;
+        if (m_mode == QStringLiteral("install"))
+        {
+            const QJsonValue defaultValue = definition.value(QStringLiteral("default"));
+            if (defaultValue.isArray())
+            {
+                defaults = jsonStringList(defaultValue);
+            }
+            else if (defaultValue.isString() && !defaultValue.toString().isEmpty())
+            {
+                defaults.append(defaultValue.toString());
+            }
+        }
+        m_selectedSelections.insert(domainId, defaults);
     }
 }
 
@@ -549,6 +616,13 @@ N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
         if (m_selectedKernels.isEmpty() && !m_customKernels.isEmpty())
         {
             m_selectedKernels = m_customKernels;
+        }
+        for (const QString& customKernel : m_customKernels)
+        {
+            if (!m_selectedKernels.contains(customKernel))
+            {
+                m_selectedKernels.append(customKernel);
+            }
         }
         if (m_selectedHeaders.isEmpty())
         {
