@@ -53,7 +53,7 @@ function( calamares_add_branding NAME )
     set( SUBDIRECTORY ${_CABT_DIRECTORY} )
     set( _brand_dir ${_CABT_DIRECTORY} )
 
-    set( BRANDING_DIR share/calamares/branding )
+    set( BRANDING_DIR ${CMAKE_INSTALL_DATADIR}/n0ct-setup/branding )
     set( BRANDING_COMPONENT_DESTINATION ${BRANDING_DIR}/${NAME} )
 
     foreach( _subdir "" ${_CABT_SUBDIRECTORIES} )
@@ -96,7 +96,7 @@ function( calamares_add_branding_translations NAME )
     set( SUBDIRECTORY ${_CABT_DIRECTORY} )
     set( _brand_dir ${_CABT_DIRECTORY} )
 
-    set( BRANDING_DIR share/calamares/branding )
+    set( BRANDING_DIR ${CMAKE_INSTALL_DATADIR}/n0ct-setup/branding )
     set( BRANDING_COMPONENT_DESTINATION ${BRANDING_DIR}/${NAME} )
 
     file( GLOB BRANDING_TRANSLATION_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "${SUBDIRECTORY}/lang/calamares-${NAME}_*.ts" )
