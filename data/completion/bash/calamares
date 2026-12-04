@@ -1,4 +1,4 @@
-# === This file is part of Calamares - <https://calamares.io> ===
+# === This file is part of Calamares - <https://n0ct-setup-ui.io> ===
 #
 #   SPDX-FileCopyrightText: 2020 Gaël PORTAY <gael.portay@gmail.com>
 #   SPDX-License-Identifier: GPL-3.0-or-later
@@ -6,7 +6,7 @@
 #   Calamares is Free Software: see the License-Identifier above.
 #
 
-_calamares()
+_n0ct_setup_ui()
 {
     local cur prev words cword
     _init_completion || return
@@ -24,4 +24,4 @@ _calamares()
 
     COMPREPLY=( $( compgen -W "-h --help -v --version -d --debug -D -c --config -X -xdg-config -T --debug-translation" -- "$cur" ) )
 } &&
-complete -F _calamares calamares
+complete -F _n0ct_setup_ui n0ct-setup-ui
