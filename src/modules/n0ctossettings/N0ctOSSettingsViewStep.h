@@ -1,0 +1,108 @@
+/* === N0ctOS Setup ===
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#ifndef N0CTOS_SETTINGS_VIEW_STEP_H
+#define N0CTOS_SETTINGS_VIEW_STEP_H
+
+#include "DllMacro.h"
+#include "utils/PluginFactory.h"
+#include "viewpages/QmlViewStep.h"
+
+#include <QMap>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+
+class QJsonObject;
+
+class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
+{
+    Q_OBJECT
+
+    Q_PROPERTY(QVariantList domains READ domains NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList kernels READ kernels NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList hardwareDevices READ hardwareDevices NOTIFY inventoryChanged)
+    Q_PROPERTY(QVariantMap hardwareSummary READ hardwareSummary NOTIFY inventoryChanged)
+    Q_PROPERTY(QStringList customKernels READ customKernels NOTIFY inventoryChanged)
+    Q_PROPERTY(QString mode READ mode CONSTANT)
+    Q_PROPERTY(QString profile READ profile WRITE setProfile NOTIFY settingsChanged)
+    Q_PROPERTY(QString hardwareMode READ hardwareMode WRITE setHardwareMode NOTIFY settingsChanged)
+    Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusChanged)
+    Q_PROPERTY(bool ready READ ready NOTIFY statusChanged)
+
+public:
+    explicit N0ctOSSettingsViewStep(QObject* parent = nullptr);
+    ~N0ctOSSettingsViewStep() override = default;
+
+    QString prettyName() const override;
+    QString prettyStatus() const override;
+    bool isNextEnabled() const override;
+    bool isBackEnabled() const override;
+    bool isAtBeginning() const override;
+    bool isAtEnd() const override;
+    Calamares::JobList jobs() const override;
+    void setConfigurationMap(const QVariantMap& configurationMap) override;
+
+    QVariantList domains() const;
+    QVariantList kernels() const;
+    QVariantList hardwareDevices() const { return m_hardwareDevices; }
+    QVariantMap hardwareSummary() const { return m_hardwareSummary; }
+    QStringList customKernels() const { return m_customKernels; }
+    QString mode() const { return m_mode; }
+    QString profile() const { return m_profile; }
+    QString hardwareMode() const { return m_hardwareMode; }
+    QString statusMessage() const { return m_statusMessage; }
+    bool ready() const { return m_ready; }
+
+    Q_INVOKABLE bool optionSelected(const QString& domain, const QString& option) const;
+    Q_INVOKABLE void setOptionSelected(const QString& domain, const QString& option, bool selected);
+    Q_INVOKABLE void setKernelSelected(const QString& kernel, bool selected);
+    Q_INVOKABLE void setKernelHeaders(const QString& kernel, bool enabled);
+    Q_INVOKABLE void setProfile(const QString& profile);
+    Q_INVOKABLE void setHardwareMode(const QString& mode);
+
+protected:
+    QObject* getConfig() override { return this; }
+
+Q_SIGNALS:
+    void settingsChanged();
+    void inventoryChanged();
+    void statusChanged();
+
+private:
+    bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
+    void loadBackendData();
+    void loadCatalog(const QJsonObject& catalog);
+    void loadInstalledState(const QJsonObject& status);
+    void loadHardware(const QJsonObject& hardware);
+    void loadKernels(const QJsonObject& kernels);
+    QJsonObject buildTemplate() const;
+    void setStatus(const QString& message, bool ready);
+
+    QString m_setupExecutable;
+    QString m_mode = QStringLiteral("install");
+    QString m_profile = QStringLiteral("recommended");
+    QString m_hardwareMode = QStringLiteral("auto");
+    QString m_statusMessage;
+    bool m_ready = false;
+
+    QVariantList m_domainRows;
+    QVariantList m_kernelRows;
+    QVariantList m_hardwareDevices;
+    QVariantMap m_hardwareSummary;
+    QStringList m_customKernels;
+
+    QMap<QString, QStringList> m_originalSelections;
+    QMap<QString, QStringList> m_selectedSelections;
+    QStringList m_installedKernels;
+    QStringList m_selectedKernels;
+    QStringList m_installedHeaders;
+    QStringList m_selectedHeaders;
+    QVariantMap m_savedSettings;
+};
+
+CALAMARES_PLUGIN_FACTORY_DECLARATION(N0ctOSSettingsViewStepFactory)
+
+#endif
