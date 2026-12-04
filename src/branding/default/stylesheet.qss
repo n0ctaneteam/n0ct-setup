@@ -7,37 +7,37 @@
 /*   COMPONENTS   */
 /*================*/
 QComboBox, QComboBox:focus, QComboBox:on {
-  color: #fff;
-  background: #bf0c7d;
+  color: #E6EAF8;
+  background: #F25CFF;
 }
 
 QAbstractItemView,
 QListView {
-  color: #ddd;
-  background-color: #0f0529;
+  color: #E6EAF8;
+  background-color: #0B0D17;
   padding: 3px;
-  border: 2px solid #009cad;
-  selection-background-color: #bf0c7d;
-  selection-color: #fff;
+  border: 2px solid #00E5FF;
+  selection-background-color: #F25CFF;
+  selection-color: #E6EAF8;
 }
 
 QLineEdit {
-  color: #ddd;
-  background-color: #0f0529;
+  color: #E6EAF8;
+  background-color: #0B0D17;
   padding: 3px;
-  border: 2px solid #009cad;
+  border: 2px solid #00E5FF;
 }
 
 QProgressBar::chunk {
-  color: #000;
-  background-color: #00bccd;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 
 
 /*
 * {
   font-size: 100pt;
-  color:#fff;
+  color:#E6EAF8;
 } 
 #mainApp {
   font-size: 10pt;
@@ -53,145 +53,145 @@ QProgressBar::chunk {
   margin-left: 10px;
   margin-right: 10px;
   margin-bottom: 10px;
-  background-color: #0f0529;
+  background-color: #0B0D17;
   border-radius: 12px;
 }
 #sidebarMenuApp {
-  background-color: #0f0529;
+  background-color: #0B0D17;
   border-radius: 12px;
 }
 
 /*--CLICK BTNs--*/
 #view-button-next {
-  color: #000;
-  background-color: #009cad;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #view-button-next:hover {
-  color: #000;
-  background-color: #00bccd;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #view-button-next:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #newVolumeGroupButton {
-  color: #000;
-  background-color: #009cad;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #newVolumeGroupButton:hover {
-  color: #000;
-  background-color: #00bccd;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #newVolumeGroupButton:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #resizeVolumeGroupButton {
-  color: #000;
-  background-color: #009cad;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #resizeVolumeGroupButton:hover {
-  color: #000;
-  background-color: #00bccd;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #resizeVolumeGroupButton:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 /*--HESITATE BTNs--*/
 #view-button-back {
-  color: #000;
-  background-color: #006c8d;
+  color: #080A15;
+  background-color: #2A85FF;
 }
 #view-button-back:hover {
-  color: #000;
-  background-color: #403c8d;
+  color: #080A15;
+  background-color: #8C42FF;
 }
 #view-button-back:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #deactivateVolumeGroupButton {
-  color: #000;
-  background-color: #006c8d;
+  color: #080A15;
+  background-color: #2A85FF;
 }
 #deactivateVolumeGroupButton:hover {
-  color: #000;
-  background-color: #403c8d;
+  color: #080A15;
+  background-color: #8C42FF;
 }
 #deactivateVolumeGroupButton:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #view-button-back {
-  color: #000;
-  background-color: #006c8d;
+  color: #080A15;
+  background-color: #2A85FF;
 }
 #view-button-back:hover {
-  color: #000;
-  background-color: #403c8d;
+  color: #080A15;
+  background-color: #8C42FF;
 }
 #view-button-back:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 /*--DANGER BTNs--*/
 #view-button-cancel {
-  color: #ddd;
-  background-color: #600f3d;
+  color: #E6EAF8;
+  background-color: #8C42FF;
 }
 #view-button-cancel:hover {
-  color: #000;
-  background-color: #df1c8d;
+  color: #080A15;
+  background-color: #F25CFF;
 }
 #view-button-cancel:disabled {
-  color: #222;
-  background-color: #5d3430;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #newPartitionTableButton {
-  color: #ddd;
-  background-color: #600f3d;
+  color: #E6EAF8;
+  background-color: #8C42FF;
 }
 #newPartitionTableButton:hover {
-  color: #000;
-  background-color: #df1c8d;
+  color: #080A15;
+  background-color: #F25CFF;
 }
 #newPartitionTableButton:disabled {
-  color: #222;
-  background-color: #5d3430;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #removeVolumeGroupButton {
-  color: #ddd;
-  background-color: #600f3d;
+  color: #E6EAF8;
+  background-color: #8C42FF;
 }
 #removeVolumeGroupButton:hover {
-  color: #000;
-  background-color: #df1c8d;
+  color: #080A15;
+  background-color: #F25CFF;
 }
 #removeVolumeGroupButton:disabled {
-  color: #222;
-  background-color: #5d3430;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #view-button-cancel {
-  color: #ddd;
-  background-color: #600f3d;
+  color: #E6EAF8;
+  background-color: #8C42FF;
 }
 #view-button-cancel:hover {
-  color: #000;
-  background-color: #df1c8d;
+  color: #080A15;
+  background-color: #F25CFF;
 }
 #view-button-cancel:disabled {
-  color: #222;
-  background-color: #5d3430;
+  color: #77819B;
+  background-color: #131626;
 }
 
 Calamares::debugwindow * {
@@ -203,17 +203,17 @@ Calamares::debugwindow * {
 
 /*--checks--*/
 CheckerContainer QListView {
-  background-color: rgba(0, 0, 0, 0.4);
-  color: #ff7c9d;
+  background-color: rgba(19, 22, 38, 0.82);
+  color: #F25CFF;
   background: qradialgradient(
     cx: 0.5,
     cy: 0.5,
     radius: 1,
     fx: 0.5,
     fy: 0.5,
-    stop: 0 rgba(0, 188, 205, 0.1),
-    stop: 0.75 rgba(0, 188, 205, 0.2),
-    stop: 1 rgba(0, 188, 205, 0.3)
+    stop: 0 rgba(0, 229, 255, 0.1),
+    stop: 0.75 rgba(0, 229, 255, 0.2),
+    stop: 1 rgba(0, 229, 255, 0.3)
   );
 }
 /*--checks--*/
@@ -224,24 +224,24 @@ CheckerContainer QListView {
 
 #deviceInfoIcon,
 #bootInfoIcon {
-  color: #ddd;
-  background-color: #0f0529;
-  border: 2px solid #009cad;
+  color: #E6EAF8;
+  background-color: #0B0D17;
+  border: 2px solid #00E5FF;
   border-top-left-radius: 9px;
   border-bottom-left-radius: 9px;
   border-right: none;
 }
 #deviceInfoLabel,
 #bootInfoLabel {
-  color: #ddd;
-  background-color: #0f0529;
-  border: 2px solid #009cad;
+  color: #E6EAF8;
+  background-color: #0B0D17;
+  border: 2px solid #00E5FF;
   border-top-right-radius: 9px;
   border-bottom-right-radius: 9px;
   border-left: none;
 }
 #m_drivesLabel {
-  border: 2px solid #830c6d;
+  border: 2px solid #8C42FF;
   border-radius: 9px;
 }
 #m_itemsScrollArea,
@@ -249,7 +249,7 @@ CheckerContainer QListView {
   background: transparent;
 }
 #m_itemsScrollArea {
-  border: 2px solid #df1c8d;
+  border: 2px solid #F25CFF;
   border-radius: 9px;
   padding: 20px;
   background: qradialgradient(
@@ -258,15 +258,15 @@ CheckerContainer QListView {
     radius: 1,
     fx: 0.5,
     fy: 0.5,
-    stop: 0 rgba(223, 28, 141, 0),
-    stop: 1 rgba(223, 28, 141, 0.2)
+    stop: 0 rgba(242, 92, 255, 0),
+    stop: 1 rgba(242, 92, 255, 0.2)
   );
 }
 #m_itemsScrollArea QRadioButton::indicator {
   width: 18px;
   height: 18px;
   border-radius: 10px;
-  border: 2px solid #df1c8d;
+  border: 2px solid #F25CFF;
   background: transparent;
 }
 #m_itemsScrollArea QRadioButton::indicator:checked {
@@ -276,15 +276,15 @@ CheckerContainer QListView {
     radius: 0.5,
     fx: 0.5,
     fy: 0.5,
-    stop: 0.5 cyan,
+    stop: 0.5 #00E5FF,
     stop: 0.6 rgba(0, 0, 0, 0)
   );
-  border: 2px solid cyan;
+  border: 2px solid #00E5FF;
 }
 #m_previewBeforeFrame > *,
 #m_previewAfterFrame > * {
-  color: black;
-  background: rgba(50, 250, 250, 0.1);
+  color: #080A15;
+  background: rgba(0, 229, 255, 0.1);
 }
 #m_previewBeforeFrame PartitionLabelsView,
 #m_previewAfterFrame PartitionLabelsView {
@@ -305,8 +305,8 @@ SummaryPage * {
   background-color: rgba(0, 0, 0, 0);
 }
 #summaryStep QLabel {
-  background-color: rgba(0, 0, 0, 0.3);
-  color: #fff;
+  background-color: rgba(19, 22, 38, 0.72);
+  color: #E6EAF8;
 }
 /*
 A branding component can ship a stylesheet (like this one)
