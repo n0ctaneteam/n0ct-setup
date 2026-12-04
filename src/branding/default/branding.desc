@@ -21,7 +21,7 @@ welcomeExpandingLogo:   true
 ### WINDOW CONFIGURATION
 # in a WM like HYPR, this doesnt matter
 windowExpanding:    normal
-windowSize: 2000px,5020px
+windowSize: 1100px,660px
 windowPlacement: center
 
 ### PANELS CONFIGURATION
