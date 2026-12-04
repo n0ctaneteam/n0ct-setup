@@ -454,11 +454,15 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
 void
 N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)
 {
+    const QJsonObject cpu = hardware.value(QStringLiteral("cpu")).toObject();
+    const QJsonObject graphics = hardware.value(QStringLiteral("graphics")).toObject();
     m_hardwareSummary = QVariantMap{
-        {QStringLiteral("cpu"), hardware.value(QStringLiteral("cpu")).toObject().toVariantMap()},
+        {QStringLiteral("cpu"), cpu.toVariantMap()},
         {QStringLiteral("virtualization"), hardware.value(QStringLiteral("virtualization")).toObject().toVariantMap()},
-        {QStringLiteral("summary"), hardware.value(QStringLiteral("summary")).toObject().toVariantMap()}
+        {QStringLiteral("summary"), hardware.value(QStringLiteral("summary")).toObject().toVariantMap()},
+        {QStringLiteral("microcodeRecommendation"), cpu.value(QStringLiteral("microcode_recommendation")).toObject().toVariantMap()}
     };
+    m_hardwareRecommendations = graphics.value(QStringLiteral("recommendations")).toArray().toVariantList();
 
     m_hardwareDevices.clear();
     const QJsonArray devices = hardware.value(QStringLiteral("pci_devices")).toArray();
