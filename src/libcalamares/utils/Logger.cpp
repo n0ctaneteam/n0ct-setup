@@ -192,7 +192,7 @@ setupLogfile()
         {
             logfile << "\n\n" << std::endl;
         }
-        logfile << "=== START CALAMARES " << CALAMARES_VERSION << std::endl;
+        logfile << "=== START N0CT-SETUP " << CALAMARES_VERSION << std::endl;
     }
 
     qInstallMessageHandler( CalamaresLogHandler );
