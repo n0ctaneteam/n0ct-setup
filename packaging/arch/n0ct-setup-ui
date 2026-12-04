@@ -47,7 +47,7 @@ XHOST="$(command -v xhost)" || {
 # Grant root access only for this launch, then revoke it on every exit path.
 DISPLAY_ACCESS_GRANTED=0
 if [ -z "${DISPLAY:-}" ]; then
-    printf '%s\\n' "n0ct-setup-ui: privileged graphical setup currently requires an XWayland DISPLAY." >&2
+    printf '%s\n' "n0ct-setup-ui: privileged graphical setup currently requires an XWayland DISPLAY." >&2
     exit 1
 fi
 if [ -n "${DISPLAY:-}" ]; then
