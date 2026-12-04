@@ -169,7 +169,7 @@ N0ctOSSettingsViewStep::prettyStatus() const
     }
 
     QStringList descriptions;
-    descriptions.append(tr("Hardware driver mode: %1.").arg(humanize(m_hardwareMode).toHtmlEscaped()));
+    bool hasCatalogueChanges = false;
 
     for (const QVariant& domainValue : m_domainRows)
     {
@@ -185,6 +185,7 @@ N0ctOSSettingsViewStep::prettyStatus() const
                 descriptions.append(tr("%1: enable %2.")
                                         .arg(domainLabel.toHtmlEscaped(),
                                              humanize(option).toHtmlEscaped()));
+                hasCatalogueChanges = true;
             }
         }
         for (const QString& option : original)
@@ -194,11 +195,12 @@ N0ctOSSettingsViewStep::prettyStatus() const
                 descriptions.append(tr("%1: disable %2.")
                                         .arg(domainLabel.toHtmlEscaped(),
                                              humanize(option).toHtmlEscaped()));
+                hasCatalogueChanges = true;
             }
         }
     }
 
-    if (descriptions.isEmpty())
+    if (!hasCatalogueChanges)
     {
         descriptions.append(tr("No catalogue-backed component changes are selected."));
     }
@@ -234,7 +236,7 @@ N0ctOSSettingsViewStep::prettyStatus() const
                                     return names.join(QStringLiteral(", ")).toHtmlEscaped();
                                 }()));
     }
-    else
+    else if (m_kernelInventoryLoaded)
     {
         if (!kernelAdds.isEmpty())
         {
@@ -251,20 +253,28 @@ N0ctOSSettingsViewStep::prettyStatus() const
             descriptions.append(tr("Keep the currently installed kernel selection."));
         }
     }
+    else
+    {
+        descriptions.append(tr(
+            "Installed kernel inventory is unavailable; no kernel package changes are inferred."));
+    }
     QStringList headerAdds;
     QStringList headerRemoves;
-    for (const QString& kernel : m_selectedHeaders)
+    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded)
     {
-        if (!m_installedHeaders.contains(kernel))
+        for (const QString& kernel : m_selectedHeaders)
         {
-            headerAdds.append(humanize(kernel));
+            if (!m_installedHeaders.contains(kernel))
+            {
+                headerAdds.append(humanize(kernel));
+            }
         }
-    }
-    for (const QString& kernel : m_installedHeaders)
-    {
-        if (!m_selectedHeaders.contains(kernel))
+        for (const QString& kernel : m_installedHeaders)
         {
-            headerRemoves.append(humanize(kernel));
+            if (!m_selectedHeaders.contains(kernel))
+            {
+                headerRemoves.append(humanize(kernel));
+            }
         }
     }
     if (!headerAdds.isEmpty())
@@ -450,9 +460,13 @@ N0ctOSSettingsViewStep::loadBackendData()
     else
     {
         cWarning() << "N0ctOS kernel inventory is unavailable:" << kernelError;
-        m_selectedKernels = m_mode == QStringLiteral("install")
-            ? QStringList{QStringLiteral("linux-zen")}
-            : QStringList{};
+        // Keep persisted Modify selections intact. Fresh installs still need
+        // a deterministic default even when the live ISO cannot enumerate kernels.
+        if (m_mode == QStringLiteral("install"))
+        {
+            m_selectedKernels = {QStringLiteral("linux-zen")};
+            m_selectedHeaders = m_selectedKernels;
+        }
     }
 
     setStatus(tr("Settings are ready. Review the selections before continuing."), true);
@@ -549,15 +563,15 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     }
 
     const QVariantMap savedKernels = m_savedSettings.value(QStringLiteral("kernels")).toMap();
-    const QStringList selected = savedKernels.value(QStringLiteral("selected")).toStringList();
-    const QStringList headers = savedKernels.value(QStringLiteral("headers")).toStringList();
-    if (!selected.isEmpty())
+    m_hasSavedKernelSelection = savedKernels.contains(QStringLiteral("selected"));
+    m_hasSavedHeaderSelection = savedKernels.contains(QStringLiteral("headers"));
+    if (m_hasSavedKernelSelection)
     {
-        m_selectedKernels = selected;
+        m_selectedKernels = savedKernels.value(QStringLiteral("selected")).toStringList();
     }
-    if (!headers.isEmpty())
+    if (m_hasSavedHeaderSelection)
     {
-        m_selectedHeaders = headers;
+        m_selectedHeaders = savedKernels.value(QStringLiteral("headers")).toStringList();
     }
 }
 
@@ -597,6 +611,7 @@ N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)
 void
 N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
 {
+    m_kernelInventoryLoaded = true;
     m_kernelRows.clear();
     const QStringList detectedCustomKernels =
         jsonStringList(inventory.value(QStringLiteral("additional_installed_kernels")));
@@ -625,13 +640,13 @@ N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
 
     if (m_mode == QStringLiteral("modify"))
     {
-        if (m_selectedKernels.isEmpty())
+        if (!m_hasSavedKernelSelection)
         {
             m_selectedKernels = detectedInstalled;
-        }
-        if (m_selectedKernels.isEmpty() && !m_customKernels.isEmpty())
-        {
-            m_selectedKernels = m_customKernels;
+            if (m_selectedKernels.isEmpty())
+            {
+                m_selectedKernels = m_customKernels;
+            }
         }
         for (const QString& customKernel : m_customKernels)
         {
@@ -640,7 +655,7 @@ N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
                 m_selectedKernels.append(customKernel);
             }
         }
-        if (m_selectedHeaders.isEmpty())
+        if (!m_hasSavedHeaderSelection)
         {
             m_selectedHeaders = detectedHeaders;
         }
@@ -918,15 +933,26 @@ N0ctOSSettingsViewStep::buildTemplate() const
     }
 
     QJsonObject kernels;
-    kernels.insert(QStringLiteral("selected"), QJsonArray::fromStringList(m_selectedKernels));
-    kernels.insert(QStringLiteral("headers"), QJsonArray::fromStringList(m_selectedHeaders));
+    // In Modify mode, a failed kernel probe must not overwrite stored kernel
+    // intent with empty lists. Write only fields whose state is known.
+    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded || m_hasSavedKernelSelection)
+    {
+        kernels.insert(QStringLiteral("selected"), QJsonArray::fromStringList(m_selectedKernels));
+    }
+    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded || m_hasSavedHeaderSelection)
+    {
+        kernels.insert(QStringLiteral("headers"), QJsonArray::fromStringList(m_selectedHeaders));
+    }
 
     QJsonObject setup;
     setup.insert(QStringLiteral("profile"), m_profile);
     setup.insert(QStringLiteral("hardware"), QJsonObject{
         {QStringLiteral("mode"), m_hardwareMode}
     });
-    setup.insert(QStringLiteral("kernels"), kernels);
+    if (!kernels.isEmpty())
+    {
+        setup.insert(QStringLiteral("kernels"), kernels);
+    }
 
     QJsonObject system;
     system.insert(QStringLiteral("add"), add);
