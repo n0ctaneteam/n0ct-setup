@@ -20,6 +20,8 @@
 #include "utils/NamedEnum.h"
 #include "utils/Variant.h"
 
+#include <QStringList>
+
 CALAMARES_PLUGIN_FACTORY_DEFINITION( UsersViewStepFactory, registerPlugin< UsersViewStep >(); )
 
 UsersViewStep::UsersViewStep( QObject* parent )
@@ -46,6 +48,59 @@ QString
 UsersViewStep::prettyName() const
 {
     return tr( "Users" );
+}
+
+QString
+UsersViewStep::prettyStatus() const
+{
+    QStringList details;
+
+    const QString fullName = m_config->fullName().trimmed();
+    const QString loginName = m_config->loginName().trimmed();
+    if ( !loginName.isEmpty() )
+    {
+        details.append( tr( "Create account <strong>%1</strong> (%2).")
+                            .arg( loginName.toHtmlEscaped(), fullName.toHtmlEscaped() ) );
+    }
+
+    const QString hostname = m_config->hostname().trimmed();
+    if ( !hostname.isEmpty() )
+    {
+        details.append( tr( "Set system hostname to <strong>%1</strong>." )
+                            .arg( hostname.toHtmlEscaped() ) );
+    }
+
+    const QStringList groups = m_config->groupsForThisUser();
+    if ( !groups.isEmpty() )
+    {
+        details.append( tr( "Add the account to groups: %1." )
+                            .arg( groups.join( QStringLiteral( ", " ) ).toHtmlEscaped() ) );
+    }
+
+    if ( m_config->doAutoLogin() )
+    {
+        details.append( tr( "Enable automatic login for this account." ) );
+    }
+
+    if ( !m_config->writeRootPassword() )
+    {
+        details.append( tr( "Keep root login disabled." ) );
+    }
+    else if ( m_config->reuseUserPasswordForRoot() )
+    {
+        details.append( tr( "Use the account password for the root account." ) );
+    }
+    else
+    {
+        details.append( tr( "Configure a separate root account password." ) );
+    }
+
+    if ( m_config->getActiveDirectoryUsed() )
+    {
+        details.append( tr( "Configure Active Directory integration." ) );
+    }
+
+    return details.join( QStringLiteral( "<br/>" ) );
 }
 
 
