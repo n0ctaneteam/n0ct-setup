@@ -386,6 +386,7 @@ N0ctOSSettingsViewStep::setConfigurationMap(const QVariantMap& configurationMap)
     {
         m_pageId = QStringLiteral("advanced");
     }
+    emit pageChanged();
 
     // Only Advanced owns the system-settings backend and apply job. The
     // other sections are separate pages and remain explicit placeholders
