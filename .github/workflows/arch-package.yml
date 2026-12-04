@@ -21,7 +21,8 @@ jobs:
         run: |
           pacman -S --needed --noconfirm \
             sudo git cmake ninja extra-cmake-modules qt6-base qt6-declarative \
-            qt6-svg qt6-tools kcoreaddons yaml-cpp kpmcore polkit polkit-qt6 \
+            qt6-svg qt6-tools xcb-util-cursor xorg-xhost os-prober \
+            kcoreaddons yaml-cpp kpmcore polkit polkit-qt6 \
             libpwquality icu parted python python-jsonschema python-pyyaml \
             python-toml boost
 
@@ -62,14 +63,15 @@ jobs:
           required=(
             'usr/bin/n0ct-setup'
             'usr/bin/n0ct-setup-ui'
-            'usr/share/calamares/modules/n0ctosusers.conf'
-            'usr/share/calamares/settings.conf'
-            'etc/calamares/n0ctos/install/settings.conf'
-            'etc/calamares/n0ctos/modify/settings.conf'
-            'etc/calamares/n0ctos/modify-user/settings.conf'
-            'usr/share/polkit-1/actions/io.calamares.calamares.policy'
-            'usr/lib/n0ctos-setup/python/n0ct_setup/account_ops.py'
-            'usr/share/n0ctos-setup/schemas/template.schema.json'
+            'usr/lib/n0ct-setup/n0ct-setup-ui'
+            'usr/share/n0ct-setup/modules/n0ctosusers.conf'
+            'usr/share/n0ct-setup/settings.conf'
+            'etc/n0ct-setup/n0ctos/install/settings.conf'
+            'etc/n0ct-setup/n0ctos/modify/settings.conf'
+            'etc/n0ct-setup/n0ctos/modify-user/settings.conf'
+            'usr/share/polkit-1/actions/org.n0ctos.setup.policy'
+            'usr/lib/n0ct-setup/python/n0ct_setup/account_ops.py'
+            'usr/share/n0ct-setup/schemas/template.schema.json'
           )
 
           for path in "${required[@]}"; do
