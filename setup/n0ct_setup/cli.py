@@ -10,7 +10,7 @@ from .account_ops import available_shells, create_local_account
 from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
-from .kernels import detect_kernels
+from .kernels import detect_kernels, resolve_kernel_selection
 from .paths import SCHEMA_DIR
 from .startup import run_startup
 from .store import ConfigStore
@@ -88,6 +88,13 @@ def build_parser() -> argparse.ArgumentParser:
     detect.add_argument("kind", nargs="?", choices=("hardware", "kernels"), default="hardware")
     detect.add_argument("--json", action="store_true", required=True)
 
+    kernel_plan = commands.add_parser("kernel-plan", help="resolve a kernel selection without changing packages")
+    kernel_plan.add_argument("--mode", choices=("fresh", "modify"), required=True)
+    kernel_plan.add_argument("--installed", action="append", help="known or custom installed kernel ID; may be repeated")
+    kernel_plan.add_argument("--add", action="append", default=[], help="kernel profile to add; may be repeated")
+    kernel_plan.add_argument("--remove", action="append", default=[], help="kernel profile to remove; may be repeated")
+    kernel_plan.add_argument("--json", action="store_true", required=True)
+
     commands.add_parser("configure", help="show CLI configuration capabilities")
     return parser
 
@@ -154,6 +161,26 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "detect":
             result = detect_hardware() if args.kind == "hardware" else detect_kernels()
+            _emit(result, True)
+            return 0
+        if args.command == "kernel-plan":
+            inventory = detect_kernels() if args.mode == "modify" else None
+            installed = args.installed
+            running_package = None
+            if installed is None:
+                installed = []
+                if inventory is not None:
+                    installed = [item["id"] for item in inventory["profiles"] if item["installed"]]
+                    if inventory["running_package"] and inventory["running_package"] not in installed:
+                        installed.append(inventory["running_package"])
+                    running_package = inventory["running_package"]
+            result = resolve_kernel_selection(
+                installed=installed,
+                add=args.add,
+                remove=args.remove,
+                mode=args.mode,
+                running_package=running_package,
+            )
             _emit(result, True)
             return 0
         if args.command == "accounts":
