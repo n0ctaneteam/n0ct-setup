@@ -132,9 +132,9 @@ function( calamares_add_plugin )
 
     # automatic library linkage
     if(PLUGIN_TYPE STREQUAL "viewmodule")
-        list(APPEND PLUGIN_LINK_PRIVATE_LIBRARIES Calamares::calamaresui)
+        list(APPEND PLUGIN_LINK_PRIVATE_LIBRARIES N0ctSetup::calamaresui)
     elseif(PLUGIN_TYPE STREQUAL "job")
-        list(APPEND PLUGIN_LINK_PRIVATE_LIBRARIES Calamares::calamares)
+        list(APPEND PLUGIN_LINK_PRIVATE_LIBRARIES N0ctSetup::calamares)
     else()
         message(FATAL_ERROR "Unknown plugin type ${PLUGIN_TYPE}")
     endif()
