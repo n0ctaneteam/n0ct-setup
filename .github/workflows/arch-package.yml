@@ -29,6 +29,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate launcher syntax
+        run: sh -n packaging/arch/n0ct-setup-ui
+
       - name: Build package as an unprivileged user
         shell: bash
         run: |
@@ -99,22 +102,15 @@ jobs:
           done
 
           package_info="$(bsdtar -xOf "$package" .PKGINFO)"
-          if grep -Eq '^(conflict|replaces|provides) = calamares
-      - name: Upload Arch package
-        uses: actions/upload-artifact@v4
-        with:
-          name: n0ct-setup-arch-package
-          path: dist/n0ct-setup-[0-9]*.pkg.tar.zst
-          if-no-files-found: error
-          retention-days: 7
- <<< "$package_info"; then
+          if grep -Eq '^(conflict|replaces|provides) = calamares$' <<< "$package_info"; then
             printf '%s\n' 'n0ct-setup must not conflict with, replace, or provide calamares.' >&2
             exit 1
           fi
 
           printf 'Verified isolated package payload: %s\n' "$package"
 
-          # Validate the Arch package itself after the archive checks.
+          # Install the built package through pacman to validate its package
+          # metadata and dependency closure in an Arch environment.
           pacman -U --noconfirm "$package"
           pacman -Q n0ct-setup
           test -x /usr/bin/n0ct-setup
