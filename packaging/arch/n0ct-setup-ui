@@ -1,7 +1,7 @@
 #!/bin/sh
 # N0ctOS Setup graphical launcher.
 # This wrapper is started as the desktop user. The bundled UI is installed in
-/usr/lib/n0ct-setup so it never shadows /usr/bin/calamares from the system package.
+# /usr/lib/n0ct-setup so it never shadows /usr/bin/calamares from the system package.
 
 set -u
 
@@ -18,7 +18,10 @@ if [ ! -x "$UI" ]; then
 fi
 
 OS_ID=
-if [ -r /etc/os-release ]; then
+if [ -r /usr/share/N0ctOS/os-release ]; then
+    . /usr/share/N0ctOS/os-release
+    OS_ID=${ID:-}
+else [ -r /etc/os-release ]; then
     . /etc/os-release
     OS_ID=${ID:-}
 fi
