@@ -100,7 +100,7 @@ CalamaresApplication::init()
 
 CalamaresApplication::~CalamaresApplication()
 {
-    Logger::CDebug( Logger::LOGVERBOSE ) << "Shutting down Calamares...";
+    Logger::CDebug( Logger::LOGVERBOSE ) << "Shutting down N0ctOS Setup...";
     Logger::CDebug( Logger::LOGVERBOSE ) << Logger::SubEntry << "Finished shutdown.";
 }
 
@@ -137,7 +137,7 @@ brandingFileCandidates( bool assumeBuilddir, const QString& brandingFilename )
                 brandingPaths << ( s + brandingFilename );
             }
         }
-        brandingPaths << QDir( CMAKE_INSTALL_FULL_SYSCONFDIR "/calamares/" ).absoluteFilePath( brandingFilename );
+        brandingPaths << QDir( CMAKE_INSTALL_FULL_SYSCONFDIR "/n0ct-setup/" ).absoluteFilePath( brandingFilename );
         brandingPaths << Calamares::appDataDir().absoluteFilePath( brandingFilename );
     }
 
