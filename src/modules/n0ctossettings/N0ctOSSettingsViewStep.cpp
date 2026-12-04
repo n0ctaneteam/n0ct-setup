@@ -170,22 +170,53 @@ N0ctOSSettingsViewStep::prettyStatus() const
     descriptions.append(tr("Configuration profile: %1.").arg(humanize(m_profile).toHtmlEscaped()));
     descriptions.append(tr("Hardware driver mode: %1.").arg(humanize(m_hardwareMode).toHtmlEscaped()));
 
-    if (!m_selectedKernels.isEmpty())
+    QStringList kernelAdds;
+    QStringList kernelRemoves;
+    for (const QString& kernel : m_selectedKernels)
     {
-        const QStringList kernelNames = [&]()
+        if (!m_installedKernels.contains(kernel))
         {
-            QStringList names;
-            for (const QString& kernel : m_selectedKernels)
-            {
-                names.append(humanize(kernel));
-            }
-            return names;
-        }();
-        descriptions.append(tr("Requested kernel profiles: %1.")
-                                .arg(kernelNames.join(QStringLiteral(", ")).toHtmlEscaped()));
-        descriptions.append(tr(
-            "Kernel package changes are not run unless N0ctOS publishes matching kernel patch mappings."));
+            kernelAdds.append(humanize(kernel));
+        }
     }
+    for (const QString& kernel : m_installedKernels)
+    {
+        if (!m_selectedKernels.contains(kernel))
+        {
+            kernelRemoves.append(humanize(kernel));
+        }
+    }
+    if (m_mode == QStringLiteral("install"))
+    {
+        descriptions.append(tr("Requested kernel profiles for the new system: %1.")
+                                .arg([&]() {
+                                    QStringList names;
+                                    for (const QString& kernel : m_selectedKernels)
+                                    {
+                                        names.append(humanize(kernel));
+                                    }
+                                    return names.join(QStringLiteral(", ")).toHtmlEscaped();
+                                }()));
+    }
+    else
+    {
+        if (!kernelAdds.isEmpty())
+        {
+            descriptions.append(tr("Add kernel profiles: %1.")
+                                    .arg(kernelAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
+        }
+        if (!kernelRemoves.isEmpty())
+        {
+            descriptions.append(tr("Remove kernel profiles: %1.")
+                                    .arg(kernelRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
+        }
+        if (kernelAdds.isEmpty() && kernelRemoves.isEmpty())
+        {
+            descriptions.append(tr("Keep the currently installed kernel selection."));
+        }
+    }
+    descriptions.append(tr(
+        "Kernel package changes are not executed until N0ctOS publishes matching kernel patch mappings."));
 
     return descriptions.join(QStringLiteral("<br/>"));
 }
@@ -325,6 +356,8 @@ N0ctOSSettingsViewStep::loadBackendData()
         else
         {
             cWarning() << "Could not load existing N0ctOS settings:" << statusError;
+            setStatus(tr("Could not read the existing N0ctOS configuration: %1").arg(statusError), false);
+            return;
         }
     }
 
@@ -529,8 +562,14 @@ N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
         m_selectedHeaders = m_selectedKernels;
     }
 
-    m_installedKernels = detectedInstalled + m_customKernels;
-    m_installedHeaders = detectedHeaders;
+    // A fresh install targets an empty system; never treat the live ISO's
+    // kernel packages as already installed in the destination.
+    m_installedKernels = m_mode == QStringLiteral("modify")
+        ? detectedInstalled + m_customKernels
+        : QStringList{};
+    m_installedHeaders = m_mode == QStringLiteral("modify")
+        ? detectedHeaders
+        : QStringList{};
 
     for (const QJsonValue& value : profiles)
     {
