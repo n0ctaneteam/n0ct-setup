@@ -64,6 +64,7 @@ jobs:
             'usr/bin/n0ct-setup'
             'usr/bin/n0ct-setup-ui'
             'usr/lib/n0ct-setup/n0ct-setup-ui'
+            'usr/share/icons/hicolor/512x512/apps/n0ct-setup.png'
             'usr/share/n0ct-setup/modules/n0ctosusers.conf'
             'usr/share/n0ct-setup/settings.conf'
             'etc/n0ct-setup/n0ctos/install/settings.conf'
@@ -82,7 +83,43 @@ jobs:
             fi
           done
 
-          printf 'Verified package payload: %s\n' "$package"
+          # The bundled UI must not occupy any upstream Calamares-owned path.
+          forbidden=(
+            'usr/bin/calamares'
+            'usr/lib/calamares/'
+            'usr/share/calamares/'
+            'etc/calamares/'
+            'usr/share/polkit-1/actions/io.calamares.calamares.policy'
+          )
+          for path in "${forbidden[@]}"; do
+            if grep -Fq "$path" <<< "$contents"; then
+              printf 'N0ct Setup package collides with upstream Calamares path: %s\n' "$path" >&2
+              exit 1
+            fi
+          done
+
+          package_info="$(bsdtar -xOf "$package" .PKGINFO)"
+          if grep -Eq '^(conflict|replaces|provides) = calamares
+      - name: Upload Arch package
+        uses: actions/upload-artifact@v4
+        with:
+          name: n0ct-setup-arch-package
+          path: dist/n0ct-setup-[0-9]*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 7
+ <<< "$package_info"; then
+            printf '%s\n' 'n0ct-setup must not conflict with, replace, or provide calamares.' >&2
+            exit 1
+          fi
+
+          printf 'Verified isolated package payload: %s\n' "$package"
+
+          # Validate the Arch package itself after the archive checks.
+          pacman -U --noconfirm "$package"
+          pacman -Q n0ct-setup
+          test -x /usr/bin/n0ct-setup
+          test -x /usr/bin/n0ct-setup-ui
+          test -x /usr/lib/n0ct-setup/n0ct-setup-ui
 
       - name: Upload Arch package
         uses: actions/upload-artifact@v4
