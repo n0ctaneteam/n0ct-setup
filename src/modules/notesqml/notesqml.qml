@@ -7,13 +7,13 @@
  */
 
 /* Some Calamares internals are available to all QML modules.
- * They live in the io.calamares namespace (filled programmatically
+ * They live in the io.n0ctos.setup namespace (filled programmatically
  * by Calamares). One of the internals that is exposed in the sub-
- * namespace io.calamares.ui is the Branding object, which can be used
+ * namespace io.n0ctos.setup.ui is the Branding object, which can be used
  * to retrieve strings and paths and colors. For a full list, see
  * the documentation in `Qml.h`.
  */
-import io.calamares.ui 1.0
+import io.n0ctos.setup.ui 1.0
 
 import QtQuick 2.7
 import QtQuick.Controls 2.2
