@@ -181,6 +181,9 @@ Example preferences content (no account identity fields):
     sudo n0ct-setup apply preferences-template.json --target-uid 1001
     n0ct-setup accounts --json
     n0ct-setup status --json
+    n0ct-setup detect hardware --json
+    n0ct-setup detect kernels --json
+    n0ct-setup schema kernels --json
     n0ct-setup --startup
 
 The --target-uid argument is transient. It is not written to templates,
@@ -239,6 +242,10 @@ requires the N0ct Setup UI graphical frontend. CLI users may still apply a
 validated template created by N0ct Setup UI.
 
 Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.
+
+Kernel inventory is available through `n0ct-setup detect kernels --json`. It reports the running kernel release, module directories, installed supported kernel packages, header packages, and the package that owns the currently running kernel when pacman can identify it. Detection is read-only and degrades to a partial inventory if the package database is unavailable.
+
+The kernel selection policy defaults a fresh install to `linux-zen`, preserves all installed kernels in Modify mode, and removes a kernel only when removal is explicitly requested. A selection plan that would leave no kernel is rejected. Removing the currently running kernel is surfaced as a warning because its code remains loaded until reboot, while files needed for future module loading may be removed. The planner does not install packages itself; actual kernel changes must be backed by N0ctOS-owned patch mappings and executed through `n0ct-patch`.
 
 ## Domain expressions and patch resolution
 
