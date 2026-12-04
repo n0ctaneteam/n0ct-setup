@@ -318,8 +318,8 @@ ViewManager::navigateToStep( int index )
     const int previousIndex = m_currentStep;
     m_steps.at( previousIndex )->onLeave();
 
-    // Intermediate pages have already been visited and left through the
-    // normal sequence. Only the visible source and destination change now.
+    // This is a direct sidebar selection. Do not mark intervening steps as
+    // completed or invoke their leave/activate handlers.
 
     m_currentStep = index;
     m_stack->setCurrentIndex( m_currentStep );
@@ -423,7 +423,7 @@ ViewManager::next()
                     if ( i != m_currentStep )
                     {
                         cWarning() << "Cannot start execution; returning to incomplete view step"
-                                   << i << candidate->prettyName();
+                                   << i << ( candidate ? candidate->prettyName() : QString() );
                         navigateToStep( i );
                     }
                     return;
