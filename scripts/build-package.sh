@@ -123,5 +123,5 @@ command -v sudo >/dev/null 2>&1 || die "sudo is required to install the package"
 command -v pacman >/dev/null 2>&1 || die "pacman is required to install the package"
 
 printf '\n==> Installing package\n'
-sudo pacman -U --noconfirm "${package_file}"
+sudo pacman -U "${package_file}"
 printf '\n==> Installation complete\n'

@@ -1,11 +1,14 @@
-# Maintainer: N0ctOS Team
+# Maintainer: N0ctane._.Dev <n0ctanedev@gmail.com>
 pkgname=n0ct-setup
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="N0ctOS graphical installer/configurator and configuration backend"
 arch=('x86_64')
 url="https://github.com/n0ctaneteam/n0ct-setup"
-license=('BSD-2-Clause' 'GPL-3.0-or-later' 'LGPL-2.1-only' 'LGPL-3.0-or-later' 'MIT' 'CC0-1.0' 'CC-BY-4.0')
+license=('MIT')
+conflicts=('calamares')
+provides=('calamares')
+replaces=('calamares')
 depends=(
     'qt6-base'
     'qt6-declarative'

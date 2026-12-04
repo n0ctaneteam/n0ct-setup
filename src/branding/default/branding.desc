@@ -38,7 +38,7 @@ strings:
     shortVersion:        "N0ctOS"
     versionedName:       "N0ctOS"
     shortVersionedName:  "N0ctOS (Stable)"
-    bootloaderEntryName: N0ctOS - Linux
+    bootloaderEntryName: "N0ctOS - Linux"
     productUrl:          "${HOME_URL}"
     supportUrl:          "${HOME_URL}/docs"
     knownIssuesUrl:      "${BUG_REPORT_URL}"
