@@ -28,10 +28,10 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QVariantMap hardwareSummary READ hardwareSummary NOTIFY inventoryChanged)
     Q_PROPERTY(QStringList customKernels READ customKernels NOTIFY inventoryChanged)
     Q_PROPERTY(QString mode READ mode CONSTANT)
-    Q_PROPERTY(QString pageId READ pageId CONSTANT)
-    Q_PROPERTY(QString pageTitle READ pageTitle CONSTANT)
-    Q_PROPERTY(QString pageSubtitle READ pageSubtitle CONSTANT)
-    Q_PROPERTY(QString pageIcon READ pageIcon CONSTANT)
+    Q_PROPERTY(QString pageId READ pageId NOTIFY pageChanged)
+    Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
+    Q_PROPERTY(QString pageSubtitle READ pageSubtitle NOTIFY pageChanged)
+    Q_PROPERTY(QString pageIcon READ pageIcon NOTIFY pageChanged)
     Q_PROPERTY(QString profile READ profile WRITE setProfile NOTIFY settingsChanged)
     Q_PROPERTY(QString hardwareMode READ hardwareMode WRITE setHardwareMode NOTIFY settingsChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusChanged)
@@ -77,6 +77,7 @@ protected:
     QObject* getConfig() override { return this; }
 
 Q_SIGNALS:
+    void pageChanged();
     void settingsChanged();
     void inventoryChanged();
     void statusChanged();
