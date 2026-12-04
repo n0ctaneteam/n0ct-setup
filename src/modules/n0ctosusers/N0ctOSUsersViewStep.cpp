@@ -352,6 +352,14 @@ N0ctOSUsersViewStep::prettyStatus() const
             if (account.value(QStringLiteral("uid")).toInt() == accountChanges.key())
             {
                 accountLabel = account.value(QStringLiteral("label")).toString();
+                if (accountLabel.isEmpty())
+                {
+                    accountLabel = account.value(QStringLiteral("full_name")).toString();
+                }
+                if (accountLabel.isEmpty())
+                {
+                    accountLabel = account.value(QStringLiteral("username")).toString();
+                }
                 break;
             }
         }
