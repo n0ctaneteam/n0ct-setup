@@ -23,10 +23,10 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
     Q_OBJECT
 
     Q_PROPERTY(QVariantList accounts READ accounts NOTIFY accountsChanged)
-    Q_PROPERTY(QString pageId READ pageId CONSTANT)
-    Q_PROPERTY(QString pageTitle READ pageTitle CONSTANT)
-    Q_PROPERTY(QString pageSubtitle READ pageSubtitle CONSTANT)
-    Q_PROPERTY(QString pageIcon READ pageIcon CONSTANT)
+    Q_PROPERTY(QString pageId READ pageId NOTIFY pageChanged)
+    Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
+    Q_PROPERTY(QString pageSubtitle READ pageSubtitle NOTIFY pageChanged)
+    Q_PROPERTY(QString pageIcon READ pageIcon NOTIFY pageChanged)
     Q_PROPERTY(bool installMode READ installMode CONSTANT)
     Q_PROPERTY(QString installUsername READ installUsername NOTIFY statusMessageChanged)
     Q_PROPERTY(QVariantList availableApplications READ availableApplications NOTIFY availableApplicationsChanged)
@@ -89,6 +89,7 @@ protected:
     QObject* getConfig() override { return this; }
 
 Q_SIGNALS:
+    void pageChanged();
     void accountsChanged();
     void availableApplicationsChanged();
     void availableShellsChanged();
