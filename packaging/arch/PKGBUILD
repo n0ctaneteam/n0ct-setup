@@ -6,13 +6,14 @@ pkgdesc="N0ctOS graphical installer/configurator and configuration backend"
 arch=('x86_64')
 url="https://github.com/n0ctaneteam/n0ct-setup"
 license=('MIT')
-conflicts=('calamares')
-provides=('calamares')
-replaces=('calamares')
+
 depends=(
     'qt6-base'
     'qt6-declarative'
     'qt6-svg'
+    'xcb-util-cursor'
+    'xorg-xhost'
+    'os-prober'
     'kcoreaddons'
     'yaml-cpp'
     'kpmcore'
