@@ -68,7 +68,7 @@ string(REGEX REPLACE "-.*" "" CALAMARES_VERSION_SHORT "${CALAMARES_VERSION}")
 # .. but if we're doing non-release builds, this gets replaced with git versioning.
 set(CALAMARES_VERSION_LONG "${CALAMARES_VERSION}")
 
-project(CALAMARES VERSION ${CALAMARES_VERSION_SHORT} LANGUAGES C CXX HOMEPAGE_URL "https://calamares.io/")
+project(N0ctSetup VERSION ${CALAMARES_VERSION_SHORT} LANGUAGES C CXX HOMEPAGE_URL "https://n0ctaneteam.github.io/")
 
 if(NOT CALAMARES_RELEASE_MODE AND CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
     message(FATAL_ERROR "Do not build development versions in the source-directory.")
@@ -142,10 +142,10 @@ set(USE_services "" CACHE STRING "Select the services module to use")
 
 ### Calamares application info
 #
-set(CALAMARES_ORGANIZATION_NAME "Calamares")
-set(CALAMARES_ORGANIZATION_DOMAIN "calamares.io")
-set(CALAMARES_APPLICATION_NAME "Calamares")
-set(CALAMARES_DESCRIPTION_SUMMARY "The distribution-independent installer framework")
+set(CALAMARES_ORGANIZATION_NAME "N0ctane Team")
+set(CALAMARES_ORGANIZATION_DOMAIN "n0ctaneteam.github.io")
+set(CALAMARES_APPLICATION_NAME "N0ctOS Setup")
+set(CALAMARES_DESCRIPTION_SUMMARY "N0ctOS installer and system configurator")
 
 ### Transifex (languages) info
 #
@@ -668,7 +668,7 @@ include(GNUInstallDirs)
 # This is used by CalamaresAddLibrary; once Calamares is installed,
 # the CalamaresConfig.cmake module sets this variable to the IMPORTED
 # libraries for Calamares.
-set(Calamares_LIBRARIES calamares)
+set(N0ctSetup_LIBRARIES calamares)
 
 add_subdirectory(3rdparty/kdsingleapplication)
 if(WITH_PYBIND11)
@@ -691,28 +691,28 @@ find_package(${kfname} ${KF_VERSION} QUIET COMPONENTS CoreAddons)
 ### CMake infrastructure installation
 #
 #
-set(CMAKE_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/Calamares" CACHE PATH "Installation directory for CMake files")
+set(CMAKE_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/N0ctSetup" CACHE PATH "Installation directory for N0ctOS Setup CMake files")
 set(CMAKE_INSTALL_FULL_CMAKEDIR "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_CMAKEDIR}")
 
-export(PACKAGE Calamares)
+export(PACKAGE N0ctSetup)
 configure_package_config_file(
     "CalamaresConfig.cmake.in"
-    "${PROJECT_BINARY_DIR}/CalamaresConfig.cmake"
+    "${PROJECT_BINARY_DIR}/N0ctSetupConfig.cmake"
     INSTALL_DESTINATION "${CMAKE_INSTALL_CMAKEDIR}"
     PATH_VARS CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_DATADIR
 )
 write_basic_package_version_file(
-    ${PROJECT_BINARY_DIR}/CalamaresConfigVersion.cmake
+    ${PROJECT_BINARY_DIR}/N0ctSetupConfigVersion.cmake
     VERSION ${PROJECT_VERSION}
     COMPATIBILITY SameMajorVersion
 )
-install(EXPORT Calamares DESTINATION "${CMAKE_INSTALL_CMAKEDIR}" FILE "CalamaresTargets.cmake" NAMESPACE Calamares::)
+install(EXPORT Calamares DESTINATION "${CMAKE_INSTALL_CMAKEDIR}" FILE "N0ctSetupTargets.cmake" NAMESPACE N0ctSetup::)
 
 # Install the cmake files
 install(
     FILES
-        "${PROJECT_BINARY_DIR}/CalamaresConfig.cmake"
-        "${PROJECT_BINARY_DIR}/CalamaresConfigVersion.cmake"
+        "${PROJECT_BINARY_DIR}/N0ctSetupConfig.cmake"
+        "${PROJECT_BINARY_DIR}/N0ctSetupConfigVersion.cmake"
         "CMakeModules/CalamaresAddBrandingSubdirectory.cmake"
         "CMakeModules/CalamaresAddLibrary.cmake"
         "CMakeModules/CalamaresAddModuleSubdirectory.cmake"
@@ -730,7 +730,7 @@ install(
 #
 #
 if(INSTALL_POLKIT)
-    install(FILES io.calamares.calamares.policy DESTINATION "${POLKITQT-1_POLICY_FILES_INSTALL_DIR}")
+    install(FILES io.calamares.calamares.policy DESTINATION "${POLKITQT-1_POLICY_FILES_INSTALL_DIR}" RENAME org.n0ctos.setup.policy)
 endif()
 
 if(INSTALL_COMPLETION)
@@ -738,15 +738,15 @@ if(INSTALL_COMPLETION)
         set(CMAKE_INSTALL_BASHCOMPLETIONDIR "${CMAKE_INSTALL_DATADIR}/bash-completion/completions")
     endif()
 
-    install(FILES ${CMAKE_SOURCE_DIR}/data/completion/bash/calamares DESTINATION "${CMAKE_INSTALL_BASHCOMPLETIONDIR}")
+    install(FILES ${CMAKE_SOURCE_DIR}/data/completion/bash/calamares DESTINATION "${CMAKE_INSTALL_BASHCOMPLETIONDIR}" RENAME n0ct-setup-ui)
 endif()
 
-install(FILES calamares.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES calamares.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications RENAME n0ct-setup.desktop)
 
-install(FILES man/calamares.8 DESTINATION ${CMAKE_INSTALL_MANDIR}/man8/)
+install(FILES man/calamares.8 DESTINATION ${CMAKE_INSTALL_MANDIR}/man8/ RENAME n0ct-setup-ui.8)
 
 if(INSTALL_CONFIG)
-    install(FILES settings.conf DESTINATION share/calamares)
+    install(FILES settings.conf DESTINATION "${CMAKE_INSTALL_DATADIR}/n0ct-setup")
 endif()
 
 # N0ctOS has three runtime settings profiles. They are selected before Settings
@@ -810,10 +810,10 @@ feature_summary(
 #
 # Note: most distro's will do distro-specific packaging rather than
 #       using CPack, and this duplicates information in the AppStream, too.
-set(CPACK_PACKAGE_VENDOR calamares)
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "A Linux system installer")
+set(CPACK_PACKAGE_VENDOR "N0ctane Team")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "N0ctOS installer and system configurator")
 set(CPACK_PACKAGE_DESCRIPTION
-    "Calamares is a Linux system installer, intended for Linux distributions to use on their ISOs and other bootable media to install the distribution to the end-user's computer. Calamares can also be used as an OEM configuration tool. It is modular, extensible and highly-configurable for Linux distributions from all five major Linux families."
+    "N0ctOS Setup is the N0ctOS installation and system-configuration application. It bundles a customized installer engine and the n0ct-setup configuration backend."
 )
 set(CPACK_PACKAGE_ICON "data/images/squid.png")
 
