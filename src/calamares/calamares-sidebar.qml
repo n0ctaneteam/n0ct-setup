@@ -11,8 +11,8 @@
 
    This example emulates the layout and size of the widgets progress tree.
 */
-import io.calamares.ui 1.0
-import io.calamares.core 1.0
+import io.n0ctos.setup.ui 1.0
+import io.n0ctos.setup.core 1.0
 
 import QtQuick 2.3
 import QtQuick.Layouts 1.3
