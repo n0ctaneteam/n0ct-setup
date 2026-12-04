@@ -8,8 +8,8 @@
    buttons for next and previous; this particular one copies
    the layout and size of the widgets panel.
 */
-import io.calamares.ui 1.0
-import io.calamares.core 1.0
+import io.n0ctos.setup.ui 1.0
+import io.n0ctos.setup.core 1.0
 
 import QtQuick 2.3
 import QtQuick.Controls 2.10
