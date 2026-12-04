@@ -282,6 +282,7 @@ selectN0ctOSSettings( bool& cancelled )
     const QString id = osReleaseId();
     if ( id == QStringLiteral( "n0ctos-iso" ) )
     {
+        qInfo() << "Detected the N0ctOS live image; selecting the fresh-install profile.";
         return n0ctosSettingsPath( QStringLiteral( "install" ) );
     }
 
@@ -292,6 +293,7 @@ selectN0ctOSSettings( bool& cancelled )
         // the system-level Install/Modify selector.
         if ( !n0ctosCallerCanManageOthers() )
         {
+            qInfo() << "Detected installed N0ctOS for an unprivileged caller; selecting user Modify profile.";
             return n0ctosSettingsPath( QStringLiteral( "modify-user" ) );
         }
 
@@ -301,11 +303,16 @@ selectN0ctOSSettings( bool& cancelled )
             cancelled = true;
             return {};
         }
-        return n0ctosSettingsPath(
-            mode == N0ctOSMode::Install ? QStringLiteral( "install" ) : QStringLiteral( "modify" ) );
+
+        const QString profile = mode == N0ctOSMode::Install
+            ? QStringLiteral( "install" )
+            : QStringLiteral( "modify" );
+        qInfo().noquote() << "Detected installed N0ctOS; selected profile:" << profile;
+        return n0ctosSettingsPath( profile );
     }
 
     // Arch and other live systems follow the ordinary fresh-install profile.
+    qInfo() << "No N0ctOS product ID found; using the generic fresh-install profile.";
     return {};
 }
 }  // namespace
@@ -359,6 +366,7 @@ main( int argc, char* argv[] )
 
     if ( !n0ctosSettings.isEmpty() )
     {
+        qInfo().noquote() << "Loading N0ctOS settings profile:" << n0ctosSettings;
         const QFileInfo profileFile( n0ctosSettings );
         if ( !profileFile.isFile() || !profileFile.isReadable() )
         {
