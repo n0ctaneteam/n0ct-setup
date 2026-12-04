@@ -30,9 +30,11 @@
 #include "utils/Retranslator.h"
 #include "viewpages/ViewStep.h"
 
+#include <QColor>
 #include <QDir>
 #include <QFileInfo>
 #include <QScreen>
+#include <QPalette>
 #include <QStyleFactory>
 #ifdef WITH_QML
 #include <QQuickStyle>
@@ -51,9 +53,8 @@ CalamaresApplication::CalamaresApplication( int& argc, char* argv[] )
     , m_mainwindow( nullptr )
     , m_moduleManager( nullptr )
 {
-    // Do not inherit a desktop-specific Qt widget style. N0ctOS Setup uses
-    // Fusion consistently so its controls render the same across supported
-    // desktop environments and display managers.
+    // Do not inherit a desktop-specific style. Force Fusion with a shared dark
+    // palette so both QWidget and Qt Quick Controls use the N0ctOS dark shell.
     if ( QStyle* fusionStyle = QStyleFactory::create( QStringLiteral( "Fusion" ) ) )
     {
         QApplication::setStyle( fusionStyle );
@@ -62,10 +63,40 @@ CalamaresApplication::CalamaresApplication( int& argc, char* argv[] )
     {
         qCritical() << "Could not create the required Qt Fusion widget style.";
     }
+
+    QPalette darkPalette;
+    darkPalette.setColor( QPalette::Window, QColor( "#0f0529" ) );
+    darkPalette.setColor( QPalette::WindowText, QColor( "#f0edff" ) );
+    darkPalette.setColor( QPalette::Base, QColor( "#100726" ) );
+    darkPalette.setColor( QPalette::AlternateBase, QColor( "#1a0b38" ) );
+    darkPalette.setColor( QPalette::ToolTipBase, QColor( "#1a0b38" ) );
+    darkPalette.setColor( QPalette::ToolTipText, QColor( "#f0edff" ) );
+    darkPalette.setColor( QPalette::Text, QColor( "#f0edff" ) );
+    darkPalette.setColor( QPalette::Button, QColor( "#21103d" ) );
+    darkPalette.setColor( QPalette::ButtonText, QColor( "#f0edff" ) );
+    darkPalette.setColor( QPalette::BrightText, QColor( "#ff3fa9" ) );
+    darkPalette.setColor( QPalette::Highlight, QColor( "#bf0c7d" ) );
+    darkPalette.setColor( QPalette::HighlightedText, QColor( "#ffffff" ) );
+    darkPalette.setColor( QPalette::Link, QColor( "#00d6e6" ) );
+    darkPalette.setColor( QPalette::LinkVisited, QColor( "#df1c8d" ) );
+    darkPalette.setColor( QPalette::Light, QColor( "#39245a" ) );
+    darkPalette.setColor( QPalette::Midlight, QColor( "#24133f" ) );
+    darkPalette.setColor( QPalette::Mid, QColor( "#120a24" ) );
+    darkPalette.setColor( QPalette::Dark, QColor( "#090316" ) );
+    darkPalette.setColor( QPalette::Shadow, QColor( "#05010d" ) );
+    darkPalette.setColor( QPalette::Disabled, QPalette::Text, QColor( "#807895" ) );
+    darkPalette.setColor( QPalette::Disabled, QPalette::ButtonText, QColor( "#807895" ) );
+    QApplication::setPalette( darkPalette );
+
 #ifdef WITH_QML
-    // Qt Quick Controls has its own style system; QApplication::setStyle()
-    // does not affect QML controls. Select Fusion before any QML engine loads.
+    // QApplication::setStyle() does not affect QML controls. Set both the
+    // Fusion style and its dark color scheme before creating any QML engine.
     QQuickStyle::setStyle( QStringLiteral( "Fusion" ) );
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 5, 0 )
+    QQuickStyle::setColorScheme( Qt::ColorScheme::Dark );
+#else
+    QQuickStyle::setTheme( QQuickStyle::Dark );
+#endif
 #endif
 
     // Setting the organization name makes the default cache
