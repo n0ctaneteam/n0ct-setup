@@ -151,7 +151,6 @@ N0ctOSSettingsViewStep::N0ctOSSettingsViewStep(QObject* parent)
         ? QStringLiteral("modify")
         : QStringLiteral("install");
 
-    loadBackendData();
 }
 
 QString
@@ -338,6 +337,9 @@ N0ctOSSettingsViewStep::setConfigurationMap(const QVariantMap& configurationMap)
     {
         m_setupExecutable = configuredExecutable;
     }
+    // Load after applying any executable override, but before the QML page is
+    // instantiated so its initial property values are already available.
+    loadBackendData();
     Calamares::QmlViewStep::setConfigurationMap(configurationMap);
 }
 
@@ -561,6 +563,12 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     {
         m_hardwareMode = savedHardwareMode;
     }
+    // Recommended mode is intentionally automatic. Do not restore a hidden
+    // advanced-only manual state and leave both radio buttons unchecked.
+    if (m_profile == QStringLiteral("recommended"))
+    {
+        m_hardwareMode = QStringLiteral("auto");
+    }
 
     const QVariantMap savedKernels = m_savedSettings.value(QStringLiteral("kernels")).toMap();
     m_hasSavedKernelSelection = savedKernels.contains(QStringLiteral("selected"));
@@ -611,6 +619,16 @@ N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)
 void
 N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
 {
+    // A successful CLI invocation is not sufficient: pacman -Qq can fail on
+    // an incomplete target or damaged package database while the detector
+    // still returns an otherwise valid JSON document. Treat that inventory
+    // as unknown so Modify never overwrites persisted selections with empties.
+    if (!inventory.value(QStringLiteral("package_database_available")).toBool(false))
+    {
+        cWarning() << "N0ctOS kernel inventory is incomplete: package database unavailable.";
+        return;
+    }
+
     m_kernelInventoryLoaded = true;
     m_kernelRows.clear();
     const QStringList detectedCustomKernels =
@@ -822,6 +840,9 @@ N0ctOSSettingsViewStep::setKernelSelected(const QString& kernel, bool selected)
 
     if (values.isEmpty() && m_customKernels.isEmpty())
     {
+        // Re-emit the model so the QML CheckBox returns to the still-selected
+        // state rather than remaining visually unchecked after this rejection.
+        emit settingsChanged();
         setStatus(tr("At least one kernel must remain selected."), true);
         return;
     }
@@ -861,9 +882,14 @@ N0ctOSSettingsViewStep::setProfile(const QString& profile)
     {
         return;
     }
-    if (m_profile != profile)
+    if (m_profile != profile || (profile == QStringLiteral("recommended")
+                                 && m_hardwareMode != QStringLiteral("auto")))
     {
         m_profile = profile;
+        if (m_profile == QStringLiteral("recommended"))
+        {
+            m_hardwareMode = QStringLiteral("auto");
+        }
         emit settingsChanged();
     }
 }
