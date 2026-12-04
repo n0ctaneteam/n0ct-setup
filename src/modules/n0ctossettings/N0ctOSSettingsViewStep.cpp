@@ -626,6 +626,13 @@ N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
     if (!inventory.value(QStringLiteral("package_database_available")).toBool(false))
     {
         cWarning() << "N0ctOS kernel inventory is incomplete: package database unavailable.";
+        if (m_mode == QStringLiteral("install") && m_selectedKernels.isEmpty())
+        {
+            // The target is still empty in fresh-install mode. Preserve the
+            // documented default even when the live ISO package DB is unreadable.
+            m_selectedKernels = {QStringLiteral("linux-zen")};
+            m_selectedHeaders = m_selectedKernels;
+        }
         return;
     }
 
