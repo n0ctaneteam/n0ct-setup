@@ -7,6 +7,10 @@
 #include "N0ctOSUsersViewStep.h"
 
 #include "Job.h"
+#include "GlobalStorage.h"
+#include "JobQueue.h"
+#include "Settings.h"
+#include "utils/System.h"
 #include "utils/Variant.h"
 
 #include <QCoreApplication>
@@ -20,10 +24,12 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryFile>
+#include <QUuid>
 
 #include <pwd.h>
 #include <algorithm>
 #include <utility>
+#include <chrono>
 
 namespace
 {
@@ -42,7 +48,8 @@ const MimeChoice MIME_CHOICES[] = {
     { "image/png", "PNG images" },
     { "image/jpeg", "JPEG images" },
     { "video/mp4", "MP4 videos" },
-    { "audio/mpeg", "MP3 audio" }
+    { "audio/mpeg", "MP3 audio" },
+    { "x-scheme-handler/n0ctos-package-manager", "Package manager" }
 };
 
 const QRegularExpression DESKTOP_ID_RX(
@@ -51,10 +58,17 @@ const QRegularExpression DESKTOP_ID_RX(
 class N0ctOSPreferencesJob final : public Calamares::Job
 {
 public:
-    N0ctOSPreferencesJob(QString executable, int targetUid, QVariantMap changes)
+    N0ctOSPreferencesJob(
+        QString executable,
+        int targetUid,
+        QVariantMap changes,
+        bool installTarget = false,
+        QString installUsername = QString())
         : m_executable(std::move(executable))
         , m_targetUid(targetUid)
         , m_changes(std::move(changes))
+        , m_installTarget(installTarget)
+        , m_installUsername(std::move(installUsername))
     {
     }
 
@@ -106,6 +120,73 @@ public:
             {QStringLiteral("system"), QJsonObject{}},
             {QStringLiteral("preferences"), preferences}
         };
+
+        if (m_installTarget)
+        {
+            Calamares::System* system = Calamares::System::instance();
+            if (!system || m_installUsername.trimmed().isEmpty())
+            {
+                return Calamares::JobResult::error(
+                    QCoreApplication::translate(
+                        "N0ctOSPreferencesJob", "Could not resolve the new account for application defaults."),
+                    QCoreApplication::translate(
+                        "N0ctOSPreferencesJob", "Complete the Accounts page before applying application defaults."));
+            }
+
+            const auto userResult = system->targetEnvCommand(
+                {QStringLiteral("id"), QStringLiteral("-u"), m_installUsername},
+                QString(), QString(), std::chrono::seconds(10));
+            bool uidOk = false;
+            const QString uidText = userResult.getOutput().trimmed();
+            const qulonglong targetUid = uidText.toULongLong(&uidOk);
+            if (userResult.getExitCode() != 0 || !uidOk || targetUid == 0)
+            {
+                return Calamares::JobResult::error(
+                    QCoreApplication::translate(
+                        "N0ctOSPreferencesJob", "Could not resolve the new account in the target system."),
+                    userResult.getOutput().trimmed());
+            }
+
+            const QString targetTemplatePath = QStringLiteral("/tmp/n0ct-setup-apps-%1.json")
+                .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            const QByteArray targetPayload = QJsonDocument(templateObject).toJson(QJsonDocument::Compact);
+            if (!system->createTargetParentDirs(targetTemplatePath))
+            {
+                return Calamares::JobResult::error(
+                    QCoreApplication::translate(
+                        "N0ctOSPreferencesJob", "Could not prepare the target application-defaults file."),
+                    targetTemplatePath);
+            }
+            const auto created = system->createTargetFile(
+                targetTemplatePath, targetPayload, Calamares::System::WriteMode::Overwrite);
+            if (!created)
+            {
+                return Calamares::JobResult::error(
+                    QCoreApplication::translate(
+                        "N0ctOSPreferencesJob", "Could not write the target application-defaults file."),
+                    targetTemplatePath);
+            }
+
+            const QStringList command{
+                QStringLiteral("env"),
+                QStringLiteral("-u"), QStringLiteral("PKEXEC_UID"),
+                QStringLiteral("-u"), QStringLiteral("SUDO_UID"),
+                m_executable,
+                QStringLiteral("apply"),
+                targetTemplatePath,
+                QStringLiteral("--target-uid"),
+                QString::number(targetUid)
+            };
+            const auto result = system->targetEnvCommand(
+                command, QString(), QString(), std::chrono::seconds(600));
+            system->removeTargetFile(targetTemplatePath);
+
+            if (result.getExitCode() != 0)
+            {
+                return result.explainProcess(command, std::chrono::seconds(600));
+            }
+            return Calamares::JobResult::ok();
+        }
 
         QTemporaryFile temporary;
         if (!temporary.open())
@@ -177,6 +258,8 @@ private:
     QString m_executable;
     int m_targetUid;
     QVariantMap m_changes;
+    bool m_installTarget = false;
+    QString m_installUsername;
 };
 
 class N0ctOSCreateUserJob final : public Calamares::Job
@@ -324,6 +407,12 @@ N0ctOSUsersViewStep::N0ctOSUsersViewStep(QObject* parent)
     : Calamares::QmlViewStep(parent)
     , m_setupExecutable(QStandardPaths::findExecutable(QStringLiteral("n0ct-setup")))
 {
+    const auto* settings = Calamares::Settings::instance();
+    m_installMode = settings && !settings->isSetupMode();
+    if (m_setupExecutable.isEmpty())
+    {
+        m_setupExecutable = QStringLiteral("/usr/bin/n0ct-setup");
+    }
 }
 
 N0ctOSUsersViewStep::~N0ctOSUsersViewStep()
@@ -332,9 +421,31 @@ N0ctOSUsersViewStep::~N0ctOSUsersViewStep()
 }
 
 QString
+N0ctOSUsersViewStep::pageTitle() const
+{
+    return m_pageId == QStringLiteral("accounts") ? tr("Accounts") : tr("Apps");
+}
+
+QString
+N0ctOSUsersViewStep::pageSubtitle() const
+{
+    return m_pageId == QStringLiteral("accounts")
+        ? tr("Create and manage local accounts and their access.")
+        : tr("Choose default applications and open the N0ctOS app manager.");
+}
+
+QString
+N0ctOSUsersViewStep::pageIcon() const
+{
+    return m_pageId == QStringLiteral("accounts")
+        ? QStringLiteral("♙")
+        : QStringLiteral("▦");
+}
+
+QString
 N0ctOSUsersViewStep::prettyName() const
 {
-    return tr("Accounts & Defaults");
+    return pageTitle();
 }
 
 QString
@@ -345,7 +456,7 @@ N0ctOSUsersViewStep::prettyStatus() const
     for (auto accountChanges = m_changesByUid.cbegin();
          accountChanges != m_changesByUid.cend(); ++accountChanges)
     {
-        QString accountLabel = tr("Selected account");
+        QString accountLabel = m_installMode ? m_installUsername : tr("Selected account");
         for (const QVariant& row : m_accounts)
         {
             const QVariantMap account = row.toMap();
@@ -429,6 +540,42 @@ bool
 N0ctOSUsersViewStep::isAtEnd() const
 {
     return true;
+}
+
+void
+N0ctOSUsersViewStep::onActivate()
+{
+    if (m_installMode)
+    {
+        auto* storage = Calamares::JobQueue::instance()->globalStorage();
+        const QString username = storage
+            ? storage->value(QStringLiteral("username")).toString().trimmed()
+            : QString();
+        if (username.isEmpty())
+        {
+            setStatus(
+                tr("Complete the account details first. Application defaults will be saved for that account."),
+                false);
+        }
+        else
+        {
+            if (m_installUsername != username)
+            {
+                m_installUsername = username;
+                m_currentDefaults.clear();
+                m_changesByUid.remove(-1);
+            }
+
+            scanAvailableApplications();
+            rebuildPreferenceRows();
+            setStatus(tr("Choose application defaults for %1. They will be saved after the account is created.")
+                          .arg(m_installUsername.toHtmlEscaped()), true);
+        }
+    }
+
+    // Preserve QmlViewStep's activation lifecycle so QML hooks and
+    // activatedInCalamares state continue to behave as expected.
+    Calamares::QmlViewStep::onActivate();
 }
 
 int
@@ -518,14 +665,34 @@ N0ctOSUsersViewStep::runJsonCommand(
 void
 N0ctOSUsersViewStep::setConfigurationMap(const QVariantMap& configurationMap)
 {
+    m_pageId = moduleInstanceKey().id();
+    if (m_pageId == QStringLiteral("n0ctosusers") || m_pageId.isEmpty())
+    {
+        m_pageId = QStringLiteral("apps");
+    }
+    emit pageChanged();
+
     const QString configuredExecutable = Calamares::getString(
         configurationMap, QStringLiteral("setupExecutable"));
     if (!configuredExecutable.isEmpty())
     {
         m_setupExecutable = configuredExecutable;
     }
+    const QString managerCommand = Calamares::getString(
+        configurationMap, QStringLiteral("appManagerCommand"));
+    if (!managerCommand.trimmed().isEmpty())
+    {
+        m_appManagerCommand = managerCommand.trimmed();
+    }
 
-    reloadAccounts();
+    if (!m_installMode)
+    {
+        reloadAccounts();
+    }
+    else
+    {
+        setStatus(tr("Waiting for the account details from the Accounts step…"), false);
+    }
     Calamares::QmlViewStep::setConfigurationMap(configurationMap);
 }
 
@@ -779,8 +946,9 @@ void
 N0ctOSUsersViewStep::scanAvailableApplications()
 {
     QMap<QString, QString> entries;
+    m_applicationPaths.clear();
 
-    auto readDirectory = [&entries](const QString& directory)
+    auto readDirectory = [this, &entries](const QString& directory)
     {
         QDir dir(directory);
         const QFileInfoList files = dir.entryInfoList(
@@ -805,18 +973,31 @@ N0ctOSUsersViewStep::scanAvailableApplications()
             if (type == QStringLiteral("Application") && !hidden && !noDisplay && !name.isEmpty())
             {
                 entries.insert(desktopId, name);
+                m_applicationPaths.insert(desktopId, file.absoluteFilePath());
             }
         }
     };
 
-    struct passwd* account = getpwuid(static_cast<uid_t>(m_selectedUid));
-    if (account && account->pw_dir)
+    if (m_installMode)
     {
-        readDirectory(QDir(QString::fromLocal8Bit(account->pw_dir))
-                          .filePath(QStringLiteral(".local/share/applications")));
+        const auto* system = Calamares::System::instance();
+        if (system)
+        {
+            readDirectory(system->targetPath(QStringLiteral("/usr/local/share/applications")));
+            readDirectory(system->targetPath(QStringLiteral("/usr/share/applications")));
+        }
     }
-    readDirectory(QStringLiteral("/usr/local/share/applications"));
-    readDirectory(QStringLiteral("/usr/share/applications"));
+    else
+    {
+        struct passwd* account = getpwuid(static_cast<uid_t>(m_selectedUid));
+        if (account && account->pw_dir)
+        {
+            readDirectory(QDir(QString::fromLocal8Bit(account->pw_dir))
+                              .filePath(QStringLiteral(".local/share/applications")));
+        }
+        readDirectory(QStringLiteral("/usr/local/share/applications"));
+        readDirectory(QStringLiteral("/usr/share/applications"));
+    }
 
     for (auto it = m_currentDefaults.cbegin(); it != m_currentDefaults.cend(); ++it)
     {
@@ -846,6 +1027,7 @@ void
 N0ctOSUsersViewStep::rebuildPreferenceRows()
 {
     m_preferenceRows.clear();
+    const int selectionKey = m_installMode ? -1 : m_selectedUid;
 
     for (const MimeChoice& choice : MIME_CHOICES)
     {
@@ -856,7 +1038,7 @@ N0ctOSUsersViewStep::rebuildPreferenceRows()
             {QStringLiteral("desktopId"), m_currentDefaults.value(mimeType)}
         };
 
-        const auto pending = m_changesByUid.constFind(m_selectedUid);
+        const auto pending = m_changesByUid.constFind(selectionKey);
         if (pending != m_changesByUid.cend() && pending->contains(mimeType))
         {
             row.insert(QStringLiteral("desktopId"), pending->value(mimeType).toString());
@@ -880,7 +1062,7 @@ N0ctOSUsersViewStep::setDefaultApplication(const QString& mimeType, const QStrin
         }
     }
 
-    if (!knownMime || m_selectedUid < 0)
+    if (!knownMime || (m_installMode ? m_installUsername.isEmpty() : m_selectedUid < 0))
     {
         return;
     }
@@ -905,8 +1087,67 @@ N0ctOSUsersViewStep::setDefaultApplication(const QString& mimeType, const QStrin
         }
     }
 
-    m_changesByUid[m_selectedUid].insert(mimeType, desktopId.isEmpty() ? QVariant() : QVariant(desktopId));
+    const int selectionKey = m_installMode ? -1 : m_selectedUid;
+    m_changesByUid[selectionKey].insert(
+        mimeType, desktopId.isEmpty() ? QVariant() : QVariant(desktopId));
     rebuildPreferenceRows();
+}
+
+bool
+N0ctOSUsersViewStep::openAppManager()
+{
+    const QString managerMime = QStringLiteral("x-scheme-handler/n0ctos-package-manager");
+    const int selectionKey = m_installMode ? -1 : m_selectedUid;
+    const QVariantMap pending = m_changesByUid.value(selectionKey);
+    const QString desktopId = pending.contains(managerMime)
+        ? pending.value(managerMime).toString()
+        : m_currentDefaults.value(managerMime).toString();
+
+    const QString desktopPath = m_applicationPaths.value(desktopId);
+    if (!desktopPath.isEmpty())
+    {
+        QSettings desktop(desktopPath, QSettings::IniFormat);
+        desktop.beginGroup(QStringLiteral("Desktop Entry"));
+        QString execLine = desktop.value(QStringLiteral("Exec")).toString().trimmed();
+        desktop.endGroup();
+
+        QStringList command = QProcess::splitCommand(execLine);
+        for (int i = command.size() - 1; i >= 0; --i)
+        {
+            command[i].remove(QRegularExpression(QStringLiteral("%[fFuUick]")));
+            if (command[i].isEmpty())
+            {
+                command.removeAt(i);
+            }
+        }
+
+        if (!command.isEmpty())
+        {
+            const QString executable = QStandardPaths::findExecutable(command.takeFirst());
+            if (!executable.isEmpty() && QProcess::startDetached(executable, command))
+            {
+                setStatus(tr("Opened %1.").arg(desktopId), true);
+                return true;
+            }
+        }
+    }
+
+    const QString executable = QStandardPaths::findExecutable(m_appManagerCommand);
+    if (executable.isEmpty())
+    {
+        setStatus(tr("The configured app manager (%1) is not installed.")
+                      .arg(m_appManagerCommand.toHtmlEscaped()), m_ready);
+        return false;
+    }
+
+    if (!QProcess::startDetached(executable, {}))
+    {
+        setStatus(tr("Could not open the N0ctOS app manager."), m_ready);
+        return false;
+    }
+
+    setStatus(tr("Opened the N0ctOS app manager."), true);
+    return true;
 }
 
 void
@@ -937,8 +1178,14 @@ N0ctOSUsersViewStep::jobs() const
     {
         if (!it.value().isEmpty())
         {
+            const bool applyToInstallTarget = m_installMode && it.key() == -1;
             result.append(Calamares::job_ptr(
-                new N0ctOSPreferencesJob(m_setupExecutable, it.key(), it.value())));
+                new N0ctOSPreferencesJob(
+                    m_setupExecutable,
+                    it.key(),
+                    it.value(),
+                    applyToInstallTarget,
+                    applyToInstallTarget ? m_installUsername : QString())));
         }
     }
     return result;

@@ -219,7 +219,6 @@ void
 ViewManager::onInitComplete()
 {
     m_currentStep = 0;
-    m_maxNavigableStep = 0;
 
     // Tell the first view that it's been shown.
     if ( m_steps.count() > 0 )
@@ -286,14 +285,6 @@ bool
 ViewManager::canNavigateToStep( int index ) const
 {
     if ( !currentStepValid() || index < 0 || index >= m_steps.count() || index == m_currentStep )
-    {
-        return false;
-    }
-
-    // A sidebar entry becomes available only after the user has reached it
-    // through the normal Next flow once. Previously visited pages remain
-    // available for review, but users cannot skip ahead from the welcome page.
-    if ( index > m_maxNavigableStep )
     {
         return false;
     }
@@ -494,10 +485,6 @@ ViewManager::next()
         }
 
         m_currentStep++;
-        if ( m_currentStep < m_steps.count() && m_currentStep > m_maxNavigableStep )
-        {
-            m_maxNavigableStep = m_currentStep;
-        }
 
         m_stack->setCurrentIndex( m_currentStep );  // Does nothing if out of range
         step->onLeave();

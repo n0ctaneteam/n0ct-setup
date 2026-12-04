@@ -7,37 +7,37 @@
 /*   COMPONENTS   */
 /*================*/
 QComboBox, QComboBox:focus, QComboBox:on {
-  color: #fff;
-  background: #bf0c7d;
+  color: #E6EAF8;
+  background: #F25CFF;
 }
 
 QAbstractItemView,
 QListView {
-  color: #ddd;
-  background-color: #0f0529;
+  color: #E6EAF8;
+  background-color: #0B0D17;
   padding: 3px;
-  border: 2px solid #009cad;
-  selection-background-color: #bf0c7d;
-  selection-color: #fff;
+  border: 2px solid #00E5FF;
+  selection-background-color: #F25CFF;
+  selection-color: #E6EAF8;
 }
 
 QLineEdit {
-  color: #ddd;
-  background-color: #0f0529;
+  color: #E6EAF8;
+  background-color: #0B0D17;
   padding: 3px;
-  border: 2px solid #009cad;
+  border: 2px solid #00E5FF;
 }
 
 QProgressBar::chunk {
-  color: #000;
-  background-color: #00bccd;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 
 
 /*
 * {
   font-size: 100pt;
-  color:#fff;
+  color:#E6EAF8;
 } 
 #mainApp {
   font-size: 10pt;
@@ -53,145 +53,145 @@ QProgressBar::chunk {
   margin-left: 10px;
   margin-right: 10px;
   margin-bottom: 10px;
-  background-color: #0f0529;
+  background-color: #0B0D17;
   border-radius: 12px;
 }
 #sidebarMenuApp {
-  background-color: #0f0529;
+  background-color: #0B0D17;
   border-radius: 12px;
 }
 
 /*--CLICK BTNs--*/
 #view-button-next {
-  color: #000;
-  background-color: #009cad;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #view-button-next:hover {
-  color: #000;
-  background-color: #00bccd;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #view-button-next:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #newVolumeGroupButton {
-  color: #000;
-  background-color: #009cad;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #newVolumeGroupButton:hover {
-  color: #000;
-  background-color: #00bccd;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #newVolumeGroupButton:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #resizeVolumeGroupButton {
-  color: #000;
-  background-color: #009cad;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #resizeVolumeGroupButton:hover {
-  color: #000;
-  background-color: #00bccd;
+  color: #080A15;
+  background-color: #00E5FF;
 }
 #resizeVolumeGroupButton:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 /*--HESITATE BTNs--*/
 #view-button-back {
-  color: #000;
-  background-color: #006c8d;
+  color: #080A15;
+  background-color: #2A85FF;
 }
 #view-button-back:hover {
-  color: #000;
-  background-color: #403c8d;
+  color: #080A15;
+  background-color: #8C42FF;
 }
 #view-button-back:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #deactivateVolumeGroupButton {
-  color: #000;
-  background-color: #006c8d;
+  color: #080A15;
+  background-color: #2A85FF;
 }
 #deactivateVolumeGroupButton:hover {
-  color: #000;
-  background-color: #403c8d;
+  color: #080A15;
+  background-color: #8C42FF;
 }
 #deactivateVolumeGroupButton:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #view-button-back {
-  color: #000;
-  background-color: #006c8d;
+  color: #080A15;
+  background-color: #2A85FF;
 }
 #view-button-back:hover {
-  color: #000;
-  background-color: #403c8d;
+  color: #080A15;
+  background-color: #8C42FF;
 }
 #view-button-back:disabled {
-  color: #222;
-  background-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
 }
 
 /*--DANGER BTNs--*/
 #view-button-cancel {
-  color: #ddd;
-  background-color: #600f3d;
+  color: #E6EAF8;
+  background-color: #8C42FF;
 }
 #view-button-cancel:hover {
-  color: #000;
-  background-color: #df1c8d;
+  color: #080A15;
+  background-color: #F25CFF;
 }
 #view-button-cancel:disabled {
-  color: #222;
-  background-color: #5d3430;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #newPartitionTableButton {
-  color: #ddd;
-  background-color: #600f3d;
+  color: #E6EAF8;
+  background-color: #8C42FF;
 }
 #newPartitionTableButton:hover {
-  color: #000;
-  background-color: #df1c8d;
+  color: #080A15;
+  background-color: #F25CFF;
 }
 #newPartitionTableButton:disabled {
-  color: #222;
-  background-color: #5d3430;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #removeVolumeGroupButton {
-  color: #ddd;
-  background-color: #600f3d;
+  color: #E6EAF8;
+  background-color: #8C42FF;
 }
 #removeVolumeGroupButton:hover {
-  color: #000;
-  background-color: #df1c8d;
+  color: #080A15;
+  background-color: #F25CFF;
 }
 #removeVolumeGroupButton:disabled {
-  color: #222;
-  background-color: #5d3430;
+  color: #77819B;
+  background-color: #131626;
 }
 
 #view-button-cancel {
-  color: #ddd;
-  background-color: #600f3d;
+  color: #E6EAF8;
+  background-color: #8C42FF;
 }
 #view-button-cancel:hover {
-  color: #000;
-  background-color: #df1c8d;
+  color: #080A15;
+  background-color: #F25CFF;
 }
 #view-button-cancel:disabled {
-  color: #222;
-  background-color: #5d3430;
+  color: #77819B;
+  background-color: #131626;
 }
 
 Calamares::debugwindow * {
@@ -203,17 +203,17 @@ Calamares::debugwindow * {
 
 /*--checks--*/
 CheckerContainer QListView {
-  background-color: rgba(0, 0, 0, 0.4);
-  color: #ff7c9d;
+  background-color: rgba(19, 22, 38, 0.82);
+  color: #F25CFF;
   background: qradialgradient(
     cx: 0.5,
     cy: 0.5,
     radius: 1,
     fx: 0.5,
     fy: 0.5,
-    stop: 0 rgba(0, 188, 205, 0.1),
-    stop: 0.75 rgba(0, 188, 205, 0.2),
-    stop: 1 rgba(0, 188, 205, 0.3)
+    stop: 0 rgba(0, 229, 255, 0.1),
+    stop: 0.75 rgba(0, 229, 255, 0.2),
+    stop: 1 rgba(0, 229, 255, 0.3)
   );
 }
 /*--checks--*/
@@ -224,24 +224,24 @@ CheckerContainer QListView {
 
 #deviceInfoIcon,
 #bootInfoIcon {
-  color: #ddd;
-  background-color: #0f0529;
-  border: 2px solid #009cad;
+  color: #E6EAF8;
+  background-color: #0B0D17;
+  border: 2px solid #00E5FF;
   border-top-left-radius: 9px;
   border-bottom-left-radius: 9px;
   border-right: none;
 }
 #deviceInfoLabel,
 #bootInfoLabel {
-  color: #ddd;
-  background-color: #0f0529;
-  border: 2px solid #009cad;
+  color: #E6EAF8;
+  background-color: #0B0D17;
+  border: 2px solid #00E5FF;
   border-top-right-radius: 9px;
   border-bottom-right-radius: 9px;
   border-left: none;
 }
 #m_drivesLabel {
-  border: 2px solid #830c6d;
+  border: 2px solid #8C42FF;
   border-radius: 9px;
 }
 #m_itemsScrollArea,
@@ -249,7 +249,7 @@ CheckerContainer QListView {
   background: transparent;
 }
 #m_itemsScrollArea {
-  border: 2px solid #df1c8d;
+  border: 2px solid #F25CFF;
   border-radius: 9px;
   padding: 20px;
   background: qradialgradient(
@@ -258,15 +258,15 @@ CheckerContainer QListView {
     radius: 1,
     fx: 0.5,
     fy: 0.5,
-    stop: 0 rgba(223, 28, 141, 0),
-    stop: 1 rgba(223, 28, 141, 0.2)
+    stop: 0 rgba(242, 92, 255, 0),
+    stop: 1 rgba(242, 92, 255, 0.2)
   );
 }
 #m_itemsScrollArea QRadioButton::indicator {
   width: 18px;
   height: 18px;
   border-radius: 10px;
-  border: 2px solid #df1c8d;
+  border: 2px solid #F25CFF;
   background: transparent;
 }
 #m_itemsScrollArea QRadioButton::indicator:checked {
@@ -276,15 +276,15 @@ CheckerContainer QListView {
     radius: 0.5,
     fx: 0.5,
     fy: 0.5,
-    stop: 0.5 cyan,
+    stop: 0.5 #00E5FF,
     stop: 0.6 rgba(0, 0, 0, 0)
   );
-  border: 2px solid cyan;
+  border: 2px solid #00E5FF;
 }
 #m_previewBeforeFrame > *,
 #m_previewAfterFrame > * {
-  color: black;
-  background: rgba(50, 250, 250, 0.1);
+  color: #080A15;
+  background: rgba(0, 229, 255, 0.1);
 }
 #m_previewBeforeFrame PartitionLabelsView,
 #m_previewAfterFrame PartitionLabelsView {
@@ -305,8 +305,8 @@ SummaryPage * {
   background-color: rgba(0, 0, 0, 0);
 }
 #summaryStep QLabel {
-  background-color: rgba(0, 0, 0, 0.3);
-  color: #fff;
+  background-color: rgba(19, 22, 38, 0.72);
+  color: #E6EAF8;
 }
 /*
 A branding component can ship a stylesheet (like this one)
@@ -397,123 +397,142 @@ QPushButton#aboutButton { qproperty-icon: url(:/data/images/release.svg); }
 #licenseItemFullText {  }
 */
 
-
 /*===============================*/
-/* N0ctOS DARK / TRANSLUCENT VIEWS */
+/* N0ctOS palette extensions     */
 /*===============================*/
 
-QWidget,
-QFrame,
-QAbstractScrollArea,
-QScrollArea,
-QStackedWidget {
-  color: #f0edff;
-  background-color: transparent;
+/*
+ * Keep the original component-specific rules above intact. These rules only
+ * establish the shared application surfaces and common control treatment;
+ * the new settings pages use the same palette in their shared QML shell.
+ */
+QMainWindow,
+QDialog,
+QWidget#mainApp,
+QWidget#centralWidget {
+  color: #E6EAF8;
+  background-color: #0B0D17;
+}
+
+QMenu,
+QMenuBar,
+QToolTip {
+  color: #E6EAF8;
+  background-color: #131626;
+  border: 1px solid #34304D;
+  selection-background-color: #2A85FF;
+  selection-color: #080A15;
+}
+
+QLineEdit,
+QTextEdit,
+QPlainTextEdit,
+QSpinBox,
+QDoubleSpinBox,
+QDateEdit,
+QTimeEdit,
+QDateTimeEdit {
+  color: #E6EAF8;
+  background-color: #131626;
+  selection-background-color: #2A85FF;
+  selection-color: #080A15;
+  border: 1px solid #34304D;
+  border-radius: 7px;
+  padding: 6px 8px;
+}
+
+QLineEdit:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus,
+QSpinBox:focus,
+QDoubleSpinBox:focus,
+QDateEdit:focus,
+QTimeEdit:focus,
+QDateTimeEdit:focus {
+  border: 1px solid #00E5FF;
 }
 
 QAbstractItemView,
 QListView,
 QTreeView,
 QTableView {
-  color: #f0edff;
-  background-color: rgba(15, 5, 41, 0.78);
-  alternate-background-color: rgba(30, 12, 61, 0.65);
-  selection-background-color: #bf0c7d;
-  selection-color: #ffffff;
-  border: 1px solid #009cad;
+  color: #E6EAF8;
+  background-color: #131626;
+  alternate-background-color: #191E31;
+  selection-background-color: #2A85FF;
+  selection-color: #080A15;
+  border: 1px solid #34304D;
   outline: 0;
-}
-
-QLineEdit,
-QTextEdit,
-QPlainTextEdit,
-QComboBox,
-QSpinBox,
-QDoubleSpinBox {
-  color: #f0edff;
-  background-color: rgba(15, 5, 41, 0.88);
-  selection-background-color: #bf0c7d;
-  selection-color: #ffffff;
-  border: 1px solid #009cad;
-  border-radius: 5px;
-  padding: 5px;
 }
 
 QPushButton,
 QToolButton {
-  color: #f0edff;
-  background-color: rgba(0, 156, 173, 0.72);
-  border: 1px solid #00d6e6;
-  border-radius: 7px;
-  padding: 6px 12px;
+  color: #E6EAF8;
+  background-color: #1A1E32;
+  border: 1px solid #8C42FF;
+  border-radius: 8px;
+  padding: 7px 13px;
 }
 
 QPushButton:hover,
 QToolButton:hover {
-  color: #ffffff;
-  background-color: rgba(223, 28, 141, 0.82);
-  border: 1px solid #ff3fa9;
+  color: #080A15;
+  background-color: #2A85FF;
+  border-color: #00E5FF;
+}
+
+QPushButton:pressed,
+QToolButton:pressed {
+  background-color: #8C42FF;
+  color: #080A15;
 }
 
 QPushButton:disabled,
 QToolButton:disabled {
-  color: #807895;
-  background-color: rgba(48, 76, 93, 0.55);
-  border-color: #304c5d;
+  color: #77819B;
+  background-color: #131626;
+  border-color: #272B40;
 }
 
 QCheckBox,
 QRadioButton {
-  color: #f0edff;
+  color: #E6EAF8;
   spacing: 8px;
 }
 
 QCheckBox::indicator,
 QRadioButton::indicator {
-  width: 17px;
-  height: 17px;
-  border: 1px solid #00bccd;
-  background-color: rgba(15, 5, 41, 0.8);
+  width: 16px;
+  height: 16px;
+  border: 1px solid #8C42FF;
+  border-radius: 4px;
+  background-color: #131626;
+}
+
+QRadioButton::indicator {
+  border-radius: 8px;
 }
 
 QCheckBox::indicator:checked,
 QRadioButton::indicator:checked {
-  background-color: #df1c8d;
-  border: 2px solid #00d6e6;
+  background-color: #2A85FF;
+  border: 2px solid #00E5FF;
 }
 
 QProgressBar {
-  color: #f0edff;
-  background-color: rgba(15, 5, 41, 0.75);
-  border: 1px solid #009cad;
-  border-radius: 5px;
+  color: #E6EAF8;
+  background-color: #131626;
+  border: 1px solid #34304D;
+  border-radius: 6px;
   text-align: center;
 }
 
 QProgressBar::chunk {
-  background-color: #00bccd;
-  border-radius: 4px;
+  background-color: #00E5FF;
+  border-radius: 5px;
 }
 
 QQuickWidget {
   background: transparent;
   border: 0;
-}
-
-#summaryStep,
-#summaryStep QWidget,
-#summaryStep QScrollArea,
-#summaryStep QScrollArea QWidget {
-  background: transparent;
-  color: #f0edff;
-}
-
-#sidebarApp {
-  background: transparent;
-}
-
-#sidebarMenuApp {
-  background-color: rgba(15, 5, 41, 0.90);
-  border: 1px solid #830c6d;
-  border-radius: 12px;
 }

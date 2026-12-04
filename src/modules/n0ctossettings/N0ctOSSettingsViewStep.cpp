@@ -154,14 +154,57 @@ N0ctOSSettingsViewStep::N0ctOSSettingsViewStep(QObject* parent)
 }
 
 QString
+N0ctOSSettingsViewStep::pageTitle() const
+{
+    if (m_pageId == QStringLiteral("accounts")) return tr("Accounts");
+    if (m_pageId == QStringLiteral("drivers")) return tr("Drivers");
+    if (m_pageId == QStringLiteral("updates")) return tr("Updates");
+    if (m_pageId == QStringLiteral("environments")) return tr("Environments");
+    if (m_pageId == QStringLiteral("power")) return tr("Power");
+    if (m_pageId == QStringLiteral("sessions")) return tr("Sessions");
+    if (m_pageId == QStringLiteral("swap")) return tr("Swap");
+    return tr("Advanced");
+}
+
+QString
+N0ctOSSettingsViewStep::pageSubtitle() const
+{
+    if (m_pageId == QStringLiteral("accounts")) return tr("Create, update and manage local user accounts.");
+    if (m_pageId == QStringLiteral("drivers")) return tr("Inspect hardware, select CPU and GPU drivers, and review driver updates.");
+    if (m_pageId == QStringLiteral("updates")) return tr("Review package, N0ctOS and driver updates before applying them.");
+    if (m_pageId == QStringLiteral("environments")) return tr("Install or remove environments and configure the tools included with each one.");
+    if (m_pageId == QStringLiteral("power")) return tr("Choose a power profile and configure battery-aware behaviour.");
+    if (m_pageId == QStringLiteral("sessions")) return tr("Manage desktop sessions, login greeters and the default session.");
+    if (m_pageId == QStringLiteral("swap")) return tr("Configure ZRAM and swap behaviour for this system.");
+    return tr("Manage kernels, security policies and system services.");
+}
+
+QString
+N0ctOSSettingsViewStep::pageIcon() const
+{
+    if (m_pageId == QStringLiteral("accounts")) return QStringLiteral("♙");
+    if (m_pageId == QStringLiteral("drivers")) return QStringLiteral("◈");
+    if (m_pageId == QStringLiteral("updates")) return QStringLiteral("↻");
+    if (m_pageId == QStringLiteral("environments")) return QStringLiteral("◩");
+    if (m_pageId == QStringLiteral("power")) return QStringLiteral("⏻");
+    if (m_pageId == QStringLiteral("sessions")) return QStringLiteral("▣");
+    if (m_pageId == QStringLiteral("swap")) return QStringLiteral("⇄");
+    return QStringLiteral("⚙");
+}
+
+QString
 N0ctOSSettingsViewStep::prettyName() const
 {
-    return tr("N0ctOS Settings", "@label");
+    return pageTitle();
 }
 
 QString
 N0ctOSSettingsViewStep::prettyStatus() const
 {
+    if (m_pageId != QStringLiteral("advanced"))
+    {
+        return tr("To be added.");
+    }
     if (!m_ready)
     {
         return tr("N0ctOS system settings could not be loaded.");
@@ -319,7 +362,7 @@ N0ctOSSettingsViewStep::isAtEnd() const
 Calamares::JobList
 N0ctOSSettingsViewStep::jobs() const
 {
-    if (!m_ready)
+    if (m_pageId != QStringLiteral("advanced") || !m_ready)
     {
         return {};
     }
@@ -337,9 +380,25 @@ N0ctOSSettingsViewStep::setConfigurationMap(const QVariantMap& configurationMap)
     {
         m_setupExecutable = configuredExecutable;
     }
-    // Load after applying any executable override, but before the QML page is
-    // instantiated so its initial property values are already available.
-    loadBackendData();
+
+    m_pageId = moduleInstanceKey().id();
+    if (m_pageId == QStringLiteral("n0ctossettings") || m_pageId.isEmpty())
+    {
+        m_pageId = QStringLiteral("advanced");
+    }
+    emit pageChanged();
+
+    // Only Advanced owns the system-settings backend and apply job. The
+    // other sections are separate pages and remain explicit placeholders
+    // until their individual implementations are ready.
+    if (m_pageId == QStringLiteral("advanced"))
+    {
+        loadBackendData();
+    }
+    else
+    {
+        setStatus(tr("To be added."), true);
+    }
     Calamares::QmlViewStep::setConfigurationMap(configurationMap);
 }
 

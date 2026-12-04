@@ -28,6 +28,10 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QVariantMap hardwareSummary READ hardwareSummary NOTIFY inventoryChanged)
     Q_PROPERTY(QStringList customKernels READ customKernels NOTIFY inventoryChanged)
     Q_PROPERTY(QString mode READ mode CONSTANT)
+    Q_PROPERTY(QString pageId READ pageId NOTIFY pageChanged)
+    Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
+    Q_PROPERTY(QString pageSubtitle READ pageSubtitle NOTIFY pageChanged)
+    Q_PROPERTY(QString pageIcon READ pageIcon NOTIFY pageChanged)
     Q_PROPERTY(QString profile READ profile WRITE setProfile NOTIFY settingsChanged)
     Q_PROPERTY(QString hardwareMode READ hardwareMode WRITE setHardwareMode NOTIFY settingsChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusChanged)
@@ -53,6 +57,10 @@ public:
     QVariantMap hardwareSummary() const { return m_hardwareSummary; }
     QStringList customKernels() const { return m_customKernels; }
     QString mode() const { return m_mode; }
+    QString pageId() const { return m_pageId; }
+    QString pageTitle() const;
+    QString pageSubtitle() const;
+    QString pageIcon() const;
     QString profile() const { return m_profile; }
     QString hardwareMode() const { return m_hardwareMode; }
     QString statusMessage() const { return m_statusMessage; }
@@ -69,6 +77,7 @@ protected:
     QObject* getConfig() override { return this; }
 
 Q_SIGNALS:
+    void pageChanged();
     void settingsChanged();
     void inventoryChanged();
     void statusChanged();
@@ -85,6 +94,7 @@ private:
 
     QString m_setupExecutable;
     QString m_mode = QStringLiteral("install");
+    QString m_pageId = QStringLiteral("advanced");
     QString m_profile = QStringLiteral("recommended");
     QString m_hardwareMode = QStringLiteral("auto");
     QString m_statusMessage;

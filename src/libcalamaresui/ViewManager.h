@@ -273,7 +273,6 @@ private:
 
     ViewStepList m_steps;
     int m_currentStep;
-    int m_maxNavigableStep = 0;
     quint64 m_navigationRevision = 0;
 
     QWidget* m_widget;

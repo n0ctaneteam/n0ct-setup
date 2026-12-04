@@ -1,351 +1,261 @@
-/* === This file is part of N0ctOS - <https://n0ctaneteam.github.io> ===
- *
- *   SPDX-License-Identifier: GPL-3.0-or-later
- *
- */
-
-import io.n0ctos.setup.ui 1.0
+/* N0ctOS Apps defaults and package-manager launcher. */
 
 import QtQuick 2.15
 import QtQuick.Controls 2.15
-import QtQuick.Layouts 1.3
+import QtQuick.Layouts 1.15
+import "qrc:/n0ctos" as N0ctUI
 
-Item {
-    width: parent.width
-    height: parent.height
+N0ctUI.PageShell {
+    id: page
+    title: config.pageTitle
+    subtitle: config.pageSubtitle
+    iconText: config.pageIcon
 
-    Rectangle {
+    ScrollView {
+        id: scroll
         anchors.fill: parent
-        color: "transparent"
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 28
-            spacing: 18
-
-            ColumnLayout {
-                spacing: 5
-                Layout.fillWidth: true
-
-                Label {
-                    text: qsTr("Accounts & application defaults")
-                    color: "#f3f4fa"
-                    font.pixelSize: 23
-                    font.bold: true
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: config.canManageOthers
-                        ? qsTr("Choose a local account and configure its default applications.")
-                        : qsTr("Configure the default applications for your account.")
-                    color: "#aeb4c8"
-                    wrapMode: Text.WordWrap
-                }
-            }
+            width: scroll.availableWidth
+            spacing: 14
 
             Rectangle {
                 Layout.fillWidth: true
-                radius: 10
-                color: "#cc0f0529"
-                border.color: "#009cad"
-                implicitHeight: accountRow.implicitHeight + 24
+                visible: config.pageId === "apps" && !config.installMode
+                    && config.canManageOthers && config.accounts.length > 1
+                implicitHeight: accountRow.implicitHeight + 28
+                radius: 14
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
 
                 RowLayout {
                     id: accountRow
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 14
+                    anchors.margins: 14
+                    spacing: 12
 
-                    Label {
-                        text: qsTr("Account")
-                        color: "#dfe4f5"
-                        Layout.preferredWidth: 90
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+                        Label {
+                            text: "Account"
+                            color: page.textColor
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Choose whose application defaults you are editing."
+                            color: page.mutedColor
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                        }
                     }
 
                     ComboBox {
                         id: accountSelector
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: Math.min(340, scroll.availableWidth * 0.46)
                         model: config.accounts
                         textRole: "label"
                         valueRole: "uid"
                         currentIndex: config.selectedAccountIndex
-                        enabled: config.canManageOthers && config.accounts.length > 1
                         onActivated: config.selectAccount(currentValue)
                     }
                 }
             }
 
             Rectangle {
-                visible: config.canManageOthers
                 Layout.fillWidth: true
-                radius: 10
-                color: "#191d2d"
-                border.color: "#30364d"
-                implicitHeight: accountManagement.implicitHeight + 24
+                visible: config.pageId === "apps"
+                implicitHeight: managerRow.implicitHeight + 32
+                radius: 14
+                color: "#1A1D35"
+                border.width: 1
+                border.color: page.secondaryColor
 
-                ColumnLayout {
-                    id: accountManagement
+                RowLayout {
+                    id: managerRow
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 10
+                    anchors.margins: 16
+                    spacing: 16
 
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-
-                            Label {
-                                text: qsTr("Manage local accounts")
-                                color: "#f3f4fa"
-                                font.pixelSize: 15
-                                font.bold: true
-                            }
-
-                            Label {
-                                text: qsTr("Create an additional local account. Existing accounts are not changed.")
-                                color: "#9ba5c0"
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                            }
-                        }
-
-                        Button {
-                            text: createAccountForm.visible
-                                ? qsTr("Close")
-                                : qsTr("Add account")
-                            enabled: config.availableShells.length > 0 && !config.accountCreationPending
-                            onClicked: createAccountForm.visible = !createAccountForm.visible
+                    Rectangle {
+                        Layout.preferredWidth: 54
+                        Layout.preferredHeight: 54
+                        radius: 15
+                        color: "#27203C"
+                        border.color: page.primaryColor
+                        Label {
+                            anchors.centerIn: parent
+                            text: "▦"
+                            color: page.accentColor
+                            font.pixelSize: 25
                         }
                     }
 
-                    GridLayout {
-                        id: createAccountForm
-                        visible: false
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: 12
-                        rowSpacing: 8
-
+                        spacing: 4
                         Label {
-                            text: qsTr("Username")
-                            color: "#dce2f5"
+                            text: "N0ctOS app manager"
+                            color: page.textColor
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
                         }
-
-                        TextField {
-                            id: newUsername
-                            Layout.fillWidth: true
-                            placeholderText: qsTr("e.g. alex")
-                            inputMethodHints: Qt.ImhNoAutoUppercase
-                        }
-
                         Label {
-                            text: qsTr("Full name")
-                            color: "#dce2f5"
-                        }
-
-                        TextField {
-                            id: newFullName
                             Layout.fillWidth: true
-                            placeholderText: qsTr("Display name")
-                        }
-
-                        Label {
-                            text: qsTr("Login shell")
-                            color: "#dce2f5"
-                        }
-
-                        ComboBox {
-                            id: newShell
-                            Layout.fillWidth: true
-                            model: config.availableShells
-                            textRole: "name"
-                            valueRole: "path"
-                            Component.onCompleted: currentIndex = config.availableShells.length > 0 ? 0 : -1
-                        }
-
-                        Label {
-                            text: qsTr("Password")
-                            color: "#dce2f5"
-                        }
-
-                        TextField {
-                            id: newPassword
-                            Layout.fillWidth: true
-                            echoMode: TextInput.Password
-                            placeholderText: qsTr("At least 8 characters")
-                            passwordMaskDelay: 0
-                        }
-
-                        Label {
-                            text: qsTr("Confirm password")
-                            color: "#dce2f5"
-                        }
-
-                        TextField {
-                            id: confirmPassword
-                            Layout.fillWidth: true
-                            echoMode: TextInput.Password
-                            passwordMaskDelay: 0
-                            placeholderText: qsTr("Enter the password again")
-                        }
-
-                        Item {
-                            Layout.columnSpan: 2
-                            Layout.fillWidth: true
-                            implicitHeight: 1
-                        }
-
-                        CheckBox {
-                            id: newAdministrator
-                            Layout.columnSpan: 2
-                            text: qsTr("Administrator account (wheel group)")
-                        }
-
-                        Label {
-                            Layout.columnSpan: 2
-                            Layout.fillWidth: true
-                            visible: newPassword.text.length > 0
-                                && confirmPassword.text.length > 0
-                                && newPassword.text !== confirmPassword.text
-                            text: qsTr("The passwords do not match.")
-                            color: "#ff9c9c"
+                            text: "Browse, install and remove applications with the N0ctOS package manager."
+                            color: page.mutedColor
                             wrapMode: Text.WordWrap
                         }
-
-                        Button {
-                            Layout.columnSpan: 2
-                            Layout.alignment: Qt.AlignRight
-                            text: qsTr("Queue account creation")
-                            enabled: newUsername.text.length > 0
-                                && newFullName.text.trim().length > 0
-                                && newPassword.text.length >= 8
-                                && newPassword.text === confirmPassword.text
-                                && newShell.currentIndex >= 0
-                                && !config.accountCreationPending
-
-                            onClicked: {
-                                var queued = config.queueAccountCreation(
-                                    newUsername.text,
-                                    newFullName.text,
-                                    newShell.currentValue,
-                                    newPassword.text,
-                                    newAdministrator.checked
-                                )
-                                if (queued) {
-                                    newUsername.clear()
-                                    newFullName.clear()
-                                    newPassword.clear()
-                                    confirmPassword.clear()
-                                    newAdministrator.checked = false
-                                    createAccountForm.visible = false
-                                }
-                            }
-                        }
                     }
 
-                    Label {
-                        visible: config.accountCreationPending
-                        Layout.fillWidth: true
-                        text: qsTr("One new account is queued. It will be created when you continue.")
-                        color: "#9ba9c9"
-                        wrapMode: Text.WordWrap
+                    Button {
+                        text: "Open manager  ↗"
+                        onClicked: config.openAppManager()
                     }
                 }
             }
 
-            Label {
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: config.statusMessage
-                color: config.ready ? "#9ba9c9" : "#ffb3b3"
-                wrapMode: Text.WordWrap
+                visible: config.pageId === "apps"
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Default applications"
+                        color: page.textColor
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        text: "SAVED ON NEXT"
+                        color: page.accentColor
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: config.installMode
+                        ? "These defaults will be written to " + config.installUsername + "'s profile after the account is created."
+                        : "Choose which installed application should open each type of file or link."
+                    color: page.mutedColor
+                    wrapMode: Text.WordWrap
+                }
+
+                Repeater {
+                    model: config.preferenceRows
+
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 66
+                        radius: 11
+                        color: "#191E31"
+                        border.width: 1
+                        border.color: page.borderColor
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            spacing: 14
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.label
+                                    color: page.textColor
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.mimeType
+                                    color: page.mutedColor
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            ComboBox {
+                                id: handlerSelector
+                                Layout.preferredWidth: Math.min(360, scroll.availableWidth * 0.50)
+                                model: config.availableApplications
+                                textRole: "name"
+                                valueRole: "desktopId"
+
+                                Component.onCompleted: {
+                                    var wanted = modelData.desktopId || ""
+                                    var found = 0
+                                    for (var i = 0; i < config.availableApplications.length; ++i) {
+                                        if (config.availableApplications[i].desktopId === wanted) {
+                                            found = i
+                                            break
+                                        }
+                                    }
+                                    currentIndex = found
+                                }
+
+                                onActivated: config.setDefaultApplication(modelData.mimeType, currentValue)
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: config.availableApplications.length <= 1
+                    text: "No desktop applications were found in the target system yet. Once N0ctOS installs applications, their desktop entries will appear here."
+                    color: page.mutedColor
+                    wrapMode: Text.WordWrap
+                }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                radius: 10
-                color: "#191d2d"
-                border.color: "#30364d"
+                visible: config.pageId === "accounts"
+                implicitHeight: accountsPlaceholder.implicitHeight + 32
+                radius: 14
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
 
-                ColumnLayout {
+                Label {
+                    id: accountsPlaceholder
+                    anchors.fill: parent
+                    anchors.margins: 18
+                    text: "To be added"
+                    color: page.mutedColor
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: statusText.implicitHeight + 28
+                radius: 12
+                color: "#191E31"
+                border.width: 1
+                border.color: config.ready ? page.borderColor : page.primaryColor
+
+                Label {
+                    id: statusText
                     anchors.fill: parent
                     anchors.margins: 14
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        Label {
-                            text: qsTr("Default application")
-                            color: "#f3f4fa"
-                            font.pixelSize: 16
-                            font.bold: true
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        Label {
-                            text: qsTr("Applies when you continue")
-                            color: "#8e98b5"
-                            font.pixelSize: 11
-                        }
-                    }
-
-                    ListView {
-                        id: defaultsList
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: 5
-                        model: config.preferenceRows
-
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: defaultsList.width
-                            height: 46
-                            radius: 7
-                            color: "#b3190b35"
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                spacing: 12
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: modelData.label
-                                    color: "#dce2f5"
-                                    elide: Text.ElideRight
-                                }
-
-                                ComboBox {
-                                    id: handlerSelector
-                                    Layout.preferredWidth: Math.min(340, defaultsList.width * 0.55)
-                                    model: config.availableApplications
-                                    textRole: "name"
-                                    valueRole: "desktopId"
-
-                                    Component.onCompleted: {
-                                        var wanted = modelData.desktopId || ""
-                                        var found = 0
-                                        for (var i = 0; i < config.availableApplications.length; ++i) {
-                                            if (config.availableApplications[i].desktopId === wanted) {
-                                                found = i
-                                                break
-                                            }
-                                        }
-                                        currentIndex = found
-                                    }
-
-                                    onActivated: config.setDefaultApplication(modelData.mimeType, currentValue)
-                                }
-                            }
-                        }
-                    }
+                    text: config.statusMessage
+                    color: config.ready ? page.accentColor : page.primaryColor
+                    wrapMode: Text.WordWrap
                 }
             }
         }
