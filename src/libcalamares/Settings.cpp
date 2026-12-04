@@ -135,7 +135,7 @@ interpretModulesSearch( const bool debugMode, const QStringList& rawPaths, QStri
             }
 
             // Install path is set in CalamaresAddPlugin.cmake
-            output.append( Calamares::systemLibDir().absolutePath() + QDir::separator() + "calamares"
+            output.append( Calamares::systemLibDir().absolutePath() + QDir::separator() + "n0ct-setup"
                            + QDir::separator() + "modules" );
         }
         else
@@ -406,7 +406,7 @@ settingsFileCandidates( bool assumeBuilddir )
                 settingsPaths << ( s + settings );
             }
         }
-        settingsPaths << CMAKE_INSTALL_FULL_SYSCONFDIR "/calamares/settings.conf";  // String concat
+        settingsPaths << CMAKE_INSTALL_FULL_SYSCONFDIR "/n0ct-setup/settings.conf";  // String concat
         settingsPaths << Calamares::appDataDir().absoluteFilePath( settings );
     }
 
