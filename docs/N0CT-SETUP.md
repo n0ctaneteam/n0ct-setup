@@ -1,6 +1,6 @@
 # N0ctOS Setup Engine
 
-N0ctOS Setup is the shared configuration and deployment backend. Calamares is
+N0ctOS Setup is the shared configuration and deployment backend. N0ct Setup UI is
 the only graphical installer and configurator; there is no Quickshell setup
 frontend.
 
@@ -8,7 +8,7 @@ frontend.
 
 | Component | Responsibility |
 |---|---|
-| Calamares | UI, install/modify mode, partitioning, bootloader and account-management pages |
+| N0ct Setup UI | UI, install/modify mode, partitioning, bootloader and account-management pages |
 | n0ct-setup | Catalog, templates, validation, detection/resolution/planning, state and patch selection |
 | n0ct-patch | YAML patch interpretation and execution; supplied by N0ctOS and expected on `PATH` |
 | NPK (n0ct-pkg) | Package add/remove/update operations requested by patches |
@@ -23,7 +23,7 @@ n0ct-setup does not implement another YAML engine or package manager.
 **Configuration files must never contain account identity details.** No
 usernames, UIDs, GIDs, home-directory paths, account lists, passwords or account
 metadata are written into either JSON scope. The OS account database is the
-source of account information. Calamares may carry a selected numeric UID
+source of account information. N0ct Setup UI may carry a selected numeric UID
 transiently in Global Storage/job arguments, but it must never persist that
 identity.
 
@@ -53,27 +53,27 @@ Account context is resolved at runtime using the OS account database.
 - --startup always uses the current logged-in account and rejects root.
 
 This prevents a non-admin user from gaining cross-account preference access
-merely because Calamares or n0ct-setup was elevated for a privileged operation.
+merely because N0ct Setup UI or n0ct-setup was elevated for a privileged operation.
 Administrators can still select other local accounts.
 
 ## Unprivileged self-only Modify mode
 
 On an installed N0ctOS system, a caller who is not authorized to manage
 other accounts is launched directly as the desktop user and receives the
-separate `modify-user` Calamares profile. This profile contains only the
+separate `modify-user` N0ct Setup UI profile. This profile contains only the
 `n0ctosusers` page and its execution job. It has no system configuration,
 account creation, partitioning, filesystem, mount or bootloader operations.
 
 Users in the `wheel` or `sudo` group are launched through `pkexec` and receive
 the full Install/Modify selector. Before selecting the administrator profile,
-Calamares asks `n0ct-setup accounts --json` whether the original caller is
+N0ct Setup UI asks `n0ct-setup accounts --json` whether the original caller is
 authorized to manage other accounts. The same backend authorization is
 re-checked by every privileged operation; profile selection is not the
 security boundary.
 
 ## Modify-mode account defaults page
 
-Modify mode includes the `n0ctosusers` Calamares view step. It consumes
+Modify mode includes the `n0ctosusers` N0ct Setup UI view step. It consumes
 `n0ct-setup accounts --json` to populate the account selector and
 `n0ct-setup status --json --target-uid UID` to read the selected account's
 preferences. The endpoint returns only the accounts the caller may select:
@@ -86,7 +86,7 @@ directory and the system application directories. Changes remain in memory
 while the page is open and are saved in the Modify execution phase by
 `n0ct-setup apply`.
 
-The selected UID exists only in Calamares memory and as a process argument.
+The selected UID exists only in N0ct Setup UI memory and as a process argument.
 The temporary JSON template contains preference values only; it does not
 contain account names, UIDs, GIDs or home paths. Adding and changing account
 credentials is a separate part of the account-management implementation.
@@ -94,7 +94,7 @@ credentials is a separate part of the account-management implementation.
 ## Ownership boundary and installation hand-off
 
 N0ctOS owns its base-system installation and the `n0ct-patch` implementation.
-This repository owns the Calamares frontend and the `n0ct-setup` configuration
+This repository owns the N0ct Setup UI frontend and the `n0ct-setup` configuration
 backend. It does not implement a second Arch bootstrapper, clone the N0ctOS
 repository, package `n0ct-patch`, or install/deploy that executable.
 
@@ -105,7 +105,7 @@ the apply job runs. If it is missing, the apply operation fails clearly; this
 repository does not silently download or replace it.
 
 The N0ctOS installation flow is responsible for preparing the target system
-and making its own base installer and patch tooling available. Calamares
+and making its own base installer and patch tooling available. N0ct Setup UI
 collects the install/configuration choices and runs the relevant `n0ct-setup`
 jobs at the appropriate point in that flow. Modify mode works against the
 already booted N0ctOS system and must not run partitioning, filesystem,
@@ -113,7 +113,7 @@ mounting or bootloader-installation steps.
 
 ## Fresh-install disk protection
 
-When Calamares is launched from an installed N0ctOS system (ID=n0ctos) and
+When N0ct Setup UI is launched from an installed N0ctOS system (ID=n0ctos) and
 the user chooses **Install N0ctOS**, the partition backend protects the disks
 that currently contain /, /boot, /boot/efi and /efi.
 
@@ -200,24 +200,24 @@ confirmation prompt. The script itself must run as an ordinary user;
 `makepkg` must not run as root. Installation is performed through
 `sudo pacman -U`.
 
-The package contains the Calamares frontend, N0ctOS-specific modules and
+The package contains the N0ct Setup UI frontend, N0ctOS-specific modules and
 profiles, the `n0ct-setup` Python CLI/backend, and its schemas. The desktop
-launcher starts Calamares directly for ordinary users on an installed N0ctOS
+launcher starts the bundled N0ct Setup UI directly for ordinary users on an installed N0ctOS
 system and uses `pkexec` plus the installed Polkit action for system installers
 and administrators. The root process retains the original desktop caller as
-`PKEXEC_UID`. Calamares selects one of three settings profiles before module
+`PKEXEC_UID`. N0ct Setup UI selects one of three settings profiles before module
 startup: fresh install, administrator Modify, or self-only unprivileged Modify.
 CMake's `INSTALL_CONFIG` option is enabled so module-specific `.conf` files and
-the normal Calamares settings fallback are installed alongside the N0ctOS profiles. The Python
-backend is installed under `/usr/lib/n0ctos-setup/python`, with schemas under
-`/usr/share/n0ctos-setup/schemas`. The N0ctOS tree remains separate under
+the normal N0ct Setup UI settings fallback are installed alongside the N0ctOS profiles. The Python
+backend is installed under `/usr/lib/n0ct-setup/python`, with schemas under
+`/usr/share/n0ct-setup/schemas`. The N0ctOS tree remains separate under
 `/usr/share/N0ctOS`. The package does **not** include `n0ct-patch`; the N0ctOS
 installation must provide it on `PATH`.
 
 ## Catalog
 
 The single Python CONFIG object in setup/n0ct_setup/catalog.py is the source
-of truth exported to Calamares. It currently defines metadata for environments,
+of truth exported to N0ct Setup UI. It currently defines metadata for environments,
 sessions, applications, power profiles, automatic updates, ZRAM, hardware,
 kernels, security, services, development and keybindings.
 
@@ -228,8 +228,8 @@ the only supported kernel. Skin configuration, accessibility and dotfiles
 are excluded.
 
 The CLI must explain that custom keybinding editing is unavailable there and
-requires the Calamares graphical frontend. CLI users may still apply a
-validated template created by Calamares.
+requires the N0ct Setup UI graphical frontend. CLI users may still apply a
+validated template created by N0ct Setup UI.
 
 Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI display/network/audio devices, bound driver modules, virtualization and graphics recommendation profiles. It does not load a kernel module, install a package or write machine state. NVIDIA devices are explicitly flagged for generation/kernel-aware manual review.
 
@@ -289,8 +289,8 @@ selected system configuration.
 1. Architecture and data contracts.
 2. Helpers: paths, account-context authorization, strict JSON validation,
    atomic state storage, XDG startup and explicit patch dispatch.
-3. Calamares install/modify modes and clickable navigation.
+3. N0ct Setup UI install/modify modes and clickable navigation.
 4. Domain expressions, dependencies, conflicts and patch mappings.
-5. Calamares configuration pages and multi-account management.
+5. N0ct Setup UI configuration pages and multi-account management.
 6. Hardware/driver detection and kernel resolution.
 7. ISO integration and end-to-end tests.
