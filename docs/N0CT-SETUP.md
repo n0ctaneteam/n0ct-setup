@@ -184,6 +184,8 @@ Example preferences content (no account identity fields):
     n0ct-setup detect hardware --json
     n0ct-setup detect kernels --json
     n0ct-setup schema kernels --json
+    n0ct-setup kernel-plan --mode fresh --json
+    n0ct-setup kernel-plan --mode modify --add linux-lts --json
     n0ct-setup --startup
 
 The --target-uid argument is transient. It is not written to templates,
@@ -245,7 +247,7 @@ Hardware detection is read-only. It reports CPU vendor/microcode guidance, PCI d
 
 Kernel inventory is available through `n0ct-setup detect kernels --json`. It reports the running kernel release, module directories, installed supported kernel packages, header packages, and the package that owns the currently running kernel when pacman can identify it. Detection is read-only and degrades to a partial inventory if the package database is unavailable.
 
-The kernel selection policy defaults a fresh install to `linux-zen`, preserves all installed kernels in Modify mode, and removes a kernel only when removal is explicitly requested. A selection plan that would leave no kernel is rejected. Removing the currently running kernel is surfaced as a warning because its code remains loaded until reboot, while files needed for future module loading may be removed. The planner does not install packages itself; actual kernel changes must be backed by N0ctOS-owned patch mappings and executed through `n0ct-patch`.
+The kernel selection policy defaults a fresh install to `linux-zen`, preserves all installed kernels in Modify mode, and removes a kernel only when removal is explicitly requested. A selection plan that would leave no kernel is rejected. Removing the currently running kernel is surfaced as a warning because its code remains loaded until reboot, while files needed for future module loading may be removed. `kernel-plan` returns the selected, added, removed, and preserved kernel IDs. Modify mode inspects the current package database by default; `--installed ID` can be repeated to provide an explicit target inventory. The planner does not install packages itself; actual kernel changes must be backed by N0ctOS-owned patch mappings and executed through `n0ct-patch`.
 
 ## Domain expressions and patch resolution
 
