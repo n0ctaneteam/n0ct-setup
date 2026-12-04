@@ -7,7 +7,7 @@
  *
  */
 
-import io.calamares.ui 1.0
+import io.n0ctos.setup.ui 1.0
 
 import QtQuick 2.7
 import QtQuick.Controls 2.2
