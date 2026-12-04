@@ -877,8 +877,10 @@ class KernelDetectionTests(unittest.TestCase):
             module_root = Path(temporary) / "usr/lib/modules"
             zen_dir = module_root / "6.12.5-zen1-1"
             lts_dir = module_root / "6.12.8-lts1-1"
+            custom_dir = module_root / "6.12.9-custom1-1"
             zen_dir.mkdir(parents=True)
             lts_dir.mkdir(parents=True)
+            custom_dir.mkdir(parents=True)
             calls = []
 
             def runner(command, **kwargs):
@@ -886,11 +888,15 @@ class KernelDetectionTests(unittest.TestCase):
                 if command == ["pacman", "-Qq"]:
                     return SimpleNamespace(
                         returncode=0,
-                        stdout="linux-zen\nlinux-zen-headers\nlinux-lts\n",
+                        stdout="linux-zen\nlinux-zen-headers\nlinux-lts\ncustom-kernel\n",
                         stderr="",
                     )
                 if command == ["pacman", "-Qqo", str(zen_dir)]:
                     return SimpleNamespace(returncode=0, stdout="linux-zen\n", stderr="")
+                if command == ["pacman", "-Qqo", str(lts_dir)]:
+                    return SimpleNamespace(returncode=0, stdout="linux-lts\n", stderr="")
+                if command == ["pacman", "-Qqo", str(custom_dir)]:
+                    return SimpleNamespace(returncode=0, stdout="custom-kernel\n", stderr="")
                 return SimpleNamespace(returncode=1, stdout="", stderr="not owned")
 
             result = detect_kernels(
@@ -902,7 +908,7 @@ class KernelDetectionTests(unittest.TestCase):
             self.assertEqual(result["running_package"], "linux-zen")
             self.assertEqual(
                 result["module_releases"],
-                ["6.12.5-zen1-1", "6.12.8-lts1-1"],
+                ["6.12.5-zen1-1", "6.12.8-lts1-1", "6.12.9-custom1-1"],
             )
             profiles = {item["id"]: item for item in result["profiles"]}
             self.assertTrue(profiles["linux-zen"]["installed"])
@@ -910,8 +916,9 @@ class KernelDetectionTests(unittest.TestCase):
             self.assertTrue(profiles["linux-zen"]["running"])
             self.assertTrue(profiles["linux-lts"]["installed"])
             self.assertFalse(profiles["linux-lts"]["headers_installed"])
+            self.assertEqual(result["additional_installed_kernels"], ["custom-kernel"])
             self.assertFalse(result["side_effects"])
-            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(calls), 4)
 
     def test_package_database_unavailable_is_reported_as_partial_inventory(self):
         def unavailable(command, **kwargs):
