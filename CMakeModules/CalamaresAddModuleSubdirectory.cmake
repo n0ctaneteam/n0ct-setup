@@ -40,7 +40,7 @@
 include( CalamaresAddTranslations )
 include( CalamaresCheckModuleSelection )
 
-set( MODULE_DATA_DESTINATION share/calamares/modules )
+set( MODULE_DATA_DESTINATION ${CMAKE_INSTALL_DATADIR}/n0ct-setup/modules )
 
 # We look for Pylint (just once) so that unittests can be added that
 # check the syntax / variables of Python modules. This should help
@@ -111,7 +111,7 @@ function( _calamares_add_module_subdirectory_impl )
         endif()
     # ...otherwise, we look for a module.desc.
     elseif( EXISTS "${_mod_dir}/module.desc" )
-        set( MODULES_DIR ${CMAKE_INSTALL_LIBDIR}/calamares/modules )
+        set( MODULES_DIR ${CMAKE_INSTALL_LIBDIR}/n0ct-setup/modules )
         set( MODULE_DESTINATION ${MODULES_DIR}/${_modulename} )
 
         # Read module.desc, check that the interface type is supported.
@@ -126,7 +126,7 @@ function( _calamares_add_module_subdirectory_impl )
             set( _mod_reason "No PythonQt support" )
             set( _mod_testing OFF )
         elseif ( MODULE_INTERFACE MATCHES "python" )
-            set( _mod_enabled ${Calamares_WITH_PYTHON} )
+            set( _mod_enabled ${N0ctSetup_WITH_PYTHON} )
             set( _mod_reason "No Python support" )
             set( _mod_testing ON )  # Will check syntax and imports, at least
         elseif ( MODULE_INTERFACE MATCHES "qtplugin" )
