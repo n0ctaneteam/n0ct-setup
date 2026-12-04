@@ -88,7 +88,7 @@ handle_args( CalamaresApplication& a )
     QCommandLineOption xdgOption( QStringList { "X", "xdg-config" }, "Use XDG_{CONFIG,DATA}_DIRS as well." );
 
     QCommandLineParser parser;
-    parser.setApplicationDescription( "Distribution-independent installer framework" );
+    parser.setApplicationDescription( "N0ctOS installer and system configurator" );
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -163,7 +163,7 @@ n0ctosSettingsPath( const QString& mode )
 bool
 n0ctosCallerCanManageOthers()
 {
-    // A non-root Calamares process is the ordinary desktop-user path.
+    // A non-root N0ct Setup UI process is the ordinary desktop-user path.
     if ( geteuid() != 0 )
     {
         return false;
@@ -293,7 +293,7 @@ main( int argc, char* argv[] )
                           "https://n0ctaneteam.github.io",
                           "https://github.com/n0ctaneteam/n0ct-setup/issues" );
     KAboutData::setApplicationData( aboutData );
-    a.setApplicationDisplayName( QString() );  // To avoid putting an extra "Calamares/" into the log-file
+    a.setApplicationDisplayName( QString() );  // To keep the application log path under the N0ctOS Setup name
 
 #ifdef BUILD_CRASH_REPORTING
     KCrash::initialize();
