@@ -23,6 +23,12 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
     Q_OBJECT
 
     Q_PROPERTY(QVariantList accounts READ accounts NOTIFY accountsChanged)
+    Q_PROPERTY(QString pageId READ pageId CONSTANT)
+    Q_PROPERTY(QString pageTitle READ pageTitle CONSTANT)
+    Q_PROPERTY(QString pageSubtitle READ pageSubtitle CONSTANT)
+    Q_PROPERTY(QString pageIcon READ pageIcon CONSTANT)
+    Q_PROPERTY(bool installMode READ installMode CONSTANT)
+    Q_PROPERTY(QString installUsername READ installUsername NOTIFY statusMessageChanged)
     Q_PROPERTY(QVariantList availableApplications READ availableApplications NOTIFY availableApplicationsChanged)
     Q_PROPERTY(QVariantList availableShells READ availableShells NOTIFY availableShellsChanged)
     Q_PROPERTY(bool accountCreationPending READ accountCreationPending NOTIFY accountCreationChanged)
@@ -39,6 +45,7 @@ public:
 
     QString prettyName() const override;
     QString prettyStatus() const override;
+    void onActivate() override;
 
     bool isNextEnabled() const override;
     bool isBackEnabled() const override;
@@ -56,12 +63,19 @@ public:
     int selectedUid() const { return m_selectedUid; }
     int selectedAccountIndex() const;
     bool canManageOthers() const { return m_canManageOthers; }
+    QString pageId() const { return m_pageId; }
+    QString pageTitle() const;
+    QString pageSubtitle() const;
+    QString pageIcon() const;
+    bool installMode() const { return m_installMode; }
+    QString installUsername() const { return m_installUsername; }
     bool ready() const { return m_ready; }
     QString statusMessage() const { return m_statusMessage; }
 
     Q_INVOKABLE void selectAccount(int uid);
     Q_INVOKABLE void setDefaultApplication(const QString& mimeType, const QString& desktopId);
     Q_INVOKABLE void clearDefaultApplication(const QString& mimeType);
+    Q_INVOKABLE bool openAppManager();
     Q_INVOKABLE void reloadAccounts();
     Q_INVOKABLE bool queueAccountCreation(
         const QString& username,
@@ -92,17 +106,22 @@ private:
     void setStatus(const QString& message, bool ready);
 
     QString m_setupExecutable;
+    QString m_appManagerCommand = QStringLiteral("shelly");
+    QString m_pageId = QStringLiteral("apps");
+    QString m_installUsername;
     QVariantList m_accounts;
     QVariantList m_availableApplications;
     QVariantList m_availableShells;
     QVariantList m_preferenceRows;
     QVariantMap m_currentDefaults;
+    QMap<QString, QString> m_applicationPaths;
     QMap<int, QVariantMap> m_changesByUid;
     QString m_pendingUsername;
     QString m_pendingFullName;
     QString m_pendingShell;
     mutable QString m_pendingPassword;
     bool m_pendingAdministrator = false;
+    bool m_installMode = false;
     bool m_accountCreationPending = false;
     mutable bool m_accountCreationJobCreated = false;
     int m_selectedUid = -1;
