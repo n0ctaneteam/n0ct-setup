@@ -1,0 +1,91 @@
+name: Arch package
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-package:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --user 0:0
+    steps:
+      - name: Update Arch package database
+        run: pacman -Syu --noconfirm
+
+      - name: Install package build dependencies
+        run: |
+          pacman -S --needed --noconfirm \
+            sudo git cmake ninja extra-cmake-modules qt6-base qt6-declarative \
+            qt6-svg qt6-tools kcoreaddons yaml-cpp kpmcore polkit polkit-qt6 \
+            libpwquality icu parted python python-jsonschema python-pyyaml \
+            python-toml boost
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build package as an unprivileged user
+        shell: bash
+        run: |
+          useradd --create-home builder
+          printf 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman\n' > /etc/sudoers.d/builder
+          chmod 0440 /etc/sudoers.d/builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su -s /bin/bash builder -c "cd '$GITHUB_WORKSPACE' && ./scripts/build-package.sh"
+
+      - name: Verify installed package payload
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # makepkg may also emit a separate -debug package. Verify the actual
+          # application package, never whichever .pkg.tar.zst find sees first.
+          mapfile -t packages < <(
+            find dist -maxdepth 1 -type f \
+              -name 'n0ct-setup-[0-9]*.pkg.tar.zst' -print
+          )
+
+          if [[ ${#packages[@]} -ne 1 ]]; then
+            printf 'Expected exactly one n0ct-setup application package; found %s\n' "${#packages[@]}" >&2
+            for package_path in "${packages[@]}"; do
+              printf '  %s\n' "$package_path" >&2
+            done
+            exit 1
+          fi
+
+          package="${packages[0]}"
+          contents="$(bsdtar -tf "$package")"
+          required=(
+            'usr/bin/n0ct-setup'
+            'usr/bin/n0ct-setup-ui'
+            'usr/share/calamares/modules/n0ctosusers.conf'
+            'usr/share/calamares/settings.conf'
+            'etc/calamares/n0ctos/install/settings.conf'
+            'etc/calamares/n0ctos/modify/settings.conf'
+            'etc/calamares/n0ctos/modify-user/settings.conf'
+            'usr/share/polkit-1/actions/io.calamares.calamares.policy'
+            'usr/lib/n0ctos-setup/python/n0ct_setup/account_ops.py'
+            'usr/share/n0ctos-setup/schemas/template.schema.json'
+          )
+
+          for path in "${required[@]}"; do
+            if ! grep -Fxq "$path" <<< "$contents"; then
+              printf 'Package payload is missing: %s\n' "$path" >&2
+              printf 'Archive: %s\n' "$package" >&2
+              exit 1
+            fi
+          done
+
+          printf 'Verified package payload: %s\n' "$package"
+
+      - name: Upload Arch package
+        uses: actions/upload-artifact@v4
+        with:
+          name: n0ct-setup-arch-package
+          path: dist/n0ct-setup-[0-9]*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 7

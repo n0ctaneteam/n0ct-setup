@@ -5,13 +5,17 @@ install(
 )
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/n0ct_setup"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/N0ctOS/setup/python"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/n0ctos-setup/python"
     FILES_MATCHING PATTERN "*.py"
 )
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/schemas"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/N0ctOS/setup"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/n0ctos-setup"
     FILES_MATCHING PATTERN "*.json"
+)
+install(
+    PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/arch/n0ct-setup-ui"
+    DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)

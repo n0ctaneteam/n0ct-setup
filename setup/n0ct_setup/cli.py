@@ -6,14 +6,17 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .account_ops import available_shells, create_local_account
 from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
 from .paths import SCHEMA_DIR
 from .startup import run_startup
 from .store import ConfigStore
-from .users import resolve_user_context
+from .users import list_accessible_accounts, resolve_user_context
 from .validation import empty_preferences, load_json, validate_template
+
+_MAX_PASSWORD_INPUT = 4096
 
 
 def _schemas() -> dict:
@@ -65,6 +68,19 @@ def build_parser() -> argparse.ArgumentParser:
     status = commands.add_parser("status", help="show stored N0ctOS configuration")
     status.add_argument("--json", action="store_true")
     status.add_argument("--target-uid", type=int, help="transient target account UID for preferences")
+
+    accounts = commands.add_parser("accounts", help="list accounts accessible to the current caller")
+    accounts.add_argument("--json", action="store_true", required=True)
+
+    create_user = commands.add_parser(
+        "user-create",
+        help="create a local user account (administrator only; password read from stdin)",
+    )
+    create_user.add_argument("--username", required=True)
+    create_user.add_argument("--full-name", required=True)
+    create_user.add_argument("--shell", required=True)
+    create_user.add_argument("--administrator", action="store_true")
+    create_user.add_argument("--json", action="store_true", required=True)
 
     detect = commands.add_parser("detect", help="read hardware inventory and recommendations")
     detect.add_argument("kind", nargs="?", choices=("hardware",), default="hardware")
@@ -124,7 +140,11 @@ def main(argv: list[str] | None = None) -> int:
                 print("Template is valid.")
             return 0
         if args.command == "plan":
-            _emit(build_plan(load_json(args.template)), args.json)
+            current_system = ConfigStore().load_system()[0]
+            _emit(
+                build_plan(load_json(args.template), installed=current_system["installed"]),
+                args.json,
+            )
             return 0
         if args.command == "apply":
             result = apply_template(load_json(args.template), target_uid=args.target_uid, dry_run=args.dry_run)
@@ -132,6 +152,26 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "detect":
             _emit(detect_hardware(), True)
+            return 0
+        if args.command == "accounts":
+            result = list_accessible_accounts()
+            result["available_shells"] = available_shells() if result["can_manage_others"] else []
+            _emit(result, True)
+            return 0
+        if args.command == "user-create":
+            raw_password = sys.stdin.read(_MAX_PASSWORD_INPUT + 1)
+            if len(raw_password) > _MAX_PASSWORD_INPUT:
+                raise ValueError("password input is too long")
+            if raw_password.endswith("\n"):
+                raw_password = raw_password[:-1]
+            result = create_local_account(
+                args.username,
+                args.full_name,
+                args.shell,
+                raw_password,
+                administrator=args.administrator,
+            )
+            _emit(result, True)
             return 0
         if args.command == "status":
             _emit(_status(args.target_uid), args.json)
@@ -148,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     except subprocess.CalledProcessError as exc:
         print(f"n0ct-setup: external operation failed with exit status {exc.returncode}", file=sys.stderr)
         return 1
-    except (ValueError, PermissionError, RuntimeError, OSError) as exc:
+    except (ValueError, PermissionError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         print(f"n0ct-setup: {exc}", file=sys.stderr)
         return 1
 
