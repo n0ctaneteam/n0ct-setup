@@ -300,23 +300,10 @@ ViewManager::canNavigateToStep( int index ) const
         }
     }
 
-    // Backward navigation is always safe: those steps have already been
-    // visited. Forward navigation is allowed only through ready, single-phase
-    // steps, so the sidebar cannot skip required input or an unfinished page.
-    if ( index < m_currentStep )
-    {
-        return true;
-    }
-
-    for ( int i = m_currentStep; i < index; ++i )
-    {
-        const auto* step = m_steps.at( i );
-        if ( !step || !step->isAtEnd() || !step->isNextEnabled() )
-        {
-            return false;
-        }
-    }
-
+    // The sidebar is a direct page selector, not the wizard's Next button.
+    // Allow users to open any view step within the current show phase even
+    // when an earlier page is incomplete. Input validation remains enforced
+    // by each page's isNextEnabled() when the user advances normally.
     return true;
 }
 
