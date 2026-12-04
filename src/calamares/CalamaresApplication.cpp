@@ -65,7 +65,7 @@ void
 CalamaresApplication::init()
 {
     Logger::setupLogfile();
-    cDebug() << "Calamares version:" << CALAMARES_VERSION;
+    cDebug() << "N0ctOS Setup version:" << CALAMARES_VERSION;
     cDebug() << Logger::SubEntry << "Using Qt version:" << qVersion();
     cDebug() << Logger::SubEntry << "Build type:" << CMAKE_BUILD_TYPE;
 #ifdef WITH_PYBIND11
@@ -80,7 +80,7 @@ CalamaresApplication::init()
 
     if ( !Calamares::Settings::instance() )
     {
-        cError() << "Must create Calamares::Settings before the application.";
+        cError() << "Must create N0ctOS Setup settings before the application.";
         ::exit( 1 );
     }
     initQmlPath();
@@ -263,7 +263,7 @@ CalamaresApplication::initView()
     {
         centerWindowOnScreen( m_mainwindow );
     }
-    cDebug() << "STARTUP: CalamaresWindow created; loadModules started";
+    cDebug() << "STARTUP: N0ct Setup window created; loadModules started";
 }
 
 void
