@@ -131,8 +131,8 @@ public Q_SLOTS:
     /**
      * @brief canNavigateToStep reports whether the sidebar may safely open a step.
      *
-     * Previously visited pages can be revisited. Forward navigation requires
-     * every intervening view step to be complete and never crosses execution.
+     * Any view step in the same show phase can be opened directly from the
+     * sidebar. Navigation never enters, leaves, or crosses an execution step.
      */
     Q_INVOKABLE bool canNavigateToStep( int index ) const;
 
