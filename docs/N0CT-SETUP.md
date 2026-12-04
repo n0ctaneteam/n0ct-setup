@@ -1,8 +1,12 @@
 # N0ctOS Setup Engine
 
-N0ctOS Setup is the shared configuration and deployment backend. N0ct Setup UI is
-the only graphical installer and configurator; there is no Quickshell setup
-frontend.
+N0ctOS Setup combines a standalone graphical installer/configurator with the
+shared `n0ct-setup` configuration backend. The installer engine is a downstream
+N0ctOS fork of Calamares 3.4.3, rebuilt as N0ct Setup rather than installed as
+the upstream `calamares` application. There is no Quickshell setup frontend.
+The package uses private N0ct Setup executable, library, module, QML, data,
+configuration, CMake and Polkit namespaces, so it can coexist with the regular
+Arch `calamares` package.
 
 ## Ownership
 
@@ -200,11 +204,14 @@ confirmation prompt. The script itself must run as an ordinary user;
 `makepkg` must not run as root. Installation is performed through
 `sudo pacman -U`.
 
-The package contains the N0ct Setup UI frontend, N0ctOS-specific modules and
-profiles, the `n0ct-setup` Python CLI/backend, and its schemas. The desktop
-launcher starts the bundled N0ct Setup UI directly for ordinary users on an installed N0ctOS
-system and uses `pkexec` plus the installed Polkit action for system installers
-and administrators. The root process retains the original desktop caller as
+The package contains the bundled N0ct Setup UI, N0ctOS-specific modules and
+profiles, the `n0ct-setup` Python CLI/backend, and its schemas. It does not
+provide, replace, or conflict with the upstream `calamares` package. The
+desktop launcher starts the bundled UI for ordinary users on an installed
+N0ctOS system and uses `pkexec` plus the private N0ct Setup Polkit action for
+system installers and administrators. Under XWayland, the launcher grants
+root local-display access only for the duration of the elevated UI and revokes
+it when the process exits. The root process retains the original desktop caller as
 `PKEXEC_UID`. N0ct Setup UI selects one of three settings profiles before module
 startup: fresh install, administrator Modify, or self-only unprivileged Modify.
 CMake's `INSTALL_CONFIG` option is enabled so module-specific `.conf` files and
