@@ -8,23 +8,23 @@
 # Config file for the Calamares package
 #
 # The following IMPORTED targets are defined:
-#   - Calamares::calamares      - the core library
-#   - Calamares::calamaresui    - the UI (and QML) library
+#   - N0ctSetup::calamares      - the core library
+#   - N0ctSetup::calamaresui    - the UI (and QML) library
 #
 # For legacy use it defines the following variables:
-#   - Calamares_INCLUDE_DIRS    - include directories for Calamares
-#   - Calamares_LIB_DIRS        - library directories
-#   - Calamares_LIBRARIES       - libraries to link against
+#   - N0ctSetup_INCLUDE_DIRS    - include directories for Calamares
+#   - N0ctSetup_LIB_DIRS        - library directories
+#   - N0ctSetup_LIBRARIES       - libraries to link against
 
 @PACKAGE_INIT@
 
 ### Versioning and IMPORTED targets
 #
 #
-include(${CMAKE_CURRENT_LIST_DIR}/CalamaresConfigVersion.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/CalamaresTargets.cmake)
-if (NOT TARGET Calamares::calamares OR NOT TARGET Calamares::calamaresui)
-    message(FATAL_ERROR "Calamares found with missing CMake targets")
+include(${CMAKE_CURRENT_LIST_DIR}/N0ctSetupConfigVersion.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/N0ctSetupTargets.cmake)
+if (NOT TARGET N0ctSetup::calamares OR NOT TARGET N0ctSetup::calamaresui)
+    message(FATAL_ERROR "N0ct Setup found with missing CMake targets")
 endif()
 
 # Need various CMake files that are installed alongside this one.
@@ -46,26 +46,26 @@ macro(accumulate_deps outvar target namespace)
     endforeach()
 endmacro()
 
-set(Calamares_WITH_QT6 @WITH_QT6@)
-if(Calamares_WITH_QT6)
+set(N0ctSetup_WITH_QT6 @WITH_QT6@)
+if(N0ctSetup_WITH_QT6)
     set(qtname "Qt6")
     set(kfname "kf6")
-    message(STATUS "Calamares was built with Qt6 and KDE Frameworks 6")
+    message(STATUS "N0ct Setup was built with Qt6 and KDE Frameworks 6")
 else()
     set(qtname "Qt5")
     set(kfname "kf5")
-    message(STATUS "Calamares was built with Qt5 and KDE Frameworks 5 (legacy)")
+    message(STATUS "N0ct Setup was built with Qt5 and KDE Frameworks 5 (legacy)")
 endif()
 
 # Qt infrastructure for translations is required
 set(qt_required Core Widgets LinguistTools)
-accumulate_deps(qt_required Calamares::calamares ${qtname}::)
-accumulate_deps(qt_required Calamares::calamaresui ${qtname}::)
+accumulate_deps(qt_required N0ctSetup::calamares ${qtname}::)
+accumulate_deps(qt_required N0ctSetup::calamaresui ${qtname}::)
 find_package(${qtname} CONFIG REQUIRED ${qt_required})
 
 set(kf_required "")
-accumulate_deps(kf_required Calamares::calamares ${kfname}::)
-accumulate_deps(kf_required Calamares::calamaresui ${kfname}::)
+accumulate_deps(kf_required N0ctSetup::calamares ${kfname}::)
+accumulate_deps(kf_required N0ctSetup::calamaresui ${kfname}::)
 if(kf_required)
     find_package(ECM ${ECM_VERSION} NO_MODULE)
     if( ECM_FOUND )
@@ -79,9 +79,9 @@ find_package(YAMLCPP REQUIRED)
 ### Legacy support
 #
 #
-set(Calamares_LIB_DIRS "@PACKAGE_CMAKE_INSTALL_LIBDIR@")
-set(Calamares_INCLUDE_DIRS "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
-set(Calamares_LIBRARIES Calamares::calamares)
+set(N0ctSetup_LIB_DIRS "@PACKAGE_CMAKE_INSTALL_LIBDIR@")
+set(N0ctSetup_INCLUDE_DIRS "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
+set(N0ctSetup_LIBRARIES N0ctSetup::calamares)
 
 ### CMake support
 #
@@ -97,8 +97,8 @@ include(CalamaresAddPlugin)
 #
 # This list should match the one in libcalamares/CalamaresConfig.h,
 # which is the C++-language side of the same configuration.
-set(Calamares_WITH_PYTHON @WITH_PYTHON@)
-set(Calamares_WITH_PYBIND11 @WITH_PYBIND11@)
-set(Calamares_WITH_BOOST_PYTHON @WITH_BOOST_PYTHON@)
-set(Calamares_WITH_QML @WITH_QML@)
-set(Calamares_WITH_QT6 @WITH_QT6@)
+set(N0ctSetup_WITH_PYTHON @WITH_PYTHON@)
+set(N0ctSetup_WITH_PYBIND11 @WITH_PYBIND11@)
+set(N0ctSetup_WITH_BOOST_PYTHON @WITH_BOOST_PYTHON@)
+set(N0ctSetup_WITH_QML @WITH_QML@)
+set(N0ctSetup_WITH_QT6 @WITH_QT6@)
