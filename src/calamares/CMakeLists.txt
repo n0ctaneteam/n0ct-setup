@@ -46,7 +46,7 @@ if(BUILD_CRASH_REPORTING)
     target_compile_definitions(calamares_bin PRIVATE BUILD_CRASH_REPORTING)
 endif()
 
-install(TARGETS calamares_bin BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/n0ct-setup)
+install(TARGETS calamares_bin BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/n0ct-setup)
 
 install(
     FILES ${CMAKE_SOURCE_DIR}/data/images/squid.svg
