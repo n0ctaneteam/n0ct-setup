@@ -12,6 +12,7 @@
     "running_module_directory_present",
     "module_releases",
     "package_database_available",
+    "additional_installed_kernels",
     "profiles",
     "default_for_fresh_install",
     "selection_policy",
@@ -29,6 +30,11 @@
       "uniqueItems": true
     },
     "package_database_available": {"type": "boolean"},
+    "additional_installed_kernels": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    },
     "profiles": {
       "type": "array",
       "items": {
