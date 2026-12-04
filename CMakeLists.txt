@@ -526,11 +526,11 @@ add_feature_info(python-boost WITH_BOOST_PYTHON "Python-modules through Boost::P
 # Now we know the state of the ABI-options, copy them into "Calamares_"
 # prefixed variables, to match how the variables would-be-named
 # when building out-of-tree.
-set(Calamares_WITH_PYTHON ${WITH_PYTHON})
-set(Calamares_WITH_PYBIND11 ${WITH_PYBIND11})
-set(Calamares_WITH_BOOST_PYTHON ${WITH_BOOST_PYTHON})
-set(Calamares_WITH_QML ${WITH_QML})
-set(Calamares_WITH_QT6 ${WITH_QT6})
+set(N0ctSetup_WITH_PYTHON ${WITH_PYTHON})
+set(N0ctSetup_WITH_PYBIND11 ${WITH_PYBIND11})
+set(N0ctSetup_WITH_BOOST_PYTHON ${WITH_BOOST_PYTHON})
+set(N0ctSetup_WITH_QML ${WITH_QML})
+set(N0ctSetup_WITH_QT6 ${WITH_QT6})
 
 # Bail out if we are missing something important
 feature_summary(
