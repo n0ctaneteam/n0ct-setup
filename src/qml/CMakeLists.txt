@@ -12,14 +12,14 @@
 
 function(calamares_install_qml)
     # Iterate over all the subdirectories which have a qmldir file, copy them over to the build dir,
-    # and install them into share/calamares/qml/calamares
+    # and install them into ${CMAKE_INSTALL_DATADIR}/n0ct-setup/qml/calamares
     file(GLOB SUBDIRECTORIES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/${qml_subdir} "*")
     foreach(SUBDIRECTORY ${SUBDIRECTORIES})
         if(
             IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${SUBDIRECTORY}"
             AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUBDIRECTORY}/qmldir"
         )
-            set(QML_DIR share/calamares/qml)
+            set(QML_DIR ${CMAKE_INSTALL_DATADIR}/n0ct-setup/qml)
             set(QML_MODULE_DESTINATION ${QML_DIR}/calamares/${SUBDIRECTORY})
 
             # We glob all the files inside the subdirectory, and we make sure they are
