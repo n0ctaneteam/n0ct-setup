@@ -1,9 +1,20 @@
 #!/bin/sh
-# Let ordinary N0ctOS desktop users open the self-only preferences page.
-# Installed-system administrators and live installers use Calamares' Polkit action.
+# N0ctOS Setup graphical launcher.
+# This wrapper is started as the desktop user. The bundled UI is installed in
+# libexec so it never shadows /usr/bin/calamares from the system package.
+
+set -u
+
+UI=/usr/lib/n0ct-setup/n0ct-setup-ui
 
 if [ "$(id -u)" -eq 0 ]; then
-    exec /usr/bin/calamares "$@"
+    printf '%s\n' "n0ct-setup-ui: launch this command from your desktop user, without sudo." >&2
+    exit 1
+fi
+
+if [ ! -x "$UI" ]; then
+    printf '%s\n' "n0ct-setup-ui: bundled UI executable is missing: $UI" >&2
+    exit 127
 fi
 
 OS_ID=
@@ -12,11 +23,13 @@ if [ -r /etc/os-release ]; then
     OS_ID=${ID:-}
 fi
 
+# Non-admin users on an installed N0ctOS system may edit only their own
+# desktop preferences. They must not be escalated.
 if [ "$OS_ID" = "n0ctos" ]; then
     USER_GROUP_LIST=" $(id -nG 2>/dev/null || true) "
     case "$USER_GROUP_LIST" in
         *" wheel "*|*" sudo "*) ;;
-        *) exec /usr/bin/calamares "$@" ;;
+        *) exec "$UI" "$@" ;;
     esac
 fi
 
@@ -24,4 +37,33 @@ PKEXEC="$(command -v pkexec)" || {
     printf '%s\n' "n0ct-setup-ui: pkexec is required for installation and system administration." >&2
     exit 127
 }
-exec "$PKEXEC" /usr/bin/calamares "$@"
+XHOST="$(command -v xhost)" || {
+    printf '%s\n' "n0ct-setup-ui: xhost is required to grant the elevated UI access to XWayland." >&2
+    exit 127
+}
+
+# pkexec deliberately drops most desktop-session variables. Its Polkit action
+# preserves DISPLAY and XAUTHORITY, but XWayland also needs a root ACL entry.
+# Grant root access only for this launch, then revoke it on every exit path.
+DISPLAY_ACCESS_GRANTED=0
+if [ -n "${DISPLAY:-}" ]; then
+    if "$XHOST" +SI:localuser:root >/dev/null 2>&1; then
+        DISPLAY_ACCESS_GRANTED=1
+    else
+        printf '%s\n' "n0ct-setup-ui: could not grant root access to the current XWayland display." >&2
+        exit 1
+    fi
+fi
+
+cleanup_display_access() {
+    if [ "$DISPLAY_ACCESS_GRANTED" -eq 1 ]; then
+        "$XHOST" -SI:localuser:root >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup_display_access EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+"$PKEXEC" "$UI" "$@"
+exit $?
