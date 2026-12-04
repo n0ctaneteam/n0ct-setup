@@ -65,27 +65,27 @@ CalamaresApplication::CalamaresApplication( int& argc, char* argv[] )
     }
 
     QPalette darkPalette;
-    darkPalette.setColor( QPalette::Window, QColor( "#0f0529" ) );
-    darkPalette.setColor( QPalette::WindowText, QColor( "#f0edff" ) );
-    darkPalette.setColor( QPalette::Base, QColor( "#100726" ) );
-    darkPalette.setColor( QPalette::AlternateBase, QColor( "#1a0b38" ) );
-    darkPalette.setColor( QPalette::ToolTipBase, QColor( "#1a0b38" ) );
-    darkPalette.setColor( QPalette::ToolTipText, QColor( "#f0edff" ) );
-    darkPalette.setColor( QPalette::Text, QColor( "#f0edff" ) );
-    darkPalette.setColor( QPalette::Button, QColor( "#21103d" ) );
-    darkPalette.setColor( QPalette::ButtonText, QColor( "#f0edff" ) );
-    darkPalette.setColor( QPalette::BrightText, QColor( "#ff3fa9" ) );
-    darkPalette.setColor( QPalette::Highlight, QColor( "#bf0c7d" ) );
-    darkPalette.setColor( QPalette::HighlightedText, QColor( "#ffffff" ) );
-    darkPalette.setColor( QPalette::Link, QColor( "#00d6e6" ) );
-    darkPalette.setColor( QPalette::LinkVisited, QColor( "#df1c8d" ) );
-    darkPalette.setColor( QPalette::Light, QColor( "#39245a" ) );
-    darkPalette.setColor( QPalette::Midlight, QColor( "#24133f" ) );
-    darkPalette.setColor( QPalette::Mid, QColor( "#120a24" ) );
-    darkPalette.setColor( QPalette::Dark, QColor( "#090316" ) );
-    darkPalette.setColor( QPalette::Shadow, QColor( "#05010d" ) );
-    darkPalette.setColor( QPalette::Disabled, QPalette::Text, QColor( "#807895" ) );
-    darkPalette.setColor( QPalette::Disabled, QPalette::ButtonText, QColor( "#807895" ) );
+    darkPalette.setColor( QPalette::Window, QColor( "#0B0D17" ) );
+    darkPalette.setColor( QPalette::WindowText, QColor( "#E6EAF8" ) );
+    darkPalette.setColor( QPalette::Base, QColor( "#131626" ) );
+    darkPalette.setColor( QPalette::AlternateBase, QColor( "#1C2033" ) );
+    darkPalette.setColor( QPalette::ToolTipBase, QColor( "#1C2033" ) );
+    darkPalette.setColor( QPalette::ToolTipText, QColor( "#E6EAF8" ) );
+    darkPalette.setColor( QPalette::Text, QColor( "#E6EAF8" ) );
+    darkPalette.setColor( QPalette::Button, QColor( "#131626" ) );
+    darkPalette.setColor( QPalette::ButtonText, QColor( "#E6EAF8" ) );
+    darkPalette.setColor( QPalette::BrightText, QColor( "#F25CFF" ) );
+    darkPalette.setColor( QPalette::Highlight, QColor( "#2A85FF" ) );
+    darkPalette.setColor( QPalette::HighlightedText, QColor( "#080A15" ) );
+    darkPalette.setColor( QPalette::Link, QColor( "#00E5FF" ) );
+    darkPalette.setColor( QPalette::LinkVisited, QColor( "#8C42FF" ) );
+    darkPalette.setColor( QPalette::Light, QColor( "#34304D" ) );
+    darkPalette.setColor( QPalette::Midlight, QColor( "#25213A" ) );
+    darkPalette.setColor( QPalette::Mid, QColor( "#0F1424" ) );
+    darkPalette.setColor( QPalette::Dark, QColor( "#0B0D17" ) );
+    darkPalette.setColor( QPalette::Shadow, QColor( "#0B0D17" ) );
+    darkPalette.setColor( QPalette::Disabled, QPalette::Text, QColor( "#77819B" ) );
+    darkPalette.setColor( QPalette::Disabled, QPalette::ButtonText, QColor( "#77819B" ) );
     QApplication::setPalette( darkPalette );
 
 #ifdef WITH_QML
