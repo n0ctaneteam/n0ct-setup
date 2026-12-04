@@ -131,8 +131,9 @@ public Q_SLOTS:
     /**
      * @brief canNavigateToStep reports whether the sidebar may safely open a step.
      *
-     * Any view step in the same show phase can be opened directly from the
-     * sidebar. Navigation never enters, leaves, or crosses an execution step.
+     * Only steps already reached through the normal Next flow are available;
+     * users may revisit those steps within the current show phase. Navigation
+     * never enters, leaves, or crosses an execution step.
      */
     Q_INVOKABLE bool canNavigateToStep( int index ) const;
 
