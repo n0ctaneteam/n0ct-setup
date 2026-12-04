@@ -21,7 +21,7 @@ OS_ID=
 if [ -r /usr/share/N0ctOS/os-release ]; then
     . /usr/share/N0ctOS/os-release
     OS_ID=${ID:-}
-else [ -r /etc/os-release ]; then
+elif [ -r /etc/os-release ]; then
     . /etc/os-release
     OS_ID=${ID:-}
 fi
