@@ -69,6 +69,7 @@ jobs:
             'usr/lib/n0ct-setup/n0ct-setup-ui'
             'usr/share/icons/hicolor/512x512/apps/n0ct-setup.png'
             'usr/share/n0ct-setup/modules/n0ctosusers.conf'
+            'usr/lib/n0ct-setup/modules/n0ctosusers/libn0ct_setup_viewmodule_n0ctosusers.so'
             'usr/share/n0ct-setup/settings.conf'
             'etc/n0ct-setup/n0ctos/install/settings.conf'
             'etc/n0ct-setup/n0ctos/modify/settings.conf'
