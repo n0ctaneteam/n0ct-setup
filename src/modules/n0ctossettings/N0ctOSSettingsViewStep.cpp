@@ -581,6 +581,7 @@ N0ctOSSettingsViewStep::loadKernels(const QJsonObject& inventory)
             {QStringLiteral("package"), profile.value(QStringLiteral("package")).toString()},
             {QStringLiteral("headersPackage"), profile.value(QStringLiteral("headers_package")).toString()},
             {QStringLiteral("installed"), profile.value(QStringLiteral("installed")).toBool()},
+            {QStringLiteral("running"), profile.value(QStringLiteral("running")).toBool()},
             {QStringLiteral("selected"), m_selectedKernels.contains(id)},
             {QStringLiteral("headersSelected"), m_selectedHeaders.contains(id)}
         });
