@@ -122,8 +122,8 @@ jobs:
             fi
           done
 
-          if ! bsdtar -xOf "$package" 'usr/share/n0ct-setup/modules/finished.conf' | grep -Fq 'restartNowMode: user-unchecked'; then
-            printf '%s\n' 'N0ctOS Finish page must expose an optional, unchecked restart choice.' >&2
+          if ! bsdtar -xOf "$package" 'usr/share/n0ct-setup/modules/finished.conf' | grep -Fq 'restartNowMode: always'; then
+            printf '%s\n' 'N0ctOS Finish page must keep restart enabled and the checkbox non-toggleable.' >&2
             exit 1
           fi
 
