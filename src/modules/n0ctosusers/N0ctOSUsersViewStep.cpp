@@ -340,7 +340,63 @@ N0ctOSUsersViewStep::prettyName() const
 QString
 N0ctOSUsersViewStep::prettyStatus() const
 {
-    return m_statusMessage;
+    QStringList pending;
+
+    for (auto accountChanges = m_changesByUid.cbegin();
+         accountChanges != m_changesByUid.cend(); ++accountChanges)
+    {
+        QString accountLabel = tr("Selected account");
+        for (const QVariant& row : m_accounts)
+        {
+            const QVariantMap account = row.toMap();
+            if (account.value(QStringLiteral("uid")).toInt() == accountChanges.key())
+            {
+                accountLabel = account.value(QStringLiteral("label")).toString();
+                break;
+            }
+        }
+
+        for (auto change = accountChanges->cbegin(); change != accountChanges->cend(); ++change)
+        {
+            QString mimeLabel = change.key();
+            for (const MimeChoice& choice : MIME_CHOICES)
+            {
+                if (mimeLabel == QString::fromLatin1(choice.type))
+                {
+                    mimeLabel = tr(choice.label);
+                    break;
+                }
+            }
+
+            const QString value = !change.value().isValid()
+                    || change.value().isNull()
+                    || change.value().toString().isEmpty()
+                ? tr("Use the system default")
+                : change.value().toString();
+
+            pending.append(tr("%1 — %2: %3")
+                               .arg(accountLabel.toHtmlEscaped(),
+                                    mimeLabel.toHtmlEscaped(),
+                                    value.toHtmlEscaped()));
+        }
+    }
+
+    if (m_accountCreationPending)
+    {
+        pending.append(tr("Create local account %1%2")
+                           .arg(m_pendingUsername.toHtmlEscaped(),
+                                m_pendingAdministrator ? tr(" (administrator)") : QString()));
+    }
+
+    if (pending.isEmpty())
+    {
+        return m_statusMessage;
+    }
+
+    return m_statusMessage + QStringLiteral("<br/><b>")
+        + tr("Pending changes:").toHtmlEscaped()
+        + QStringLiteral("</b><br/>")
+        + pending.join(QStringLiteral("<br/>"));
 }
 
 bool
