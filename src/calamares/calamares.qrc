@@ -7,4 +7,8 @@
         <file alias="calamares-sidebar.qml">calamares-sidebar.qml</file>
         <file alias="calamares-navigation.qml">calamares-navigation.qml</file>
     </qresource>
+    <qresource prefix="/n0ctos">
+        <file alias="PageShell.qml">N0ctOSPageShell.qml</file>
+        <file alias="qmldir">n0ctos-qmldir</file>
+    </qresource>
 </RCC>
