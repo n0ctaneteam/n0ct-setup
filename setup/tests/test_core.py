@@ -970,6 +970,10 @@ class KernelSelectionTests(unittest.TestCase):
                 mode="modify",
             )
 
+    def test_modify_requires_inventory_when_no_kernel_is_selected(self):
+        with self.assertRaisesRegex(ValueError, "at least one kernel"):
+            resolve_kernel_selection([], mode="modify")
+
     def test_rejects_unsupported_kernel_profile_requests(self):
         with self.assertRaisesRegex(ValueError, "unsupported kernel profile"):
             resolve_kernel_selection(add=["linux-custom"], mode="fresh")
