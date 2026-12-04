@@ -53,9 +53,13 @@ jsonStringList(const QJsonValue& value)
 class N0ctOSSettingsApplyJob final : public Calamares::Job
 {
 public:
-    N0ctOSSettingsApplyJob(const QString& executable, const QJsonObject& settingsTemplate)
+    N0ctOSSettingsApplyJob(
+        const QString& executable,
+        const QJsonObject& settingsTemplate,
+        bool installTarget)
         : m_executable(executable)
         , m_template(settingsTemplate)
+        , m_installTarget(installTarget)
     {
     }
 
@@ -93,7 +97,28 @@ public:
                 QObject::tr("The target system refused the temporary settings file."));
         }
 
-        const QStringList command{m_executable, QStringLiteral("apply"), temporaryPath};
+        // The installer runs the backend as root inside the target system.
+        // Do not let a PKEXEC_UID/SUDO_UID inherited from the live ISO cause
+        // the target's authorization layer to resolve a *live* account UID
+        // against the newly installed system's passwd/group database.
+        // Modify mode intentionally retains those markers so the backend can
+        // enforce the administrator-vs-self preference boundary.
+        QStringList command;
+        if (m_installTarget)
+        {
+            command = {
+                QStringLiteral("env"),
+                QStringLiteral("-u"), QStringLiteral("PKEXEC_UID"),
+                QStringLiteral("-u"), QStringLiteral("SUDO_UID"),
+                m_executable,
+                QStringLiteral("apply"),
+                temporaryPath
+            };
+        }
+        else
+        {
+            command = {m_executable, QStringLiteral("apply"), temporaryPath};
+        }
         const auto result = system->targetEnvCommand(
             command, QString(), QString(), std::chrono::seconds(600));
         system->removeTargetFile(temporaryPath);
@@ -108,6 +133,7 @@ public:
 private:
     QString m_executable;
     QJsonObject m_template;
+    bool m_installTarget = false;
 };
 } // namespace
 
@@ -289,7 +315,8 @@ N0ctOSSettingsViewStep::jobs() const
         return {};
     }
 
-    return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(m_setupExecutable, buildTemplate()))};
+    return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
+        m_setupExecutable, buildTemplate(), m_mode == QStringLiteral("install")))};
 }
 
 void
