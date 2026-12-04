@@ -114,15 +114,16 @@ Item {
                 }
             }
 
-            Label {
-                anchors.centerIn: parent
-                visible: summaryList.count === 0
-                width: parent.width - 40
-                text: "No setup steps have reported pending changes. Return to the previous pages and review your selections."
-                color: root.muted
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignHCenter
-            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: summaryList.count === 0
+            text: "No setup steps have reported pending changes. Return to the previous pages and review your selections."
+            color: root.muted
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
         }
     }
 }
