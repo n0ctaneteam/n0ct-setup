@@ -78,15 +78,23 @@ def detect_kernels(
     package_db_available, package_rows = _run_query(runner, ["pacman", "-Qq"])
     installed_packages = set(package_rows) if package_db_available else set()
 
+    module_package_owners = {}
+    if package_db_available:
+        for module_release in module_releases:
+            module_dir = module_root / module_release
+            owner_query_ok, owner_rows = _run_query(
+                runner,
+                ["pacman", "-Qqo", str(module_dir)],
+            )
+            if owner_query_ok and owner_rows:
+                module_package_owners[module_release] = owner_rows[0]
+
     running_module_dir = module_root / running_release
-    running_package_owner = None
-    if running_module_dir.is_dir():
-        owner_query_ok, owner_rows = _run_query(
-            runner,
-            ["pacman", "-Qqo", str(running_module_dir)],
-        )
-        if owner_query_ok and owner_rows:
-            running_package_owner = owner_rows[0]
+    running_package_owner = module_package_owners.get(running_release)
+    known_kernel_packages = {profile["package"] for profile in KERNEL_PROFILES}
+    additional_installed_kernels = sorted(
+        set(module_package_owners.values()) - known_kernel_packages
+    )
 
     profiles = []
     for profile in KERNEL_PROFILES:
@@ -106,6 +114,7 @@ def detect_kernels(
         "running_module_directory_present": running_module_dir.is_dir(),
         "module_releases": module_releases,
         "package_database_available": package_db_available,
+        "additional_installed_kernels": additional_installed_kernels,
         "profiles": profiles,
         "default_for_fresh_install": DEFAULT_KERNEL,
         "selection_policy": {
