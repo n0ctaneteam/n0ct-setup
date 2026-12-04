@@ -70,6 +70,10 @@ jobs:
             'usr/share/icons/hicolor/512x512/apps/n0ct-setup.png'
             'usr/share/n0ct-setup/modules/n0ctosusers.conf'
             'usr/share/n0ct-setup/settings.conf'
+            'usr/share/n0ct-setup/branding/default/branding.desc'
+            'usr/share/n0ct-setup/branding/default/stylesheet.qss'
+            'usr/share/n0ct-setup/branding/default/show.qml'
+            'usr/lib/n0ct-setup/modules/n0ctosusers/module.desc'
             'etc/n0ct-setup/n0ctos/install/settings.conf'
             'etc/n0ct-setup/n0ctos/modify/settings.conf'
             'etc/n0ct-setup/n0ctos/modify-user/settings.conf'
@@ -107,6 +111,35 @@ jobs:
             printf '%s\n' 'n0ct-setup must not conflict with, replace, or provide calamares.' >&2
             exit 1
           fi
+
+          # The N0ctOS Modify profiles must actually schedule the custom
+          # accounts/default-applications page; package presence alone is
+          # not enough to prove that the settings sequence can reach it.
+          for profile in \
+            'etc/n0ct-setup/n0ctos/modify/settings.conf' \
+            'etc/n0ct-setup/n0ctos/modify-user/settings.conf'; do
+            if ! bsdtar -xOf "$package" "$profile" | grep -Eq '^[[:space:]]*-[[:space:]]*n0ctosusers[[:space:]]*
+
+          # Install the built package through pacman to validate its package
+          # metadata and dependency closure in an Arch environment.
+          pacman -U --noconfirm "$package"
+          pacman -Q n0ct-setup
+          test -x /usr/bin/n0ct-setup
+          test -x /usr/bin/n0ct-setup-ui
+          test -x /usr/lib/n0ct-setup/n0ct-setup-ui
+
+      - name: Upload Arch package
+        uses: actions/upload-artifact@v4
+        with:
+          name: n0ct-setup-arch-package
+          path: dist/n0ct-setup-[0-9]*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 7
+; then
+              printf 'N0ctOS Modify profile does not schedule n0ctosusers: %s\n' "$profile" >&2
+              exit 1
+            fi
+          done
 
           printf 'Verified isolated package payload: %s\n' "$package"
 
