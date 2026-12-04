@@ -10,6 +10,7 @@ from .account_ops import available_shells, create_local_account
 from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
+from .kernels import detect_kernels
 from .paths import SCHEMA_DIR
 from .startup import run_startup
 from .store import ConfigStore
@@ -27,6 +28,7 @@ def _schemas() -> dict:
         "preferences": root / "preferences.schema.json",
         "template": root / "template.schema.json",
         "hardware": root / "hardware.schema.json",
+        "kernels": root / "kernels.schema.json",
     }
 
 
@@ -49,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     catalog.add_argument("--json", action="store_true", required=True)
 
     schema = commands.add_parser("schema", help="export a JSON schema")
-    schema.add_argument("kind", choices=("system", "preferences", "template", "hardware"))
+    schema.add_argument("kind", choices=("system", "preferences", "template", "hardware", "kernels"))
     schema.add_argument("--json", action="store_true", required=True)
 
     validate = commands.add_parser("validate", help="validate a configuration template")
@@ -82,8 +84,8 @@ def build_parser() -> argparse.ArgumentParser:
     create_user.add_argument("--administrator", action="store_true")
     create_user.add_argument("--json", action="store_true", required=True)
 
-    detect = commands.add_parser("detect", help="read hardware inventory and recommendations")
-    detect.add_argument("kind", nargs="?", choices=("hardware",), default="hardware")
+    detect = commands.add_parser("detect", help="inspect hardware or installed kernel state")
+    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels"), default="hardware")
     detect.add_argument("--json", action="store_true", required=True)
 
     commands.add_parser("configure", help="show CLI configuration capabilities")
@@ -151,7 +153,8 @@ def main(argv: list[str] | None = None) -> int:
             _emit(result, True)
             return 0
         if args.command == "detect":
-            _emit(detect_hardware(), True)
+            result = detect_hardware() if args.kind == "hardware" else detect_kernels()
+            _emit(result, True)
             return 0
         if args.command == "accounts":
             result = list_accessible_accounts()
