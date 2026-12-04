@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="N0ctOS configuration and deployment engine",
         epilog=(
             "Custom keybinding editing is not available in the CLI; "
-            "use the Calamares graphical configurator. A validated template "
+            "use the N0ct Setup UI graphical configurator. A validated template "
             "created by that frontend can still be applied here."
         ),
     )
@@ -183,10 +183,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "configure":
             print("Guided CLI selectors are part of the next implementation phase.")
-            print("Custom keybinding editing requires the Calamares graphical configurator.")
+            print("Custom keybinding editing requires the N0ct Setup UI graphical configurator.")
             return 0
         parser.print_help()
-        print("\nCustom keybinding editing requires the Calamares graphical configurator.")
+        print("\nCustom keybinding editing requires the N0ct Setup UI graphical configurator.")
         return 0
     except subprocess.CalledProcessError as exc:
         print(f"n0ct-setup: external operation failed with exit status {exc.returncode}", file=sys.stderr)
