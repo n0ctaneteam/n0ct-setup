@@ -143,31 +143,6 @@ N0ctOSSettingsViewStep::prettyStatus() const
     }
 
     QStringList descriptions;
-    for (auto it = m_selectedSelections.cbegin(); it != m_selectedSelections.cend(); ++it)
-    {
-        const QStringList original = m_originalSelections.value(it.key());
-        for (const QString& option : it.value())
-        {
-            if (!original.contains(option))
-            {
-                descriptions.append(tr("Add %1").arg(humanize(option).toHtmlEscaped()));
-            }
-        }
-        for (const QString& option : original)
-        {
-            if (!it.value().contains(option))
-            {
-                descriptions.append(tr("Remove %1").arg(humanize(option).toHtmlEscaped()));
-            }
-        }
-    }
-
-    if (descriptions.isEmpty())
-    {
-        descriptions.append(tr("No catalogue-backed component changes are selected."));
-    }
-
-    descriptions.append(tr("Configuration profile: %1.").arg(humanize(m_profile).toHtmlEscaped()));
     descriptions.append(tr("Hardware driver mode: %1.").arg(humanize(m_hardwareMode).toHtmlEscaped()));
 
     for (const QVariant& domainValue : m_domainRows)
@@ -196,6 +171,14 @@ N0ctOSSettingsViewStep::prettyStatus() const
             }
         }
     }
+
+    if (descriptions.isEmpty())
+    {
+        descriptions.append(tr("No catalogue-backed component changes are selected."));
+    }
+
+    descriptions.append(tr("Configuration profile: %1.").arg(humanize(m_profile).toHtmlEscaped()));
+    descriptions.append(tr("Hardware driver mode: %1.").arg(humanize(m_hardwareMode).toHtmlEscaped()));
 
     QStringList kernelAdds;
     QStringList kernelRemoves;
