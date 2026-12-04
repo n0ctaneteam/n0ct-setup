@@ -114,13 +114,35 @@ jobs:
             exit 1
           fi
 
-          # Install and administrator Modify share the N0ctOS system settings page.
+          # Install and administrator Modify must expose the same individual pages.
+          settings_pages=(
+            'n0ctosusers@apps'
+            'n0ctossettings@accounts'
+            'n0ctossettings@drivers'
+            'n0ctossettings@updates'
+            'n0ctossettings@environments'
+            'n0ctossettings@power'
+            'n0ctossettings@sessions'
+            'n0ctossettings@swap'
+            'n0ctossettings@advanced'
+          )
           for profile in "etc/n0ct-setup/n0ctos/install/settings.conf" "etc/n0ct-setup/n0ctos/modify/settings.conf"; do
-            if ! bsdtar -xOf "$package" "$profile" | grep -Fq 'n0ctossettings'; then
-              printf 'N0ctOS profile does not schedule n0ctossettings: %s\n' "$profile" >&2
-              exit 1
-            fi
+            profile_config="$(bsdtar -xOf "$package" "$profile")"
+            for page in "${settings_pages[@]}"; do
+              if ! grep -Fq -- "- $page" <<< "$profile_config"; then
+                printf 'N0ctOS profile is missing page %s: %s\n' "$page" "$profile" >&2
+                exit 1
+              fi
+            done
           done
+
+          # The shared page shell is compiled into the standalone UI resources.
+          if ! grep -Fq 'N0ctOSPageShell.qml' "$GITHUB_WORKSPACE/src/calamares/calamares.qrc"; then
+            printf '%s\n' 'The shared N0ctOS page shell is not registered in the UI resources.' >&2
+            exit 1
+          fi
+          test -f "$GITHUB_WORKSPACE/src/calamares/N0ctOSPageShell.qml"
+          test -f "$GITHUB_WORKSPACE/src/calamares/n0ctos-qmldir"
 
           if ! bsdtar -xOf "$package" 'usr/share/n0ct-setup/modules/finished.conf' | grep -Fq 'restartNowMode: always'; then
             printf '%s\n' 'N0ctOS Finish page must keep restart enabled and the checkbox non-toggleable.' >&2
