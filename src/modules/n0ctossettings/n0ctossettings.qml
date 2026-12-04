@@ -245,6 +245,28 @@ Item {
                         }
                     }
 
+                    Repeater {
+                        model: config.hardwareRecommendations
+                        delegate: Label {
+                            Layout.fillWidth: true
+                            text: modelData.profile + " · " + modelData.reason
+                            color: modelData.manual_review_required ? root.pink : root.cyan
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: {
+                            var microcode = config.hardwareSummary.microcodeRecommendation || {}
+                            return microcode.package
+                                ? "CPU microcode recommendation: " + microcode.package
+                                : "No CPU microcode recommendation could be determined."
+                        }
+                        color: root.mutedColor
+                        wrapMode: Text.WordWrap
+                    }
+
                     Label {
                         Layout.fillWidth: true
                         text: config.hardwareMode === "auto"
