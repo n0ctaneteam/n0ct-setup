@@ -8,8 +8,8 @@
  *
  */
 
-import io.calamares.core 1.0
-import io.calamares.ui 1.0
+import io.n0ctos.setup.core 1.0
+import io.n0ctos.setup.ui 1.0
 
 import QtQuick 2.10
 import QtQuick.Controls 2.10
@@ -40,7 +40,7 @@ Page {
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width
         height: parent.height / 1.28
-        // Network is in io.calamares.core
+        // Network is in io.n0ctos.setup.core
         source: Network.hasInternet ? "Map.qml" : "Offline.qml"
     }
 
