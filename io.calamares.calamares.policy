@@ -7,19 +7,19 @@
 "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
 
- <vendor>Calamares</vendor>
- <vendor_url>https://calamares.io/</vendor_url>
+ <vendor>N0ctOS</vendor>
+ <vendor_url>https://n0ctaneteam.github.io/</vendor_url>
 
- <action id="io.calamares.calamares.pkexec.run">
-    <description>Run Installer</description>
-    <message>Authentication is required to run the installation program</message>
+ <action id="org.n0ctos.setup.pkexec.run">
+    <description>Run N0ctOS Setup</description>
+    <message>Authentication is required to install or modify N0ctOS</message>
     <icon_name>drive-harddisk</icon_name>
     <defaults>
      <allow_any>no</allow_any>
      <allow_inactive>no</allow_inactive>
      <allow_active>auth_admin</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/calamares</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/n0ct-setup/n0ct-setup-ui</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
  </action>
 </policyconfig>
