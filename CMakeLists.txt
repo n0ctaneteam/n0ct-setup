@@ -753,15 +753,15 @@ endif()
 # parses the module sequence, so the chroot policy is fixed for the entire run.
 install(
     FILES "${CMAKE_CURRENT_SOURCE_DIR}/configs/install/settings.conf"
-    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/calamares/n0ctos/install"
+    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/n0ct-setup/n0ctos/install"
 )
 install(
     FILES "${CMAKE_CURRENT_SOURCE_DIR}/configs/modify/settings.conf"
-    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/calamares/n0ctos/modify"
+    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/n0ct-setup/n0ctos/modify"
 )
 install(
     FILES "${CMAKE_CURRENT_SOURCE_DIR}/configs/modify-user/settings.conf"
-    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/calamares/n0ctos/modify-user"
+    DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/n0ct-setup/n0ctos/modify-user"
 )
 
 ### Uninstall
