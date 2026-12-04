@@ -207,7 +207,7 @@ Branding::Branding( const QString& brandingFilePath, QObject* parent, qreal devi
     , m_welcomeExpandingLogo( true )
     , m_devicePixelRatio( devicePixelRatio )
 {
-    cDebug() << "Using Calamares branding file at" << brandingFilePath;
+    cDebug() << "Using N0ct Setup branding file at" << brandingFilePath;
 
     QDir componentDir( componentDirectory() );
     if ( !componentDir.exists() )
