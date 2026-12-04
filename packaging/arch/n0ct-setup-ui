@@ -46,6 +46,10 @@ XHOST="$(command -v xhost)" || {
 # preserves DISPLAY and XAUTHORITY, but XWayland also needs a root ACL entry.
 # Grant root access only for this launch, then revoke it on every exit path.
 DISPLAY_ACCESS_GRANTED=0
+if [ -z "${DISPLAY:-}" ]; then
+    printf '%s\\n' "n0ct-setup-ui: privileged graphical setup currently requires an XWayland DISPLAY." >&2
+    exit 1
+fi
 if [ -n "${DISPLAY:-}" ]; then
     if "$XHOST" +SI:localuser:root >/dev/null 2>&1; then
         DISPLAY_ACCESS_GRANTED=1
