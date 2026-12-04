@@ -60,6 +60,29 @@ This prevents a non-admin user from gaining cross-account preference access
 merely because N0ct Setup UI or n0ct-setup was elevated for a privileged operation.
 Administrators can still select other local accounts.
 
+## Operating-system detection and UI style
+
+N0ct Setup checks the N0ctOS product identity in
+`/usr/share/N0ctOS/os-release` first, then falls back to
+`/etc/os-release` and `/usr/lib/os-release`. This is intentional for an
+Arch-derived N0ctOS system: the base distribution's `/etc/os-release` may
+still identify the system as Arch while the product identity is maintained
+separately.
+
+The supported product IDs are:
+
+- `n0ctos-iso`: use the fresh-install profile.
+- `n0ctos`: show the administrator Install/Modify selector, or use the
+  self-only Modify profile for an unprivileged caller.
+
+The startup log reports the detected ID, source file and selected settings
+profile. If the profile is missing or unreadable, startup fails with the
+exact profile path instead of silently loading the generic fallback.
+
+The application forces Qt Fusion for both Qt Widgets and Qt Quick Controls.
+The N0ctOS branding stylesheet is then applied over that base style. This
+prevents the host desktop's Qt theme from changing the installer controls.
+
 ## Unprivileged self-only Modify mode
 
 On an installed N0ctOS system, a caller who is not authorized to manage
