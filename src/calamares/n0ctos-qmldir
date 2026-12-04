@@ -1,2 +1,1 @@
-module N0ctOS.UI
-PageShell 1.0 PageShell.qml
+PageShell PageShell.qml
