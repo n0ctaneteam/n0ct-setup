@@ -8,6 +8,8 @@ from pathlib import Path
 import platform
 import subprocess
 
+from .catalog import CONFIG
+
 
 KERNEL_PROFILES = (
     {
@@ -32,7 +34,7 @@ KERNEL_PROFILES = (
     },
 )
 KERNEL_IDS = frozenset(profile["id"] for profile in KERNEL_PROFILES)
-DEFAULT_KERNEL = "linux-zen"
+DEFAULT_KERNEL = CONFIG["domains"]["kernels"]["default"][0]
 
 
 def _run_query(runner, command: list[str]) -> tuple[bool, list[str]]:
@@ -170,7 +172,7 @@ def resolve_kernel_selection(
         if item not in final:
             final.append(item)
 
-    if (installed or add or remove or default_applied) and not final:
+    if not final:
         raise ValueError("at least one kernel must remain selected")
 
     warnings = []
