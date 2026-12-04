@@ -944,7 +944,7 @@ N0ctOSUsersViewStep::scanAvailableApplications()
     QMap<QString, QString> entries;
     m_applicationPaths.clear();
 
-    auto readDirectory = [&entries](const QString& directory)
+    auto readDirectory = [this, &entries](const QString& directory)
     {
         QDir dir(directory);
         const QFileInfoList files = dir.entryInfoList(
