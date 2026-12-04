@@ -403,6 +403,34 @@ ViewManager::next()
     {
         const auto* const settings = Calamares::Settings::instance();
 
+        // The sidebar may open any page directly, but this must not allow an
+        // incomplete install/setup to be started from Summary. Check every
+        // page in this show phase at the point of no return and return to the
+        // first page that still requires input.
+        if ( stepIsExecute( m_steps, m_currentStep + 1 ) )
+        {
+            int phaseStart = m_currentStep;
+            while ( phaseStart > 0 && !stepIsExecute( m_steps, phaseStart - 1 ) )
+            {
+                --phaseStart;
+            }
+
+            for ( int i = phaseStart; i <= m_currentStep; ++i )
+            {
+                const auto* candidate = m_steps.at( i );
+                if ( !candidate || !candidate->isAtEnd() || !candidate->isNextEnabled() )
+                {
+                    if ( i != m_currentStep )
+                    {
+                        cWarning() << "Cannot start execution; returning to incomplete view step"
+                                   << i << candidate->prettyName();
+                        navigateToStep( i );
+                    }
+                    return;
+                }
+            }
+        }
+
         // Special case when the user clicks next on the very last page in a view phase
         // and right before switching to an execution phase.
         // Depending on Calamares::Settings, we show an "are you sure" prompt or not.
