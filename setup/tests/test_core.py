@@ -443,7 +443,7 @@ class AccountOperationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             sudoers_file = Path(temporary) / "sudoers.d" / "10-n0ctos-admins"
             _ensure_admin_sudoers(sudoers_file)
-            self.assertEqual(sudoers_file.read_text(), "%wheel ALL=(ALL) ALL\\n")
+            self.assertEqual(sudoers_file.read_text(), "%wheel ALL=(ALL) ALL\n")
             self.assertEqual(sudoers_file.stat().st_mode & 0o777, 0o440)
 
     def test_delete_account_refuses_current_user(self):
