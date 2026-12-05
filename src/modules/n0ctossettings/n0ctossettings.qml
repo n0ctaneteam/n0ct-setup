@@ -544,7 +544,7 @@ N0ctUI.PageShell {
 
             Label {
                 Layout.fillWidth: true
-                text: "This page detects hardware and saves the driver-selection policy. Driver installation, removal and update actions remain disabled until N0ctOS ships reviewed n0ct-patch mappings for each supported device and kernel."
+                text: "This page detects hardware and records the driver-selection policy. It is written by the final system-settings apply job. Driver installation, removal and update actions remain disabled until N0ctOS ships reviewed n0ct-patch mappings for each supported device and kernel."
                 color: page.mutedColor
                 font.pixelSize: 10
                 wrapMode: Text.WordWrap
