@@ -893,6 +893,138 @@ class DomainResolverTests(unittest.TestCase):
             validate_template(template, catalog=self.catalog())
 
 
+class SharedEnvironmentResolverTests(unittest.TestCase):
+    @staticmethod
+    def catalog():
+        return {
+            "domains": {
+                "environments": {
+                    "scope": "system",
+                    "selection": "multiple",
+                    "options": {
+                        "vscode-core": {
+                            "shared_id": "editor-vscode",
+                            "patches": {
+                                "add": ["development/shared/vscode.add.yaml"],
+                                "remove": ["development/shared/vscode.remove.yaml"],
+                            },
+                        },
+                        "vscode-rust": {
+                            "shared_id": "editor-vscode",
+                            "patches": {
+                                "add": ["development/shared/vscode.add.yaml"],
+                                "remove": ["development/shared/vscode.remove.yaml"],
+                            },
+                        },
+                    },
+                },
+            },
+        }
+
+    def test_second_profile_reuses_existing_shared_component(self):
+        result = resolve_selections(
+            {"environments": ["vscode-rust"]},
+            {},
+            installed={"environments": ["vscode-core"]},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(result["add"], {"environments": ["vscode-rust"]})
+        self.assertEqual(result["patches"], [])
+
+    def test_removing_one_owner_keeps_shared_component_installed(self):
+        result = resolve_selections(
+            {},
+            {"environments": ["vscode-core"]},
+            installed={"environments": ["vscode-core", "vscode-rust"]},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(result["remove"], {"environments": ["vscode-core"]})
+        self.assertEqual(result["patches"], [])
+
+    def test_last_owner_removal_runs_one_shared_remove_patch(self):
+        result = resolve_selections(
+            {},
+            {"environments": ["vscode-core", "vscode-rust"]},
+            installed={"environments": ["vscode-core", "vscode-rust"]},
+            catalog=self.catalog(),
+        )
+        self.assertEqual(
+            result["patches"],
+            ["development/shared/vscode.remove.yaml"],
+        )
+
+
+class EnvironmentSettingsPersistenceTests(unittest.TestCase):
+    def test_environment_settings_replace_snapshot_and_preserve_other_settings(self):
+        initial = empty_system_config()
+        initial["settings"] = {
+            "environments": {
+                "development.rust": {"channel": "nightly", "install-docs": True},
+            },
+            "unrelated": {"keep": True},
+        }
+
+        class Store:
+            def __init__(self):
+                self.value = initial
+
+            def load_system(self):
+                return self.value, True
+
+            def save_system(self, value):
+                self.value = value
+
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {
+                "settings": {
+                    "environments": {
+                        "development.rust": {"channel": "stable"},
+                    },
+                },
+            },
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"):
+            apply_template(template, store=store)
+
+        self.assertEqual(
+            store.value["settings"]["environments"],
+            {"development.rust": {"channel": "stable"}},
+        )
+        self.assertEqual(store.value["settings"]["unrelated"], {"keep": True})
+
+    def test_empty_environment_settings_snapshot_removes_previous_profile_settings(self):
+        initial = empty_system_config()
+        initial["settings"] = {
+            "environments": {"development.python": {"preferred-env-tool": "poetry"}},
+            "unrelated": {"keep": True},
+        }
+
+        class Store:
+            def __init__(self):
+                self.value = initial
+
+            def load_system(self):
+                return self.value, True
+
+            def save_system(self, value):
+                self.value = value
+
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {"settings": {"environments": {}}},
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"):
+            apply_template(template, store=store)
+
+        self.assertEqual(store.value["settings"]["environments"], {})
+        self.assertEqual(store.value["settings"]["unrelated"], {"keep": True})
+
+
 class StartupTests(unittest.TestCase):
     def test_startup_merges_system_defaults_with_user_overrides(self):
         context = UserContext(uid=1000, gid=1000, home=Path("/home/test"))
