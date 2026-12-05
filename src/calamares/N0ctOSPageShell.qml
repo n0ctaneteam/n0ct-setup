@@ -2,7 +2,7 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 
-Item {
+Control {
     id: root
 
     property string title: ""
@@ -24,57 +24,74 @@ Item {
 
     implicitWidth: 900
     implicitHeight: 640
+    padding: 0
 
-    Rectangle {
-        anchors.fill: parent
+    palette.window: backgroundColor
+    palette.windowText: textColor
+    palette.base: surfaceColor
+    palette.alternateBase: "#191E31"
+    palette.text: textColor
+    palette.button: "#1A1E32"
+    palette.buttonText: textColor
+    palette.highlight: highlightColor
+    palette.highlightedText: highlightTextColor
+    palette.light: "#34304D"
+    palette.midlight: "#25213A"
+    palette.mid: "#34304D"
+    palette.dark: backgroundColor
+    palette.shadow: backgroundColor
+    palette.toolTipBase: "#191E31"
+    palette.toolTipText: textColor
+
+    background: Rectangle {
         color: root.backgroundColor
     }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 2
-        spacing: 14
+        spacing: 10
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 104
-            radius: 18
+            Layout.preferredHeight: 78
+            radius: 14
             color: root.surfaceColor
             border.width: 1
             border.color: root.borderColor
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 22
-                spacing: 18
+                anchors.leftMargin: 16
+                anchors.rightMargin: 18
+                spacing: 13
 
                 Rectangle {
-                    Layout.preferredWidth: 66
-                    Layout.preferredHeight: 66
-                    radius: 17
-                    color: "#25213A"
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
+                    radius: 13
+                    color: "#211D34"
                     border.width: 1
-                    border.color: root.secondaryColor
+                    border.color: "#51416B"
 
                     Label {
                         anchors.centerIn: parent
                         text: root.iconText
                         color: root.accentColor
-                        font.pixelSize: 30
+                        font.pixelSize: 23
                         font.weight: Font.DemiBold
                     }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 5
+                    spacing: 3
 
                     Label {
                         Layout.fillWidth: true
                         text: root.title
                         color: root.textColor
-                        font.pixelSize: 25
+                        font.pixelSize: 21
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
@@ -83,7 +100,7 @@ Item {
                         Layout.fillWidth: true
                         text: root.subtitle
                         color: root.mutedColor
-                        font.pixelSize: 13
+                        font.pixelSize: 11
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -93,20 +110,42 @@ Item {
         }
 
         Rectangle {
+            id: contentSurface
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 18
+            radius: 16
             color: root.surfaceColor
             border.width: 1
-            border.color: root.borderColor
+            border.color: "#654477"
             clip: true
+
+            Canvas {
+                id: radialGlow
+                anchors.fill: parent
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    const cx = width * 0.5
+                    const cy = height * 0.42
+                    const radius = Math.max(width, height) * 0.88
+                    const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius)
+                    gradient.addColorStop(0, "rgba(242, 92, 255, 0.015)")
+                    gradient.addColorStop(0.62, "rgba(242, 92, 255, 0.075)")
+                    gradient.addColorStop(1, "rgba(242, 92, 255, 0.19)")
+                    ctx.fillStyle = gradient
+                    ctx.fillRect(0, 0, width, height)
+                }
+            }
 
             Item {
                 id: contentHost
                 anchors.fill: parent
-                anchors.margins: 18
+                anchors.margins: 15
                 clip: true
             }
         }
     }
+
+    onWidthChanged: radialGlow.requestPaint()
+    onHeightChanged: radialGlow.requestPaint()
 }
