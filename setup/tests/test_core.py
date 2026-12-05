@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from n0ct_setup.account_ops import _ensure_admin_sudoers, available_shells, create_local_account, delete_local_account, update_local_account
+from n0ct_setup.account_ops import _ensure_admin_sudoers, _ensure_default_groups, available_shells, create_local_account, delete_local_account, update_local_account
 from n0ct_setup.catalog import export_catalog
 from n0ct_setup.engine import apply_template
 from n0ct_setup.resolver import resolve_selections
@@ -324,8 +324,8 @@ class AccountOperationTests(unittest.TestCase):
                 "n0ct_setup.account_ops.shutil.which",
                 side_effect=lambda command: f"/usr/bin/{command}",
             ), patch("n0ct_setup.account_ops.os.chmod"), patch(
-                "n0ct_setup.account_ops._ensure_admin_sudoers"
-            ):
+                "n0ct_setup.account_ops._ensure_default_groups"
+            ), patch("n0ct_setup.account_ops._ensure_admin_sudoers"):
                 result = create_local_account(
                     "newuser",
                     "New User",
@@ -367,8 +367,8 @@ class AccountOperationTests(unittest.TestCase):
             ), patch(
                 "n0ct_setup.account_ops.shutil.which",
                 side_effect=lambda command: f"/usr/bin/{command}",
-            ), patch("n0ct_setup.account_ops.grp.getgrnam", side_effect=KeyError), patch(
-                "n0ct_setup.account_ops.os.chmod"
+            ), patch("n0ct_setup.account_ops.os.chmod"), patch(
+                "n0ct_setup.account_ops._ensure_default_groups"
             ):
                 with self.assertRaisesRegex(RuntimeError, "account setup failed; the newly created account was removed"):
                     create_local_account(
@@ -438,6 +438,41 @@ class AccountOperationTests(unittest.TestCase):
             with self.assertRaisesRegex(PermissionError, "admin required"):
                 update_local_account(2201, administrator=True)
 
+
+
+    def test_default_groups_are_created_like_calamares_users_module(self):
+        existing = {"users"}
+        calls = []
+
+        def get_group(name):
+            if name in existing:
+                return SimpleNamespace(gr_gid=100)
+            raise KeyError(name)
+
+        def fake_runner(command, **kwargs):
+            calls.append(command)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with patch("n0ct_setup.account_ops.grp.getgrnam", side_effect=get_group), patch(
+            "n0ct_setup.account_ops.shutil.which", return_value="/usr/bin/groupadd"
+        ):
+            _ensure_default_groups(fake_runner)
+
+        created = {command[-1]: command for command in calls}
+        self.assertEqual(
+            set(created),
+            {"lp", "video", "network", "storage", "wheel", "audio", "nopasswdlogin"},
+        )
+        self.assertIn("--system", created["wheel"])
+        self.assertIn("--system", created["nopasswdlogin"])
+        self.assertNotIn("--system", created["lp"])
+
+    def test_default_groups_require_the_users_group_to_exist(self):
+        with patch("n0ct_setup.account_ops.grp.getgrnam", side_effect=KeyError), patch(
+            "n0ct_setup.account_ops.shutil.which", return_value="/usr/bin/groupadd"
+        ):
+            with self.assertRaisesRegex(RuntimeError, "required system group users is missing"):
+                _ensure_default_groups(runner=lambda *_args, **_kwargs: None)
 
     def test_default_sudoers_policy_is_safe_and_read_only(self):
         with tempfile.TemporaryDirectory() as temporary:
