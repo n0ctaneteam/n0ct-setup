@@ -100,7 +100,9 @@ def _conservation_control(sys_root: Path, battery_path: Path) -> dict:
     # is a firmware-defined conservation mode; it is not an arbitrary limit.
     available_types = _read(battery_path / "charge_types").replace("[", "").replace("]", "").split()
     if "Long_Life" in available_types and "Standard" in available_types and (battery_path / "charge_type").is_file():
-        current = _read(battery_path / "charge_type").strip("[]")
+        current_value = _read(battery_path / "charge_type")
+        active = re.search(r"\\[([^]]+)\\]", current_value)
+        current = active.group(1) if active else current_value.split()[0] if current_value else ""
         return {
             "supported": True,
             "control": "charge_type",

@@ -113,7 +113,7 @@ class PowerInventoryTests(unittest.TestCase):
             types = battery / "charge_types"
             types.write_text("[Standard] Long_Life")
             active_type = battery / "charge_type"
-            active_type.write_text("Standard")
+            active_type.write_text("[Standard] Long_Life")
 
             detected = detect_power(sys_root=root, runner=self._runner)
             self.assertTrue(detected["batteries"][0]["conservation_supported"])
