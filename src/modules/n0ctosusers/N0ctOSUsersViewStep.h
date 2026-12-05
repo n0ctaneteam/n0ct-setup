@@ -23,6 +23,7 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
     Q_OBJECT
 
     Q_PROPERTY(QVariantList accounts READ accounts NOTIFY accountsChanged)
+    Q_PROPERTY(QVariantMap selectedAccount READ selectedAccount NOTIFY selectedAccountChanged)
     Q_PROPERTY(QString pageId READ pageId NOTIFY pageChanged)
     Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
     Q_PROPERTY(QString pageSubtitle READ pageSubtitle NOTIFY pageChanged)
@@ -56,6 +57,7 @@ public:
     void setConfigurationMap(const QVariantMap& configurationMap) override;
 
     QVariantList accounts() const { return m_accounts; }
+    QVariantMap selectedAccount() const;
     QVariantList availableApplications() const { return m_availableApplications; }
     QVariantList availableShells() const { return m_availableShells; }
     bool accountCreationPending() const { return m_accountCreationPending; }
@@ -77,6 +79,10 @@ public:
     Q_INVOKABLE void clearDefaultApplication(const QString& mimeType);
     Q_INVOKABLE bool openAppManager();
     Q_INVOKABLE void reloadAccounts();
+    Q_INVOKABLE bool applyPreferences();
+    Q_INVOKABLE bool applyAccountChanges(
+        const QString& fullName, const QString& shell, const QString& password, bool administrator);
+    Q_INVOKABLE bool deleteSelectedAccount();
     Q_INVOKABLE bool queueAccountCreation(
         const QString& username,
         const QString& fullName,
@@ -102,6 +108,7 @@ Q_SIGNALS:
 private:
     bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
     void loadSelectedPreferences();
+    void loadAvailableShells();
     void scanAvailableApplications();
     void rebuildPreferenceRows();
     void setStatus(const QString& message, bool ready);
@@ -124,6 +131,7 @@ private:
     bool m_pendingAdministrator = false;
     bool m_installMode = false;
     bool m_accountCreationPending = false;
+    bool m_preferencesApplyRequested = false;
     mutable bool m_accountCreationJobCreated = false;
     int m_selectedUid = -1;
     bool m_canManageOthers = false;
