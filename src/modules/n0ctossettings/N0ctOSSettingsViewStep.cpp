@@ -201,6 +201,15 @@ N0ctOSSettingsViewStep::prettyName() const
 QString
 N0ctOSSettingsViewStep::prettyStatus() const
 {
+    if (m_pageId == QStringLiteral("drivers"))
+    {
+        if (!m_ready)
+        {
+            return tr("Hardware inventory could not be loaded.");
+        }
+        return tr("Hardware inventory loaded. Driver policy: %1. Driver packages still require reviewed N0ctOS patch mappings.")
+            .arg(m_hardwareMode == QStringLiteral("auto") ? tr("automatic recommendations") : tr("manual review"));
+    }
     if (m_pageId != QStringLiteral("advanced"))
     {
         return tr("To be added.");
@@ -362,13 +371,22 @@ N0ctOSSettingsViewStep::isAtEnd() const
 Calamares::JobList
 N0ctOSSettingsViewStep::jobs() const
 {
-    if (m_pageId != QStringLiteral("advanced") || !m_ready)
+    if (!m_ready)
     {
         return {};
     }
 
-    return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
-        m_setupExecutable, buildTemplate(), m_mode == QStringLiteral("install")))};
+    if (m_pageId == QStringLiteral("drivers"))
+    {
+        return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
+            m_setupExecutable, buildHardwareTemplate(), m_mode == QStringLiteral("install")))};
+    }
+    if (m_pageId == QStringLiteral("advanced"))
+    {
+        return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
+            m_setupExecutable, buildTemplate(), m_mode == QStringLiteral("install")))};
+    }
+    return {};
 }
 
 void
@@ -388,12 +406,13 @@ N0ctOSSettingsViewStep::setConfigurationMap(const QVariantMap& configurationMap)
     }
     emit pageChanged();
 
-    // Only Advanced owns the system-settings backend and apply job. The
-    // other sections are separate pages and remain explicit placeholders
-    // until their individual implementations are ready.
     if (m_pageId == QStringLiteral("advanced"))
     {
         loadBackendData();
+    }
+    else if (m_pageId == QStringLiteral("drivers"))
+    {
+        loadHardwareData();
     }
     else
     {
@@ -462,6 +481,41 @@ N0ctOSSettingsViewStep::runJsonCommand(
         *result = document.object();
     }
     return true;
+}
+
+void
+N0ctOSSettingsViewStep::loadHardwareData()
+{
+    setStatus(tr("Inspecting CPU and PCI hardware…"), false);
+
+    if (m_mode == QStringLiteral("modify"))
+    {
+        QJsonObject status;
+        QString statusError;
+        if (!runJsonCommand({QStringLiteral("status"), QStringLiteral("--json")}, &status, &statusError))
+        {
+            setStatus(tr("Could not read the existing driver policy: %1").arg(statusError), false);
+            return;
+        }
+        loadInstalledState(status);
+    }
+
+    QJsonObject hardware;
+    QString hardwareError;
+    if (!runJsonCommand(
+            {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
+            &hardware,
+            &hardwareError))
+    {
+        setStatus(tr("Hardware detection failed: %1").arg(hardwareError), false);
+        return;
+    }
+
+    loadHardware(hardware);
+    setStatus(
+        tr("Hardware inventory is ready. Choose automatic recommendations or manual review. "
+           "This page saves the policy; driver package changes require reviewed N0ctOS patch mappings."),
+        true);
 }
 
 void
@@ -972,6 +1026,28 @@ N0ctOSSettingsViewStep::setHardwareMode(const QString& mode)
         m_hardwareMode = mode;
         emit settingsChanged();
     }
+}
+
+QJsonObject
+N0ctOSSettingsViewStep::buildHardwareTemplate() const
+{
+    const QJsonObject setup{
+        {QStringLiteral("profile"), m_profile},
+        {QStringLiteral("hardware"), QJsonObject{
+            {QStringLiteral("mode"), m_hardwareMode}
+        }}
+    };
+    const QJsonObject system{
+        {QStringLiteral("add"), QJsonObject{}},
+        {QStringLiteral("remove"), QJsonObject{}},
+        {QStringLiteral("settings"), QJsonObject{
+            {QStringLiteral("setup"), setup}
+        }}
+    };
+    return QJsonObject{
+        {QStringLiteral("schema_version"), 1},
+        {QStringLiteral("system"), system}
+    };
 }
 
 QJsonObject
