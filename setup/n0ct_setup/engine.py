@@ -4,6 +4,8 @@ from copy import deepcopy
 from .catalog import CONFIG
 from .patches import dispatch_explicit_batch
 from .resolver import resolve_selections
+from .inventory import detect_installed_environment_components
+from .power import apply_power_settings, enable_power_restore
 from .store import ConfigStore
 from .users import require_administrator_caller, resolve_user_context
 from .validation import SYSTEM_DOMAINS, validate_template
@@ -59,6 +61,19 @@ def apply_template(
 ) -> dict:
     store = store or ConfigStore()
     system_config, _ = store.load_system()
+    system_request = template.get("system", {})
+    environment_request = (
+        system_request.get("add", {}).get("environments", [])
+        or system_request.get("remove", {}).get("environments", [])
+    )
+    if environment_request:
+        inventory = detect_installed_environment_components()
+        if inventory.get("available"):
+            current = set(system_config["installed"].get("environments", []))
+            current.update(inventory.get("components", []))
+            # This in-memory inventory is only written after the patch batch
+            # succeeds, so failed operations cannot leave ghost ownership rows.
+            system_config["installed"]["environments"] = sorted(current)
     plan = build_plan(template, installed=system_config["installed"])
 
     has_system_changes = any(
@@ -90,6 +105,12 @@ def apply_template(
     if plan["patches"]:
         dispatch_explicit_batch(plan["patches"], **dispatcher_kwargs)
 
+    power_settings = plan["system_settings"].get("power")
+    if power_settings is not None:
+        # Apply hardware changes before the new desired state becomes durable.
+        apply_power_settings(power_settings)
+        enable_power_restore()
+
     if has_system_changes:
         installed_state = system_config["installed"]
         for domain, changes in plan["system_changes"].items():
@@ -111,6 +132,8 @@ def apply_template(
             merged_settings["environments"] = deepcopy(
                 plan["system_settings"]["environments"]
             )
+        if "power" in plan["system_settings"]:
+            merged_settings["power"] = deepcopy(plan["system_settings"]["power"])
         system_config["settings"] = merged_settings
         store.save_system(system_config)
 

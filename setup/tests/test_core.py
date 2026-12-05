@@ -263,6 +263,62 @@ class SystemApplyAuthorizationTests(unittest.TestCase):
                 apply_template(template, store=Store())
 
 
+
+class PatchPersistenceTests(unittest.TestCase):
+    def test_patch_failure_never_writes_system_configuration(self):
+        class Store:
+            def __init__(self):
+                self.saved = False
+
+            def load_system(self):
+                return empty_system_config(), False
+
+            def save_system(self, value):
+                self.saved = True
+
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {"add": {"environments": ["gaming-steam"]}},
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.dispatch_explicit_batch",
+            side_effect=RuntimeError("patch batch failed"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "patch batch failed"):
+                apply_template(template, store=store)
+
+        self.assertFalse(store.saved)
+
+
+class InstalledEnvironmentInventoryTests(unittest.TestCase):
+    def test_detects_installed_packages_and_one_shared_editor_owner(self):
+        from n0ct_setup.inventory import detect_installed_environment_components
+
+        result = detect_installed_environment_components(
+            runner=lambda command, **kwargs: SimpleNamespace(
+                returncode=0, stdout="steam\nvisual-studio-code-bin\n", stderr=""
+            )
+        )
+
+        self.assertTrue(result["available"])
+        self.assertIn("gaming-steam", result["components"])
+        vscode = [item for item in result["components"] if "vscode" in item]
+        self.assertEqual(vscode, ["development-vscode"])
+
+    def test_unavailable_pacman_database_is_not_reported_as_empty_success(self):
+        from n0ct_setup.inventory import detect_installed_environment_components
+
+        result = detect_installed_environment_components(
+            runner=lambda command, **kwargs: SimpleNamespace(
+                returncode=1, stdout="", stderr="database unavailable"
+            )
+        )
+        self.assertFalse(result["available"])
+        self.assertEqual(result["components"], [])
+
+
 class AccountOperationTests(unittest.TestCase):
     def _shell_fixture(self, root):
         shell_dir = root / "bin"

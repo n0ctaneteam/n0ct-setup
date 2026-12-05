@@ -11,6 +11,8 @@ from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
 from .kernels import detect_kernels, resolve_kernel_selection
+from .inventory import detect_installed_environment_components
+from .power import apply_power_settings, detect_power
 from .paths import SCHEMA_DIR
 from .startup import run_startup
 from .store import ConfigStore
@@ -102,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     create_user.add_argument("--json", action="store_true", required=True)
 
     detect = commands.add_parser("detect", help="inspect hardware or installed kernel state")
-    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels"), default="hardware")
+    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "environments", "power"), default="hardware")
     detect.add_argument("--json", action="store_true", required=True)
 
     kernel_plan = commands.add_parser("kernel-plan", help="resolve a kernel selection without changing packages")
@@ -111,6 +113,10 @@ def build_parser() -> argparse.ArgumentParser:
     kernel_plan.add_argument("--add", action="append", default=[], help="kernel profile to add; may be repeated")
     kernel_plan.add_argument("--remove", action="append", default=[], help="kernel profile to remove; may be repeated")
     kernel_plan.add_argument("--json", action="store_true", required=True)
+
+    power = commands.add_parser("power", help="apply or restore N0ctOS power settings")
+    power_commands = power.add_subparsers(dest="power_command", required=True)
+    power_commands.add_parser("restore", help="restore saved system CPU and battery settings")
 
     commands.add_parser("configure", help="show CLI configuration capabilities")
     return parser
@@ -177,7 +183,14 @@ def main(argv: list[str] | None = None) -> int:
             _emit(result, True)
             return 0
         if args.command == "detect":
-            result = detect_hardware() if args.kind == "hardware" else detect_kernels()
+            if args.kind == "hardware":
+                result = detect_hardware()
+            elif args.kind == "kernels":
+                result = detect_kernels()
+            elif args.kind == "environments":
+                result = detect_installed_environment_components()
+            else:
+                result = detect_power()
             _emit(result, True)
             return 0
         if args.command == "kernel-plan":
@@ -244,6 +257,15 @@ def main(argv: list[str] | None = None) -> int:
             )
             _emit(result, True)
             return 0
+        if args.command == "power":
+            if args.power_command == "restore":
+                system, exists = ConfigStore().load_system()
+                power_settings = system.get("settings", {}).get("power", {}) if exists else {}
+                if not power_settings:
+                    _emit({"restored": False, "reason": "no saved power settings"}, True)
+                    return 0
+                _emit(apply_power_settings(power_settings), True)
+                return 0
         if args.command == "status":
             _emit(_status(args.target_uid), args.json)
             if not args.json:

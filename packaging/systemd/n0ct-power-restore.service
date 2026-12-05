@@ -1,0 +1,11 @@
+[Unit]
+Description=Restore N0ctOS CPU and battery power settings
+After=multi-user.target power-profiles-daemon.service
+ConditionPathExists=/usr/share/N0ctOS/local/data/system.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/n0ct-setup power restore
+
+[Install]
+WantedBy=multi-user.target
