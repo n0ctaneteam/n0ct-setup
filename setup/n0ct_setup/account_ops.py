@@ -18,6 +18,9 @@ from .users import invoking_uid, require_administrator_caller, resolve_user_cont
 _USERNAME_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,30}$")
 _MAX_FULL_NAME_LENGTH = 128
 _MAX_PASSWORD_LENGTH = 4096
+_DEFAULT_SUPPLEMENTARY_GROUPS = ("users", "lp", "video", "network", "storage", "audio")
+_ADMIN_SUDOERS_PATH = Path("/etc/sudoers.d/10-n0ctos-admins")
+_ADMIN_SUDOERS_CONTENT = "%wheel ALL=(ALL) ALL\\n"
 
 
 def available_shells(shells_file: Path = Path("/etc/shells")) -> list[dict]:
@@ -60,6 +63,38 @@ def _check_result(result, operation: str) -> None:
     detail = (result.stderr or result.stdout or "").strip()
     raise RuntimeError(detail or f"{operation} failed with exit status {result.returncode}")
 
+
+
+
+def _ensure_admin_sudoers(path: Path = _ADMIN_SUDOERS_PATH) -> None:
+    """Ensure the wheel group has a root-owned, read-only sudo policy file."""
+    path = Path(path)
+    path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+
+    if path.is_symlink():
+        raise PermissionError("refusing to replace a symbolic link in sudoers.d")
+
+    if path.exists():
+        current = path.read_text(encoding="utf-8", errors="replace")
+        if current != _ADMIN_SUDOERS_CONTENT:
+            raise RuntimeError(f"{path} already exists with different sudo policy")
+        os.chmod(path, 0o440)
+        return
+
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags, 0o440)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(_ADMIN_SUDOERS_CONTENT)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.fchmod(stream.fileno(), 0o440)
+    except Exception:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 def create_local_account(
     username: str,
@@ -106,13 +141,22 @@ def create_local_account(
     else:
         raise ValueError(f"an account named {username} already exists")
 
-    extra_groups = []
+    supplementary_groups = []
+    for group_name in _DEFAULT_SUPPLEMENTARY_GROUPS:
+        try:
+            grp.getgrnam(group_name)
+        except KeyError:
+            continue
+        supplementary_groups.append(group_name)
+
     if administrator:
         try:
             grp.getgrnam("wheel")
         except KeyError as exc:
             raise RuntimeError("the wheel administrator group does not exist on this system") from exc
-        extra_groups = ["--groups", "wheel"]
+        supplementary_groups.append("wheel")
+
+    extra_groups = ["--groups", ",".join(sorted(set(supplementary_groups)))] if supplementary_groups else []
 
     useradd = shutil.which("useradd")
     chpasswd = shutil.which("chpasswd")
@@ -138,15 +182,22 @@ def create_local_account(
     _check_result(created, "useradd")
 
     try:
+        account = pwd.getpwnam(username)
+        home_directory = Path(getattr(account, "pw_dir", "") or f"/home/{username}")
+        os.chmod(home_directory, 0o700)
+
         password_result = runner(
             [chpasswd],
-            input=f"{username}:{password}\n",
+            input=f"{username}:{password}\\n",
             check=False,
             capture_output=True,
             text=True,
             timeout=30,
         )
         _check_result(password_result, "chpasswd")
+
+        if administrator:
+            _ensure_admin_sudoers()
     except Exception as exc:
         cleanup = runner(
             [userdel, "--remove", username],
@@ -158,27 +209,11 @@ def create_local_account(
         if cleanup.returncode != 0:
             cleanup_detail = (cleanup.stderr or cleanup.stdout or "").strip()
             raise RuntimeError(
-                "password setup failed and account cleanup also failed: "
+                "account setup failed and account cleanup also failed: "
                 f"{cleanup_detail or cleanup.returncode}"
             ) from exc
         raise RuntimeError(
-            "password setup failed; the newly created account was removed"
-        ) from exc
-
-    try:
-        account = pwd.getpwnam(username)
-    except KeyError as exc:
-        cleanup = runner(
-            [userdel, "--remove", username],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        detail = (cleanup.stderr or cleanup.stdout or "").strip()
-        raise RuntimeError(
-            "account creation completed but the account database cannot find it; "
-            f"cleanup status: {detail or cleanup.returncode}"
+            "account setup failed; the newly created account was removed"
         ) from exc
 
     return {
@@ -247,6 +282,8 @@ def update_local_account(
 
     if administrator is not None:
         require_administrator_caller()
+        if administrator:
+            _ensure_admin_sudoers()
 
     if normalized_name is None and shell is None and password is None and administrator is None:
         raise ValueError("no account changes were requested")
