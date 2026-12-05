@@ -18,6 +18,16 @@ from .users import invoking_uid, require_administrator_caller, resolve_user_cont
 _USERNAME_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,30}$")
 _MAX_FULL_NAME_LENGTH = 128
 _MAX_PASSWORD_LENGTH = 4096
+_DEFAULT_GROUPS = (
+    ("users", True, True),
+    ("lp", False, False),
+    ("video", False, False),
+    ("network", False, False),
+    ("storage", False, False),
+    ("wheel", False, True),
+    ("audio", False, False),
+    ("nopasswdlogin", False, True),
+)
 _DEFAULT_SUPPLEMENTARY_GROUPS = ("users", "lp", "video", "network", "storage", "audio")
 _ADMIN_SUDOERS_PATH = Path("/etc/sudoers.d/10-n0ctos-admins")
 _ADMIN_SUDOERS_CONTENT = "%wheel ALL=(ALL) ALL\n"
@@ -64,6 +74,40 @@ def _check_result(result, operation: str) -> None:
     raise RuntimeError(detail or f"{operation} failed with exit status {result.returncode}")
 
 
+
+
+def _ensure_default_groups(runner=subprocess.run) -> None:
+    """Create the stock Calamares account groups that are optional on disk."""
+    for name, must_exist, system_group in _DEFAULT_GROUPS:
+        try:
+            grp.getgrnam(name)
+            continue
+        except KeyError:
+            if must_exist:
+                raise RuntimeError(f"required system group {name} is missing")
+
+        groupadd = shutil.which("groupadd")
+        if not groupadd:
+            raise FileNotFoundError("groupadd must be installed to prepare default account groups")
+
+        command = [groupadd]
+        if system_group:
+            command.append("--system")
+        command.append(name)
+        result = runner(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            # Do not fail on a concurrent group creation; otherwise surface
+            # the same failure Calamares' SetupGroupsJob would report.
+            try:
+                grp.getgrnam(name)
+            except KeyError:
+                _check_result(result, f"groupadd ({name})")
 
 
 def _ensure_admin_sudoers(path: Path = _ADMIN_SUDOERS_PATH) -> None:
@@ -142,19 +186,9 @@ def create_local_account(
     else:
         raise ValueError(f"an account named {username} already exists")
 
-    supplementary_groups = []
-    for group_name in _DEFAULT_SUPPLEMENTARY_GROUPS:
-        try:
-            grp.getgrnam(group_name)
-        except KeyError:
-            continue
-        supplementary_groups.append(group_name)
-
+    _ensure_default_groups(runner)
+    supplementary_groups = list(_DEFAULT_SUPPLEMENTARY_GROUPS)
     if administrator:
-        try:
-            grp.getgrnam("wheel")
-        except KeyError as exc:
-            raise RuntimeError("the wheel administrator group does not exist on this system") from exc
         supplementary_groups.append("wheel")
 
     extra_groups = ["--groups", ",".join(sorted(set(supplementary_groups)))] if supplementary_groups else []
