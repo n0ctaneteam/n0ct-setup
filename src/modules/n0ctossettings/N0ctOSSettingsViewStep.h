@@ -85,11 +85,13 @@ Q_SIGNALS:
 private:
     bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
     void loadBackendData();
+    void loadHardwareData();
     void loadCatalog(const QJsonObject& catalog);
     void loadInstalledState(const QJsonObject& status);
     void loadHardware(const QJsonObject& hardware);
     void loadKernels(const QJsonObject& kernels);
     QJsonObject buildTemplate() const;
+    QJsonObject buildHardwareTemplate() const;
     void setStatus(const QString& message, bool ready);
 
     QString m_setupExecutable;
