@@ -87,7 +87,6 @@ _ENVIRONMENT_COMPONENTS = {
         "gaming-steam", "Steam", "Steam client and its native Linux integration.",
         "gaming.core", "platforms", ["steam"], recommended=True,
         warning="The multilib repository must be enabled for Steam's 32-bit runtime dependencies.",
-        warning="Requires the multilib repository to be enabled.",
     ),
     "gaming-lutris": _component(
         "gaming-lutris", "Lutris", "Open-source game launcher and library manager.",
