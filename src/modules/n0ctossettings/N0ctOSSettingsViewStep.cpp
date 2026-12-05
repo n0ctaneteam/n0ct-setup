@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUuid>
 #include <QCoreApplication>
@@ -1832,13 +1833,33 @@ N0ctOSSettingsViewStep::startBackgroundApply(
     process->setArguments({QStringLiteral("apply"), m_applyTemporaryPath});
     process->setProcessChannelMode(QProcess::SeparateChannels);
 
-    connect(process, &QProcess::readyReadStandardOutput, this, [this, process]()
+    const auto updateProgressText = [this]()
+    {
+        QString output = QString::fromLocal8Bit(m_applyOutput + '\\n' + m_applyError);
+        output.remove(QRegularExpression(QStringLiteral("\\\\x1B\\\\[[0-9;]*[A-Za-z]")));
+        const QStringList lines = output.split(
+            QRegularExpression(QStringLiteral("[\\\\r\\\\n]+")), Qt::SkipEmptyParts);
+        if (lines.isEmpty())
+        {
+            return;
+        }
+
+        const QString currentLine = lines.constLast().trimmed().left(160);
+        if (!currentLine.isEmpty())
+        {
+            setStatus(tr("Applying · %1").arg(currentLine), false);
+        }
+    };
+
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process, updateProgressText]()
     {
         m_applyOutput += process->readAllStandardOutput();
+        updateProgressText();
     });
-    connect(process, &QProcess::readyReadStandardError, this, [this, process]()
+    connect(process, &QProcess::readyReadStandardError, this, [this, process, updateProgressText]()
     {
         m_applyError += process->readAllStandardError();
+        updateProgressText();
     });
     connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, [this, process](int exitCode, QProcess::ExitStatus exitStatus)
