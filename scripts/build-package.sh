@@ -93,6 +93,12 @@ printf '\n==> Building n0ct-setup Arch package\n'
         --noconfirm
 )
 
+# makepkg can emit a separate debug-symbol package. Keep dist/ focused on
+# the installable application package that local users and CI will test.
+find "${OUTPUT_DIR}" -maxdepth 1 -type f \
+    -name "n0ct-setup-debug-*.pkg.tar.zst" \
+    -delete
+
 package_file="${OUTPUT_DIR}/n0ct-setup-${pkgver}-${pkgrel}-$(uname -m).pkg.tar.zst"
 [[ -f "${package_file}" ]] || {
     package_file="$(find "${OUTPUT_DIR}" -maxdepth 1 -type f \
