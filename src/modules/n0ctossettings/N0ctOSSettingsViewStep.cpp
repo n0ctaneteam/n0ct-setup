@@ -445,6 +445,16 @@ N0ctOSSettingsViewStep::jobs() const
             m_setupExecutable, buildTemplate(), m_mode == QStringLiteral("install")))};
     }
 
+    if (m_pageId == QStringLiteral("environments")
+        && m_mode == QStringLiteral("install")
+        && m_environmentApplyRequested
+        && !m_environmentJobCreated)
+    {
+        m_environmentJobCreated = true;
+        return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
+            m_setupExecutable, m_environmentQueuedTemplate, true))};
+    }
+
     if (m_pageId == QStringLiteral("updates"))
     {
         const QJsonObject settingsTemplate = buildTemplate();
@@ -993,6 +1003,14 @@ N0ctOSSettingsViewStep::environmentProfiles() const
     QVariantList result;
     const QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
     const QStringList selected = m_selectedSelections.value(QStringLiteral("environments"));
+    const QStringList selectionBaseline =
+        m_mode == QStringLiteral("install") && m_environmentApplyRequested
+            ? m_environmentQueuedSelections
+            : installed;
+    const QVariantMap settingsBaseline =
+        m_mode == QStringLiteral("install") && m_environmentApplyRequested
+            ? m_queuedEnvironmentSettings
+            : m_originalEnvironmentSettings;
 
     QVariantMap optionDefinitions;
     for (const QVariant& domainValue : m_domainRows)
@@ -1078,8 +1096,7 @@ N0ctOSSettingsViewStep::environmentProfiles() const
                 const bool locked = !ownSelected && !owners.isEmpty();
                 const bool effectiveSelected = ownSelected || locked;
                 const bool effectiveInstalled = directInstalled || sharedInstalled;
-                const bool selectionPending = ownSelected != m_originalSelections
-                    .value(QStringLiteral("environments")).contains(componentId);
+                const bool selectionPending = ownSelected != selectionBaseline.contains(componentId);
 
                 QString state;
                 if (locked)
@@ -1106,6 +1123,10 @@ N0ctOSSettingsViewStep::environmentProfiles() const
                 {
                     state = tr("Installed");
                 }
+                else if (ownSelected && m_mode == QStringLiteral("install") && m_environmentApplyRequested)
+                {
+                    state = tr("Queued for installation");
+                }
                 else
                 {
                     state = tr("Optional");
@@ -1130,7 +1151,7 @@ N0ctOSSettingsViewStep::environmentProfiles() const
         }
 
         QVariantMap currentProfileSettings = m_environmentSettings.value(profileId).toMap();
-        const QVariantMap originalProfileSettings = m_originalEnvironmentSettings.value(profileId).toMap();
+        const QVariantMap originalProfileSettings = settingsBaseline.value(profileId).toMap();
         QVariantList settingRows;
         for (const QVariant& settingValue : profile.value(QStringLiteral("settings")).toList())
         {
@@ -1353,6 +1374,24 @@ N0ctOSSettingsViewStep::applyEnvironmentChanges()
     if (!hasSelectionChanges && !hasSettingsChanges)
     {
         setStatus(tr("There are no environment changes to apply."), true);
+        return true;
+    }
+
+    if (m_mode == QStringLiteral("install"))
+    {
+        // During a fresh install the target root is not mounted until the
+        // Calamares execution phase. Apply therefore snapshots the requested
+        // desired state now and attaches one target-aware job to this step.
+        // A second Apply replaces the snapshot rather than queuing duplicates.
+        m_environmentQueuedTemplate = settingsTemplate;
+        m_environmentQueuedSelections = m_selectedSelections.value(QStringLiteral("environments"));
+        m_queuedEnvironmentSettings = m_environmentSettings;
+        m_environmentApplyRequested = true;
+        m_environmentJobCreated = false;
+        emit settingsChanged();
+        setStatus(
+            tr("Environment changes are queued for the target system and will be applied during installation."),
+            true);
         return true;
     }
 
