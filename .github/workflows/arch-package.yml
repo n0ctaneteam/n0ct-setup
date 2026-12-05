@@ -220,7 +220,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          mapfile -t packages < <(find dist -maxdepth 1 -type f -name '*.pkg.tar.zst' -print)
+          mapfile -t packages < <(find dist -maxdepth 1 -type f -name 'n0ct-setup-[0-9]*.pkg.tar.zst' -print)
           if [[ ${#packages[@]} -ne 1 ]]; then
             printf 'Expected one package to publish; found %s\n' "${#packages[@]}" >&2
             exit 1
