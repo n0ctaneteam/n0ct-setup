@@ -92,10 +92,23 @@ def _minimum_user_uid(login_defs: Path = Path("/etc/login.defs")) -> int:
 def _account_view(account, current_uid: int) -> dict:
     login = account.pw_name
     full_name = (getattr(account, "pw_gecos", "") or "").split(",", 1)[0].strip()
+    admin_gids = set()
+    for group_name in _ADMIN_GROUPS:
+        try:
+            admin_gids.add(grp.getgrnam(group_name).gr_gid)
+        except KeyError:
+            continue
+    supplementary = set()
+    try:
+        supplementary = set(os.getgrouplist(login, account.pw_gid))
+    except (KeyError, OSError):
+        pass
     return {
         "uid": int(account.pw_uid),
         "username": login,
         "full_name": full_name or login,
+        "shell": (getattr(account, "pw_shell", "") or ""),
+        "is_administrator": bool(admin_gids.intersection(supplementary)),
         "is_current": int(account.pw_uid) == current_uid,
     }
 
