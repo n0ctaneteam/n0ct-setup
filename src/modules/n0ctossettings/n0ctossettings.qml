@@ -955,8 +955,6 @@ N0ctUI.PageShell {
                                 text: "⚠"
                                 color: page.primaryColor
                                 font.pixelSize: 17
-                                ToolTip.visible: hovered
-                                ToolTip.text: "This profile has unapplied changes."
                             }
 
                             Label {
