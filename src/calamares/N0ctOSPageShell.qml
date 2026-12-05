@@ -31,13 +31,17 @@ Control {
     palette.base: surfaceColor
     palette.alternateBase: "#191E31"
     palette.text: textColor
-    palette.button: "#1A1E32"
+    palette.button: "#191E31"
     palette.buttonText: textColor
     palette.highlight: highlightColor
     palette.highlightedText: highlightTextColor
-    palette.light: "#34304D"
+    palette.brightText: primaryColor
+    palette.placeholderText: "#77819B"
+    palette.link: accentColor
+    palette.linkVisited: secondaryColor
+    palette.light: "#3D3556"
     palette.midlight: "#25213A"
-    palette.mid: "#34304D"
+    palette.mid: "#302B45"
     palette.dark: backgroundColor
     palette.shadow: backgroundColor
     palette.toolTipBase: "#191E31"
@@ -116,7 +120,7 @@ Control {
             radius: 16
             color: root.surfaceColor
             border.width: 1
-            border.color: "#654477"
+            border.color: "#51416B"
             clip: true
 
             Canvas {
