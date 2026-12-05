@@ -195,7 +195,7 @@ class ProfileTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         profile = (root / "configs/install/settings.conf").read_text(encoding="utf-8")
         sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
-        self.assertNotIn("\\n  - users\\n", sequence)
+        self.assertNotIn("\n  - users\n", sequence)
         self.assertEqual(sequence.count("n0ctosusers@accounts"), 2)
         self.assertEqual(sequence.count("n0ctosusers@apps"), 2)
 
@@ -416,7 +416,7 @@ class AccountOperationTests(unittest.TestCase):
         self.assertEqual(calls[0][0][-1], "newuser")
         self.assertNotIn("SafePassphrase123!", calls[0][0])
         self.assertEqual(calls[1][0], ["/usr/bin/chpasswd"])
-        self.assertEqual(calls[1][1]["input"], "newuser:SafePassphrase123!\\n")
+        self.assertEqual(calls[1][1]["input"], "newuser:SafePassphrase123!\n")
         self.assertNotIn("SafePassphrase123!", calls[1][0])
 
     def test_update_account_refuses_administrator_change_without_admin(self):
