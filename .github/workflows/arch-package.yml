@@ -138,45 +138,7 @@ jobs:
 
           # Fresh Install must use the N0ctOS Accounts page instead of Calamares' stock Users module.
           install_profile="$(bsdtar -xOf "$package" 'etc/n0ct-setup/n0ctos/install/settings.conf')"
-          if grep -Eq '^  - users
-          if ! grep -Fq 'N0ctOSPageShell.qml' "$GITHUB_WORKSPACE/src/calamares/calamares.qrc"; then
-            printf '%s\n' 'The shared N0ctOS page shell is not registered in the UI resources.' >&2
-            exit 1
-          fi
-          test -f "$GITHUB_WORKSPACE/src/calamares/N0ctOSPageShell.qml"
-          test -f "$GITHUB_WORKSPACE/src/calamares/n0ctos-qmldir"
-
-          if ! bsdtar -xOf "$package" 'usr/share/n0ct-setup/modules/finished.conf' | grep -Fq 'restartNowMode: always'; then
-            printf '%s\n' 'N0ctOS Finish page must keep restart enabled and the checkbox non-toggleable.' >&2
-            exit 1
-          fi
-
-          # The N0ctOS Modify profiles must schedule the custom account/default-app page.
-          for profile in "etc/n0ct-setup/n0ctos/modify/settings.conf" "etc/n0ct-setup/n0ctos/modify-user/settings.conf"; do
-            if ! bsdtar -xOf "$package" "$profile" | grep -Fq 'n0ctosusers'; then
-              printf 'N0ctOS Modify profile does not schedule n0ctosusers: %s\n' "$profile" >&2
-              exit 1
-            fi
-          done
-
-          printf 'Verified isolated package payload: %s\n' "$package"
-
-          # Install the built package through pacman to validate its package
-          # metadata and dependency closure in an Arch environment.
-          pacman -U --noconfirm "$package"
-          pacman -Q n0ct-setup
-          test -x /usr/bin/n0ct-setup
-          test -x /usr/bin/n0ct-setup-ui
-          test -x /usr/lib/n0ct-setup/n0ct-setup-ui
-
-      - name: Upload Arch package
-        uses: actions/upload-artifact@v4
-        with:
-          name: n0ct-setup-arch-package
-          path: dist/n0ct-setup-[0-9]*.pkg.tar.zst
-          if-no-files-found: error
-          retention-days: 7
- <<< "$install_profile"; then
+          if grep -Eq '^  - users$' <<< "$install_profile"; then
             printf '%s\\n' 'The stock Calamares Users step must not be scheduled for N0ctOS Install.' >&2
             exit 1
           fi
