@@ -27,6 +27,7 @@ depends=(
     'python-toml'
     'xdg-utils'
     'parted'
+    'util-linux'
 )
 makedepends=(
     'cmake'
