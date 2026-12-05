@@ -565,7 +565,7 @@ N0ctOSUsersViewStep::onActivate()
 
             scanAvailableApplications();
             rebuildPreferenceRows();
-            setStatus(tr("Choose application defaults for %1. They will be saved after the account is created.")
+            setStatus(tr("Choose defaults for %1, then click Apply to stage them for the new account.")
                           .arg(m_installUsername.toHtmlEscaped()), true);
         }
     }
@@ -1000,8 +1000,8 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
     scanAvailableApplications();
     rebuildPreferenceRows();
     setStatus(m_canManageOthers
-                  ? tr("Edit defaults for the selected local account. Changes are applied when you continue.")
-                  : tr("Edit your application defaults. Changes are applied when you continue."),
+                  ? tr("Edit the selected account's defaults, then click Apply to save.")
+                  : tr("Edit your defaults, then click Apply to save."),
               true);
 }
 
