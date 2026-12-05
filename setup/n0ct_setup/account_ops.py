@@ -20,7 +20,7 @@ _MAX_FULL_NAME_LENGTH = 128
 _MAX_PASSWORD_LENGTH = 4096
 _DEFAULT_SUPPLEMENTARY_GROUPS = ("users", "lp", "video", "network", "storage", "audio")
 _ADMIN_SUDOERS_PATH = Path("/etc/sudoers.d/10-n0ctos-admins")
-_ADMIN_SUDOERS_CONTENT = "%wheel ALL=(ALL) ALL\\n"
+_ADMIN_SUDOERS_CONTENT = "%wheel ALL=(ALL) ALL\n"
 
 
 def available_shells(shells_file: Path = Path("/etc/shells")) -> list[dict]:
@@ -78,6 +78,7 @@ def _ensure_admin_sudoers(path: Path = _ADMIN_SUDOERS_PATH) -> None:
         current = path.read_text(encoding="utf-8", errors="replace")
         if current != _ADMIN_SUDOERS_CONTENT:
             raise RuntimeError(f"{path} already exists with different sudo policy")
+        os.chown(path, 0, 0)
         os.chmod(path, 0o440)
         return
 
