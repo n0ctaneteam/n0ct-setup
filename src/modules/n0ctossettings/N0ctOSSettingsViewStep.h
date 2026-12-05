@@ -17,6 +17,7 @@
 #include <QVariantMap>
 
 class QJsonObject;
+class QProcess;
 
 class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
 {
@@ -25,6 +26,12 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QVariantList domains READ domains NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList environmentProfiles READ environmentProfiles NOTIFY settingsChanged)
     Q_PROPERTY(int environmentPendingCount READ environmentPendingCount NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList powerBatteries READ powerBatteries NOTIFY inventoryChanged)
+    Q_PROPERTY(QVariantList powerThresholdBatteries READ powerThresholdBatteries NOTIFY inventoryChanged)
+    Q_PROPERTY(QVariantMap powerCapabilities READ powerCapabilities NOTIFY inventoryChanged)
+    Q_PROPERTY(QVariantMap powerSettings READ powerSettings NOTIFY settingsChanged)
+    Q_PROPERTY(bool powerHasChanges READ powerHasChanges NOTIFY settingsChanged)
+    Q_PROPERTY(bool applying READ applying NOTIFY statusChanged)
     Q_PROPERTY(QVariantList kernels READ kernels NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList hardwareDevices READ hardwareDevices NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantList hardwareRecommendations READ hardwareRecommendations NOTIFY inventoryChanged)
@@ -57,6 +64,12 @@ public:
     QVariantList domains() const;
     QVariantList environmentProfiles() const;
     int environmentPendingCount() const;
+    QVariantList powerBatteries() const;
+    QVariantList powerThresholdBatteries() const;
+    QVariantMap powerCapabilities() const { return m_powerCapabilities; }
+    QVariantMap powerSettings() const { return m_powerSettings; }
+    bool powerHasChanges() const;
+    bool applying() const { return m_applying; }
     QVariantList kernels() const;
     QVariantList hardwareDevices() const { return m_hardwareDevices; }
     QVariantList hardwareRecommendations() const { return m_hardwareRecommendations; }
@@ -78,6 +91,12 @@ public:
     Q_INVOKABLE void setEnvironmentSetting(
         const QString& profileId, const QString& settingId, const QVariant& value);
     Q_INVOKABLE bool applyEnvironmentChanges();
+    Q_INVOKABLE bool applyPowerChanges();
+    Q_INVOKABLE void setPowerProfile(const QString& profile);
+    Q_INVOKABLE void setPowerBatteryRange(const QString& batteryId, int start, int end);
+    Q_INVOKABLE void setPowerCpuGovernor(const QString& governor);
+    Q_INVOKABLE void setPowerCpuEpp(const QString& epp);
+    Q_INVOKABLE void setPowerMaxPerformance(int percentage);
     Q_INVOKABLE void setOptionSelected(const QString& domain, const QString& option, bool selected);
     Q_INVOKABLE void setKernelSelected(const QString& kernel, bool selected);
     Q_INVOKABLE void setKernelHeaders(const QString& kernel, bool enabled);
@@ -97,6 +116,8 @@ private:
     bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
     void loadBackendData();
     void loadHardwareData();
+    void loadPowerData();
+    bool startBackgroundApply(const QJsonObject& settingsTemplate, const QString& successMessage);
     void loadCatalog(const QJsonObject& catalog);
     void loadInstalledState(const QJsonObject& status);
     void loadHardware(const QJsonObject& hardware);
@@ -111,6 +132,7 @@ private:
     QString m_hardwareMode = QStringLiteral("auto");
     QString m_statusMessage;
     bool m_ready = false;
+    bool m_applying = false;
     bool m_kernelInventoryLoaded = false;
     bool m_hasSavedKernelSelection = false;
     bool m_hasSavedHeaderSelection = false;
@@ -120,6 +142,18 @@ private:
     QVariantMap m_environmentSettings;
     QVariantMap m_originalEnvironmentSettings;
     QVariantMap m_queuedEnvironmentSettings;
+    QVariantList m_powerBatteries;
+    QVariantMap m_powerCapabilities;
+    QVariantMap m_powerSettings;
+    QVariantMap m_originalPowerSettings;
+    QJsonObject m_powerQueuedTemplate;
+    bool m_powerApplyRequested = false;
+    mutable bool m_powerJobCreated = false;
+    QProcess* m_applyProcess = nullptr;
+    QString m_applyTemporaryPath;
+    QByteArray m_applyOutput;
+    QByteArray m_applyError;
+    QString m_applySuccessMessage;
     QStringList m_environmentQueuedSelections;
     QJsonObject m_environmentQueuedTemplate;
     bool m_environmentApplyRequested = false;
