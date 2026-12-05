@@ -1,0 +1,30 @@
+# Environment patch mappings
+
+These files are the package and system-operation implementation for the
+catalogue in `setup/n0ct_setup/catalog.py`.
+
+- Catalogue add/remove references are relative to `/usr/share/N0ctOS/patches`.
+- CMake installs this directory into that shared N0ctOS patch tree.
+- Each selectable package component has an `.add.yaml` and a `.remove.yaml`
+  patch. Shared editors deliberately point to the same pair of patches.
+- The backend resolves the complete desired selection first, deduplicates
+  repeated patch paths, and passes the ordered list to one explicit
+  `n0ct-patch` batch. Explicit runs are not registered in patch history; the
+  source of truth for selected environments is `system.json`.
+- Pacman/AUR package names are plain NPK package targets in the patch's
+  `packages` field. AUR targets are delegated to `n0ct-pkg` / its configured
+  AUR helper.
+- Official Minecraft mod-loader installers and the vanilla server JAR are
+  downloaded from their respective upstream metadata feeds at apply time.
+  Installer files are stored under `/opt/n0ctos/minecraft`; removing a
+  component deletes only the installer/server binary, not user worlds or
+  server data.
+- Patches use only the fields and execution phases documented in
+  `PATCH FILES.md`. They have no automatic rollback. Test changes on a
+  disposable system and preview them with `n0ct-setup plan` /
+  `n0ct-setup apply --dry-run` before applying.
+
+To add a catalogue component, create its add/remove YAML pair, reference the
+pair from `patches.add` and `patches.remove`, and run the environment patch
+unit tests. Shared resources should reuse the existing patch pair and declare
+the same `shared_id` in the catalogue.

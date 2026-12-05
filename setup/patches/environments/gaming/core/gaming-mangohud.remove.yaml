@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "MangoHud — remove"
+  summary: "Remove MangoHud through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "mangohud"

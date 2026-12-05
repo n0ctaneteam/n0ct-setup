@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Zed — remove"
+  summary: "Remove Zed through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "zed"

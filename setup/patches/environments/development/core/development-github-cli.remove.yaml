@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "GitHub CLI — remove"
+  summary: "Remove GitHub CLI through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "github-cli"

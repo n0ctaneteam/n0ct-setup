@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "NeoForge — remove"
+  summary: "Remove NeoForge through the N0ctOS environment manager."
+  register: false
+files:
+  - op: delete
+    path: /opt/n0ctos/minecraft/installers/neoforge-installer.jar
+    missing_ok: true

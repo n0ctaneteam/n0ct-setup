@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Ruff + mypy — install"
+  summary: "Install or configure Ruff + mypy through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "ruff"
+    - "mypy"

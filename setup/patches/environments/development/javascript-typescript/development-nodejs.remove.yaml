@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Node.js — remove"
+  summary: "Remove Node.js through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "nodejs"
+    - "npm"

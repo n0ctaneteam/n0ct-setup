@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Proton-GE — install"
+  summary: "Install or configure Proton-GE through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "proton-ge-custom-bin"

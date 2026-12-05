@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Debuggers — install"
+  summary: "Install or configure Debuggers through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "gdb"
+    - "lldb"

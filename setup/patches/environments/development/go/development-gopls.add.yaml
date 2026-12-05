@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "gopls — install"
+  summary: "Install or configure gopls through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "gopls"

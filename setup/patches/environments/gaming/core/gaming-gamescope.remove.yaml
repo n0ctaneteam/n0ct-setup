@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Gamescope — remove"
+  summary: "Remove Gamescope through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "gamescope"

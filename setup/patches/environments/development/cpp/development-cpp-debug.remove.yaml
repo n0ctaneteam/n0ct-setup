@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Debuggers — remove"
+  summary: "Remove Debuggers through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "gdb"
+    - "lldb"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: ".NET runtime — remove"
+  summary: "Remove .NET runtime through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "dotnet-runtime"

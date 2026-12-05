@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: ".NET SDK — install"
+  summary: "Install or configure .NET SDK through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "dotnet-sdk"

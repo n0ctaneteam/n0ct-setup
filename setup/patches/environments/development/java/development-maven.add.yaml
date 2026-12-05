@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Maven — install"
+  summary: "Install or configure Maven through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "maven"

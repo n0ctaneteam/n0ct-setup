@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Rider — remove"
+  summary: "Remove Rider through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "rider"

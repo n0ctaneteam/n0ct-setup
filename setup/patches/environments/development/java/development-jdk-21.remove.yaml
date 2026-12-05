@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "OpenJDK 21 — remove"
+  summary: "Remove OpenJDK 21 through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "jdk21-openjdk"

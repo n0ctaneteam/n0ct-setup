@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Steam — remove"
+  summary: "Remove Steam through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "steam"

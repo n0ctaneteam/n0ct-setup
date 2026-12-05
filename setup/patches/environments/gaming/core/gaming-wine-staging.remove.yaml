@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Wine Staging — remove"
+  summary: "Remove Wine Staging through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "wine-staging"

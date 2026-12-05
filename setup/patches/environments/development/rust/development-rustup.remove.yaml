@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Rustup + Cargo — remove"
+  summary: "Remove Rustup + Cargo through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "rustup"

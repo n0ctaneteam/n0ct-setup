@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "GameMode — install"
+  summary: "Install or configure GameMode through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "gamemode"

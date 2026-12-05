@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "CLion — install"
+  summary: "Install or configure CLion through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "clion"

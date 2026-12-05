@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "OpenJDK 17 — install"
+  summary: "Install or configure OpenJDK 17 through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "jdk17-openjdk"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Deno — remove"
+  summary: "Remove Deno through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "deno"

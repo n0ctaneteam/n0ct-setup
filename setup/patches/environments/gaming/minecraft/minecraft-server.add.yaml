@@ -1,0 +1,32 @@
+meta:
+  scope: system
+  name: "Official Java server — install"
+  summary: "Install or configure Official Java server through the N0ctOS environment manager."
+  register: false
+commands:
+  - id: minecraft-server-download
+    timeout: 180
+    run: |
+      python3 - <<'PY'
+      import json
+      import pathlib
+      import urllib.request
+      
+      manifest_url = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+      with urllib.request.urlopen(manifest_url, timeout=30) as response:
+          manifest = json.load(response)
+      version = manifest["latest"]["release"]
+      entry = next(item for item in manifest["versions"] if item["id"] == version)
+      with urllib.request.urlopen(entry["url"], timeout=30) as response:
+          version_data = json.load(response)
+      server_url = version_data.get("downloads", {}).get("server", {}).get("url")
+      if not server_url:
+          raise RuntimeError(f"Mojang has not published the server JAR for {version}")
+      destination = pathlib.Path("/opt/n0ctos/minecraft/server/server.jar")
+      destination.parent.mkdir(parents=True, exist_ok=True)
+      with urllib.request.urlopen(server_url, timeout=120) as response, destination.open("wb") as output:
+          while chunk := response.read(1024 * 1024):
+              output.write(chunk)
+      (destination.parent / "version.txt").write_text(version + "\n", encoding="utf-8")
+      print(f"Downloaded Mojang's official Minecraft Java server {version} to {destination}")
+      PY

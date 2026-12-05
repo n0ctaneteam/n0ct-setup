@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Python — install"
+  summary: "Install or configure Python through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "python"

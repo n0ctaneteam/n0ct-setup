@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "pnpm — install"
+  summary: "Install or configure pnpm through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "pnpm"

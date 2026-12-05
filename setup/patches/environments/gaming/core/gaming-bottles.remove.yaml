@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Bottles — remove"
+  summary: "Remove Bottles through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "bottles"

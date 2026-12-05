@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "GOverlay — install"
+  summary: "Install or configure GOverlay through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "goverlay"

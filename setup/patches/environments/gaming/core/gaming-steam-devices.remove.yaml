@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Controller rules — remove"
+  summary: "Remove Controller rules through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "steam-devices"

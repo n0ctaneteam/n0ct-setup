@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Steam — install"
+  summary: "Install or configure Steam through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "steam"

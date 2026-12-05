@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "OBS Studio — remove"
+  summary: "Remove OBS Studio through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "obs-studio"

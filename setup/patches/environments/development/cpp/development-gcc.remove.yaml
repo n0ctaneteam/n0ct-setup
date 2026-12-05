@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "GCC — remove"
+  summary: "Remove GCC through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "gcc"

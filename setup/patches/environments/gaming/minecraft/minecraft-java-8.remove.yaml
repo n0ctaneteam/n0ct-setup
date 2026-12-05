@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Java 8 runtime — remove"
+  summary: "Remove Java 8 runtime through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "jre8-openjdk"

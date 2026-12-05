@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "pip — remove"
+  summary: "Remove pip through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "python-pip"

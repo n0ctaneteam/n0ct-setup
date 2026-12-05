@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "JupyterLab — remove"
+  summary: "Remove JupyterLab through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "jupyterlab"

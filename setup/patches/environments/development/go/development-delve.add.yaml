@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Delve debugger — install"
+  summary: "Install or configure Delve debugger through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "delve"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Gradle — remove"
+  summary: "Remove Gradle through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "gradle"

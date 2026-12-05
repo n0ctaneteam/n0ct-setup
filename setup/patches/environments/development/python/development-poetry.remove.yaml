@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Poetry — remove"
+  summary: "Remove Poetry through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "python-poetry"

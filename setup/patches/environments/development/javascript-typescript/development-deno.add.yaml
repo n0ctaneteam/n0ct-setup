@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Deno — install"
+  summary: "Install or configure Deno through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "deno"

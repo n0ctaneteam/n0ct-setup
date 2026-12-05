@@ -1,0 +1,31 @@
+meta:
+  scope: system
+  name: "Quilt — install"
+  summary: "Install or configure Quilt through the N0ctOS environment manager."
+  register: false
+commands:
+  - id: minecraft-quilt-download
+    timeout: 180
+    run: |
+      python3 - <<'PY'
+      import json
+      import pathlib
+      import urllib.request
+      
+      request = urllib.request.Request(
+          "https://api.github.com/repos/QuiltMC/quilt-installer/releases/latest",
+          headers={"Accept": "application/vnd.github+json", "User-Agent": "n0ct-setup"},
+      )
+      with urllib.request.urlopen(request, timeout=30) as response:
+          release = json.load(response)
+      assets = [asset for asset in release.get("assets", []) if asset["name"].lower().endswith(".jar")]
+      if not assets:
+          raise RuntimeError("QuiltMC release did not contain an installer JAR")
+      asset = assets[0]
+      destination = pathlib.Path("/opt/n0ctos/minecraft/installers/quilt-installer.jar")
+      destination.parent.mkdir(parents=True, exist_ok=True)
+      with urllib.request.urlopen(asset["browser_download_url"], timeout=60) as response, destination.open("wb") as output:
+          while chunk := response.read(1024 * 1024):
+              output.write(chunk)
+      print(f"Downloaded official Quilt installer {asset['name']} to {destination}")
+      PY

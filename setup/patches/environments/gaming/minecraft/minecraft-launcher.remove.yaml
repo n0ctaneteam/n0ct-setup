@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Official Minecraft Launcher — remove"
+  summary: "Remove Official Minecraft Launcher through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "minecraft-launcher"

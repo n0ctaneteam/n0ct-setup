@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "golangci-lint — remove"
+  summary: "Remove golangci-lint through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "golangci-lint"

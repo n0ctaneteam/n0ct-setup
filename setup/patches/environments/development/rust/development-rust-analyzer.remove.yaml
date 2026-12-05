@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "rust-analyzer — remove"
+  summary: "Remove rust-analyzer through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "rust-analyzer"

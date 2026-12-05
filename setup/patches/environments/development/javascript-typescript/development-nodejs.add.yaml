@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Node.js — install"
+  summary: "Install or configure Node.js through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "nodejs"
+    - "npm"

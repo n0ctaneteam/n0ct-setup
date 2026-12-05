@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Java 17 runtime — install"
+  summary: "Install or configure Java 17 runtime through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "jre17-openjdk"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Git — install"
+  summary: "Install or configure Git through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "git"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "PyCharm — remove"
+  summary: "Remove PyCharm through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "pycharm-professional"

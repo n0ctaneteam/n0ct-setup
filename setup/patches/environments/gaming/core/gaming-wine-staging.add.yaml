@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Wine Staging — install"
+  summary: "Install or configure Wine Staging through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "wine-staging"

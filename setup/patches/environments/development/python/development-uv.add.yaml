@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "uv — install"
+  summary: "Install or configure uv through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "uv"

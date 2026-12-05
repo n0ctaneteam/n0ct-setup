@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "JupyterLab — install"
+  summary: "Install or configure JupyterLab through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "jupyterlab"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Winetricks — install"
+  summary: "Install or configure Winetricks through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "winetricks"

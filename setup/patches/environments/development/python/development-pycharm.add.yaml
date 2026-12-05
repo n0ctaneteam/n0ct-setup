@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "PyCharm — install"
+  summary: "Install or configure PyCharm through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "pycharm-professional"
