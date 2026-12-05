@@ -1064,6 +1064,8 @@ N0ctOSSettingsViewStep::environmentProfiles() const
                 const bool directInstalled = installed.contains(componentId);
                 const QString sharedId = component.value(QStringLiteral("sharedId")).toString();
                 QStringList owners;
+                QStringList sharedOwners;
+                QStringList dependencyOwners;
                 bool sharedInstalled = false;
 
                 const QString componentReference =
@@ -1090,15 +1092,31 @@ N0ctOSSettingsViewStep::environmentProfiles() const
                         const QString ownerProfile = other.value(QStringLiteral("profileId")).toString();
                         const QString ownerLabel = profileLabels.value(
                             ownerProfile, humanize(ownerProfile));
-                        if (!ownerLabel.isEmpty() && !owners.contains(ownerLabel))
+                        if (!ownerLabel.isEmpty())
                         {
-                            owners.append(ownerLabel);
+                            if (sharedResource && !sharedOwners.contains(ownerLabel))
+                            {
+                                sharedOwners.append(ownerLabel);
+                            }
+                            if (dependency && !dependencyOwners.contains(ownerLabel))
+                            {
+                                dependencyOwners.append(ownerLabel);
+                            }
+                            if (!owners.contains(ownerLabel))
+                            {
+                                owners.append(ownerLabel);
+                            }
                         }
                     }
                 }
 
-                const bool locked = !ownSelected && !owners.isEmpty();
-                const bool effectiveSelected = ownSelected || locked;
+                // Required dependencies cannot be unchecked even when the
+                // resolver added them to the selected state implicitly.
+                // Shared editors remain removable from this profile while
+                // another profile owns its own selection.
+                const bool locked = !dependencyOwners.isEmpty()
+                    || (!ownSelected && !sharedOwners.isEmpty());
+                const bool effectiveSelected = ownSelected || !owners.isEmpty();
                 const bool effectiveInstalled = directInstalled || sharedInstalled;
                 const bool selectionPending = ownSelected != selectionBaseline.contains(componentId);
 
@@ -1234,43 +1252,68 @@ N0ctOSSettingsViewStep::setEnvironmentComponentSelected(
 
     const QStringList current = m_selectedSelections.value(QStringLiteral("environments"));
     const bool alreadySelected = current.contains(componentId);
-    if (!alreadySelected && selected)
+    for (const QVariant& domainValue : m_domainRows)
     {
-        for (const QVariant& domainValue : m_domainRows)
+        const QVariantMap domain = domainValue.toMap();
+        if (domain.value(QStringLiteral("id")).toString() != QStringLiteral("environments"))
         {
-            const QVariantMap domain = domainValue.toMap();
-            if (domain.value(QStringLiteral("id")).toString() != QStringLiteral("environments"))
+            continue;
+        }
+        QVariantMap componentDefinition;
+        const QVariantList options = domain.value(QStringLiteral("options")).toList();
+        for (const QVariant& optionValue : options)
+        {
+            const QVariantMap option = optionValue.toMap();
+            if (option.value(QStringLiteral("id")).toString() == componentId)
             {
-                continue;
-            }
-            for (const QVariant& optionValue : domain.value(QStringLiteral("options")).toList())
-            {
-                const QVariantMap option = optionValue.toMap();
-                if (option.value(QStringLiteral("id")).toString() != componentId)
-                {
-                    continue;
-                }
-                const QString sharedId = option.value(QStringLiteral("sharedId")).toString();
-                if (!sharedId.isEmpty())
-                {
-                    for (const QVariant& otherValue : domain.value(QStringLiteral("options")).toList())
-                    {
-                        const QVariantMap other = otherValue.toMap();
-                        const QString otherId = other.value(QStringLiteral("id")).toString();
-                        if (otherId != componentId
-                            && other.value(QStringLiteral("sharedId")).toString() == sharedId
-                            && current.contains(otherId))
-                        {
-                            // A different profile already owns this shared
-                            // resource. The disabled checkbox is informational.
-                            return;
-                        }
-                    }
-                }
+                componentDefinition = option;
                 break;
             }
-            break;
         }
+        if (componentDefinition.isEmpty())
+        {
+            return;
+        }
+
+        if (!selected)
+        {
+            const QString reference = QStringLiteral("environments.%1").arg(componentId);
+            for (const QVariant& optionValue : options)
+            {
+                const QVariantMap other = optionValue.toMap();
+                if (other.value(QStringLiteral("id")).toString() != componentId
+                    && current.contains(other.value(QStringLiteral("id")).toString())
+                    && other.value(QStringLiteral("requires")).toStringList().contains(reference))
+                {
+                    setStatus(
+                        tr("This component is still required by %1.")
+                            .arg(other.value(QStringLiteral("label")).toString().toHtmlEscaped()),
+                        true);
+                    emit settingsChanged();
+                    return;
+                }
+            }
+        }
+        else if (!alreadySelected)
+        {
+            const QString sharedId = componentDefinition.value(QStringLiteral("sharedId")).toString();
+            if (!sharedId.isEmpty())
+            {
+                for (const QVariant& optionValue : options)
+                {
+                    const QVariantMap other = optionValue.toMap();
+                    const QString otherId = other.value(QStringLiteral("id")).toString();
+                    if (otherId != componentId
+                        && other.value(QStringLiteral("sharedId")).toString() == sharedId
+                        && current.contains(otherId))
+                    {
+                        // Another profile already owns this shared resource.
+                        return;
+                    }
+                }
+            }
+        }
+        break;
     }
     setOptionSelected(QStringLiteral("environments"), componentId, selected);
 }
