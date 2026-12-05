@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from n0ct_setup.account_ops import available_shells, create_local_account
+from n0ct_setup.account_ops import _ensure_admin_sudoers, _ensure_default_groups, available_shells, create_local_account, delete_local_account, update_local_account
 from n0ct_setup.catalog import export_catalog
 from n0ct_setup.engine import apply_template
 from n0ct_setup.resolver import resolve_selections
@@ -178,8 +178,8 @@ class ProfileTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         profile = (root / "configs/modify/settings.conf").read_text(encoding="utf-8")
         sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
-        self.assertEqual(sequence.count("n0ctosusers"), 2)
-        self.assertIn("- n0ctosusers", sequence)
+        self.assertEqual(sequence.count("n0ctosusers@accounts"), 2)
+        self.assertEqual(sequence.count("n0ctosusers@apps"), 2)
 
     def test_unprivileged_modify_profile_contains_only_user_preferences_step(self):
         root = Path(__file__).resolve().parents[2]
@@ -190,6 +190,14 @@ class ProfileTests(unittest.TestCase):
             self.assertNotIn("- " + forbidden, sequence)
         self.assertIn("dont-chroot: true", profile)
         self.assertIn("oem-setup: true", profile)
+
+    def test_install_profile_replaces_stock_users_with_n0ctosusers_accounts(self):
+        root = Path(__file__).resolve().parents[2]
+        profile = (root / "configs/install/settings.conf").read_text(encoding="utf-8")
+        sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
+        self.assertNotIn("\n  - users\n", sequence)
+        self.assertEqual(sequence.count("n0ctosusers@accounts"), 2)
+        self.assertEqual(sequence.count("n0ctosusers@apps"), 2)
 
     def test_install_profile_retains_partition_and_bootloader_steps(self):
         root = Path(__file__).resolve().parents[2]
@@ -315,7 +323,9 @@ class AccountOperationTests(unittest.TestCase):
             ), patch(
                 "n0ct_setup.account_ops.shutil.which",
                 side_effect=lambda command: f"/usr/bin/{command}",
-            ):
+            ), patch("n0ct_setup.account_ops.os.chmod"), patch(
+                "n0ct_setup.account_ops._ensure_default_groups"
+            ), patch("n0ct_setup.account_ops._ensure_admin_sudoers"):
                 result = create_local_account(
                     "newuser",
                     "New User",
@@ -331,7 +341,9 @@ class AccountOperationTests(unittest.TestCase):
             self.assertTrue(result["administrator"])
             self.assertEqual(len(calls), 2)
             self.assertIn("--groups", calls[0][0])
-            self.assertIn("wheel", calls[0][0])
+            groups_arg = calls[0][0][calls[0][0].index("--groups") + 1]
+            for group in ("users", "lp", "video", "network", "storage", "audio"):
+                self.assertIn(group, groups_arg.split(","))
             self.assertNotIn("SafePassphrase123!", calls[0][0])
             self.assertEqual(calls[1][0], ["/usr/bin/chpasswd"])
             self.assertEqual(calls[1][1]["input"], "newuser:SafePassphrase123!\n")
@@ -349,12 +361,15 @@ class AccountOperationTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
 
             with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
-                "n0ct_setup.account_ops.pwd.getpwnam", side_effect=KeyError("missing")
+                "n0ct_setup.account_ops.pwd.getpwnam",
+                side_effect=[KeyError("missing"), SimpleNamespace(pw_uid=2201, pw_name="newuser")]
             ), patch(
                 "n0ct_setup.account_ops.shutil.which",
                 side_effect=lambda command: f"/usr/bin/{command}",
+            ), patch("n0ct_setup.account_ops.os.chmod"), patch(
+                "n0ct_setup.account_ops._ensure_default_groups"
             ):
-                with self.assertRaisesRegex(RuntimeError, "newly created account was removed"):
+                with self.assertRaisesRegex(RuntimeError, "account setup failed; the newly created account was removed"):
                     create_local_account(
                         "newuser",
                         "New User",
@@ -378,6 +393,100 @@ class AccountOperationTests(unittest.TestCase):
                         create_local_account(
                             "newuser", "New User", "/bin/bash", password
                         )
+
+    def test_update_account_keeps_password_off_command_line(self):
+        account = SimpleNamespace(
+            pw_uid=2201, pw_name="newuser", pw_gid=2201,
+            pw_gecos="Old Name", pw_shell="/bin/bash",
+        )
+        calls = []
+
+        def fake_runner(command, **kwargs):
+            calls.append((command, kwargs))
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with patch("n0ct_setup.account_ops.os.geteuid", return_value=0), patch(
+            "n0ct_setup.account_ops.resolve_user_context"
+        ), patch("n0ct_setup.account_ops.pwd.getpwuid", return_value=account), patch(
+            "n0ct_setup.account_ops.pwd.getpwnam", return_value=account
+        ), patch("n0ct_setup.account_ops.available_shells", return_value=[
+            {"path": "/bin/bash", "name": "bash"}
+        ]), patch("n0ct_setup.account_ops.shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), patch(
+            "n0ct_setup.account_ops.grp.getgrall", return_value=[]
+        ):
+            result = update_local_account(
+                2201, full_name="New Name", shell="/bin/bash",
+                password="SafePassphrase123!", runner=fake_runner,
+            )
+
+        self.assertTrue(result["updated"])
+        self.assertEqual(calls[0][0][-1], "newuser")
+        self.assertNotIn("SafePassphrase123!", calls[0][0])
+        self.assertEqual(calls[1][0], ["/usr/bin/chpasswd"])
+        self.assertEqual(calls[1][1]["input"], "newuser:SafePassphrase123!\n")
+        self.assertNotIn("SafePassphrase123!", calls[1][0])
+
+    def test_update_account_refuses_administrator_change_without_admin(self):
+        account = SimpleNamespace(pw_uid=2201, pw_name="newuser", pw_gid=2201)
+        with patch("n0ct_setup.account_ops.os.geteuid", return_value=0), patch(
+            "n0ct_setup.account_ops.resolve_user_context"
+        ), patch("n0ct_setup.account_ops.pwd.getpwuid", return_value=account), patch(
+            "n0ct_setup.account_ops.require_administrator_caller",
+            side_effect=PermissionError("admin required"),
+        ):
+            with self.assertRaisesRegex(PermissionError, "admin required"):
+                update_local_account(2201, administrator=True)
+
+
+
+    def test_default_groups_are_created_like_calamares_users_module(self):
+        existing = {"users"}
+        calls = []
+
+        def get_group(name):
+            if name in existing:
+                return SimpleNamespace(gr_gid=100)
+            raise KeyError(name)
+
+        def fake_runner(command, **kwargs):
+            calls.append(command)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with patch("n0ct_setup.account_ops.grp.getgrnam", side_effect=get_group), patch(
+            "n0ct_setup.account_ops.shutil.which", return_value="/usr/bin/groupadd"
+        ):
+            _ensure_default_groups(fake_runner)
+
+        created = {command[-1]: command for command in calls}
+        self.assertEqual(
+            set(created),
+            {"lp", "video", "network", "storage", "wheel", "audio", "nopasswdlogin"},
+        )
+        self.assertIn("--system", created["wheel"])
+        self.assertIn("--system", created["nopasswdlogin"])
+        self.assertNotIn("--system", created["lp"])
+
+    def test_default_groups_require_the_users_group_to_exist(self):
+        with patch("n0ct_setup.account_ops.grp.getgrnam", side_effect=KeyError), patch(
+            "n0ct_setup.account_ops.shutil.which", return_value="/usr/bin/groupadd"
+        ):
+            with self.assertRaisesRegex(RuntimeError, "required system group users is missing"):
+                _ensure_default_groups(runner=lambda *_args, **_kwargs: None)
+
+    def test_default_sudoers_policy_is_safe_and_read_only(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sudoers_file = Path(temporary) / "sudoers.d" / "10-n0ctos-admins"
+            _ensure_admin_sudoers(sudoers_file)
+            self.assertEqual(sudoers_file.read_text(), "%wheel ALL=(ALL) ALL\n")
+            self.assertEqual(sudoers_file.stat().st_mode & 0o777, 0o440)
+
+    def test_delete_account_refuses_current_user(self):
+        with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
+            "n0ct_setup.account_ops.os.geteuid", return_value=0
+        ), patch("n0ct_setup.account_ops.invoking_uid", return_value=2201):
+            with self.assertRaisesRegex(PermissionError, "currently logged-in"):
+                delete_local_account(2201)
+
 
 
 class UserContextTests(unittest.TestCase):

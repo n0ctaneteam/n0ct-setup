@@ -19,7 +19,8 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "advanced"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        background: Rectangle { color: "transparent" }
 
         ColumnLayout {
             width: advancedScroll.availableWidth
@@ -222,11 +223,340 @@ N0ctUI.PageShell {
         }
     }
 
+
+    ScrollView {
+        id: driversScroll
+        anchors.fill: parent
+        clip: true
+        visible: config.pageId === "drivers"
+        contentWidth: availableWidth
+        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        background: Rectangle { color: "transparent" }
+
+        ColumnLayout {
+            width: driversScroll.availableWidth
+            spacing: 14
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: cpuLayout.implicitHeight + 30
+                radius: 14
+                color: "#171B2B"
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: cpuLayout
+                    anchors.fill: parent
+                    anchors.margins: 15
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Processor"
+                            color: page.textColor
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            text: config.hardwareSummary.cpu.confidence === "high" ? "DETECTED" : "PARTIAL"
+                            color: config.hardwareSummary.cpu.confidence === "high" ? page.accentColor : page.primaryColor
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: config.hardwareSummary.cpu.brand || "CPU model unavailable"
+                        color: page.textColor
+                        font.pixelSize: 14
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: (config.hardwareSummary.cpu.architecture || "Unknown architecture")
+                              + "  •  "
+                              + (config.hardwareSummary.cpu.logical_cores || "—")
+                              + " logical cores"
+                        color: page.mutedColor
+                        font.pixelSize: 11
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: microcodeLayout.implicitHeight + 20
+                        radius: 9
+                        color: "#1B2032"
+                        border.width: 1
+                        border.color: page.borderColor
+                        RowLayout {
+                            id: microcodeLayout
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            Label {
+                                Layout.fillWidth: true
+                                text: "CPU microcode recommendation"
+                                color: page.mutedColor
+                                font.pixelSize: 11
+                            }
+                            Label {
+                                text: config.hardwareSummary.microcodeRecommendation.package || "No vendor package detected"
+                                color: page.accentColor
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: deviceLayout.implicitHeight + 30
+                radius: 14
+                color: "#171B2B"
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: deviceLayout
+                    anchors.fill: parent
+                    anchors.margins: 15
+                    spacing: 10
+
+                    Label {
+                        text: "Detected devices"
+                        color: page.textColor
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.hardwareDevices.length === 0
+                        text: "No supported PCI display, network or audio devices were found."
+                        color: page.mutedColor
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Repeater {
+                        model: config.hardwareDevices
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: deviceInfo.implicitHeight + 20
+                            radius: 9
+                            color: "#1B2032"
+                            border.width: 1
+                            border.color: page.borderColor
+
+                            RowLayout {
+                                id: deviceInfo
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 12
+
+                                Rectangle {
+                                    Layout.preferredWidth: 34
+                                    Layout.preferredHeight: 34
+                                    radius: 9
+                                    color: "#211D34"
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: modelData.type === "display" ? "◈"
+                                            : modelData.type === "network" ? "⌁" : "♫"
+                                        color: page.accentColor
+                                        font.pixelSize: 17
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        text: modelData.vendor + " " + modelData.type
+                                        color: page.textColor
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Label {
+                                        text: modelData.address + "  •  " + (modelData.driver || "No driver bound")
+                                        color: page.mutedColor
+                                        font.pixelSize: 10
+                                    }
+                                }
+                                Label {
+                                    text: modelData.driver ? "DRIVER BOUND" : "UNBOUND"
+                                    color: modelData.driver ? page.accentColor : page.primaryColor
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                }
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Graphics adapters: " + (config.hardwareSummary.summary.display_adapter_count || 0)
+                              + "  •  Network adapters: " + (config.hardwareSummary.summary.network_adapter_count || 0)
+                              + "  •  Audio controllers: " + (config.hardwareSummary.summary.audio_controller_count || 0)
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: recommendationsLayout.implicitHeight + 30
+                radius: 14
+                color: "#171B2B"
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: recommendationsLayout
+                    anchors.fill: parent
+                    anchors.margins: 15
+                    spacing: 10
+
+                    Label {
+                        text: "Graphics recommendations"
+                        color: page.textColor
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+
+                    Repeater {
+                        model: config.hardwareRecommendations
+                        delegate: ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.profile
+                                    color: page.accentColor
+                                    font.weight: Font.DemiBold
+                                }
+                                Label {
+                                    text: modelData.manual_review_required ? "MANUAL REVIEW" : "RECOMMENDED"
+                                    color: modelData.manual_review_required ? page.primaryColor : page.accentColor
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.reason
+                                color: page.mutedColor
+                                wrapMode: Text.WordWrap
+                                font.pixelSize: 11
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: page.borderColor
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.hardwareRecommendations.length === 0
+                        text: "No graphics-specific recommendation is available for the detected hardware."
+                        color: page.mutedColor
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: policyLayout.implicitHeight + 30
+                radius: 14
+                color: "#171B2B"
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: policyLayout
+                    anchors.fill: parent
+                    anchors.margins: 15
+                    spacing: 8
+
+                    Label {
+                        text: "Driver selection policy"
+                        color: page.textColor
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+
+                    RadioButton {
+                        text: "Automatic recommendations"
+                        checked: config.hardwareMode === "auto"
+                        onToggled: if (checked) config.setHardwareMode("auto")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Use the detected CPU/GPU vendor to select the reviewed driver profile when N0ctOS driver mappings are available."
+                        color: page.mutedColor
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                    }
+
+                    RadioButton {
+                        text: "Manual review"
+                        checked: config.hardwareMode === "manual"
+                        onToggled: if (checked) config.setHardwareMode("manual")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Do not automatically choose vendor driver packages. Review each device and compatible kernel manually."
+                        color: page.mutedColor
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: driverStatus.implicitHeight + 28
+                radius: 12
+                color: "#191E31"
+                border.width: 1
+                border.color: page.borderColor
+                Label {
+                    id: driverStatus
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    text: config.statusMessage
+                    color: config.ready ? page.accentColor : page.primaryColor
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: "This page detects hardware and records the driver-selection policy. It is written by the final system-settings apply job. Driver installation, removal and update actions remain disabled until N0ctOS ships reviewed n0ct-patch mappings for each supported device and kernel."
+                color: page.mutedColor
+                font.pixelSize: 10
+                wrapMode: Text.WordWrap
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.centerIn: parent
         width: Math.min(parent.width - 40, 520)
         spacing: 12
-        visible: config.pageId !== "advanced"
+        visible: config.pageId !== "advanced" && config.pageId !== "drivers"
 
         Label {
             Layout.fillWidth: true

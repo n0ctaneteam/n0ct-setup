@@ -373,33 +373,49 @@ primary `#F25CFF`, secondary `#8C42FF`, accent `#00E5FF`, surface
 remain in place; the shared additions are scoped to common controls rather
 than forcing every widget and scroll area transparent.
 
-The page order is Apps, Accounts, Drivers, Updates, Environments, Power,
+The page order is Accounts, Apps, Drivers, Updates, Environments, Power,
 Sessions, Swap, and Advanced. The sidebar allows direct navigation among all
 pages in the current show phase, while execution-phase boundaries and the
 final incomplete-page validation remain enforced.
 
-**Phase 1 implementation status**
+**Current implementation status**
 
-- **Apps:** functional XDG default-application selectors for the current
-  account (or an administrator-selected account in Modify mode), including a
-  configurable `Package manager` handler and an Open manager action. The
-  default manager command is `shelly`; a selected installed desktop entry
-  takes precedence.
-- **Accounts, Drivers, Updates, Environments, Power, Sessions, Swap:**
-  separate pages with the shared layout and explicit “To be added” states.
+- **Accounts:** uses the N0ctOS account backend in Install and administrator
+  Modify mode. Install creates the primary account inside the target system.
+  Modify supports account creation, full-name and login-shell changes,
+  password updates, administrator membership changes, and guarded account
+  removal. Standard-user Modify remains self-only; it does not expose system
+  account management.
+- **Apps:** functional XDG default-application selectors, a configurable
+  `Package manager` handler, and an Open manager action. The default manager
+  command is `shelly`; a selected installed desktop entry takes precedence.
+  The Apply button writes defaults immediately in Modify mode and stages
+  them for the newly created account during Install.
+- **Drivers:** displays CPU, PCI device, current driver bindings, microcode
+  hints, and vendor-based graphics recommendations. The automatic/manual
+  driver policy can be saved. Driver installation, removal and update
+  operations remain unavailable until reviewed N0ctOS package and
+  `n0ct-patch` mappings exist.
+- **Updates, Environments, Power, Sessions, Swap:** retain separate pages with
+  the shared shell; their operational controls remain future work.
 - **Advanced:** retains the existing kernel and catalogue-backed controls.
   Catalogue entries without reviewed options or `n0ct-patch` mappings remain
   unavailable rather than showing inert controls.
 
-Fresh-install application defaults are associated with the username from the
-existing Calamares Users step and applied in the target system after that
-account is created. This phase does not yet provide full account management,
-driver update operations, package/system update orchestration, environment
-lifecycle management, session/greeter management, power policies, or ZRAM
-configuration. Those will be implemented as focused follow-up page changes.
-Environment-specific tool lists are also deferred; when implemented, they
-must be filtered from the environments actually installed/enabled on the
-system.
+Fresh Install no longer schedules Calamares' stock Users module. The custom
+N0ctOS Accounts page collects the primary account before Apps, then the
+account-creation job runs against the target system during execution. It
+recreates the standard optional supplementary groups when present, sets the
+new home directory to mode `0700`, writes the target hostname as
+`n0ctos-<username>`, and configures the `wheel` sudo rule for administrator
+accounts. Apps defaults are applied only after that account exists.
+
+The custom account flow intentionally leaves the root password unchanged;
+it does not reuse or copy the new user's password to root. This differs from
+the stock Calamares users-module default and avoids silently broadening access
+to the root account. Environment-specific tool lists must remain filtered to
+environments actually installed/enabled when the Environments page is
+implemented.
 
 ## Development order
 

@@ -43,6 +43,7 @@ public:
 
     QString prettyName() const override;
     QString prettyStatus() const override;
+    void onActivate() override;
     bool isNextEnabled() const override;
     bool isBackEnabled() const override;
     bool isAtBeginning() const override;
@@ -85,6 +86,7 @@ Q_SIGNALS:
 private:
     bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
     void loadBackendData();
+    void loadHardwareData();
     void loadCatalog(const QJsonObject& catalog);
     void loadInstalledState(const QJsonObject& status);
     void loadHardware(const QJsonObject& hardware);

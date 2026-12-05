@@ -14,6 +14,7 @@
 #include "utils/Variant.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -276,7 +277,8 @@ public:
         QString fullName,
         QString shell,
         QString password,
-        bool administrator
+        bool administrator,
+        bool installTarget
     )
         : m_executable(std::move(executable))
         , m_username(std::move(username))
@@ -284,6 +286,7 @@ public:
         , m_shell(std::move(shell))
         , m_password(std::move(password))
         , m_administrator(administrator)
+        , m_installTarget(installTarget)
     {
     }
 
@@ -305,76 +308,62 @@ public:
 
     Calamares::JobResult exec() override
     {
-        QStringList arguments{
+        Calamares::System* system = Calamares::System::instance();
+        if (!system)
+        {
+            m_password.fill(QChar(0));
+            return Calamares::JobResult::error(
+                QCoreApplication::translate("N0ctOSCreateUserJob", "Calamares system context is unavailable."));
+        }
+
+        QStringList command;
+        if (m_installTarget)
+        {
+            // The account must be created in the destination, not in the live
+            // ISO. Clear the live session's identity markers so the target
+            // backend correctly recognizes this as its privileged installer.
+            command = {
+                QStringLiteral("env"),
+                QStringLiteral("-u"), QStringLiteral("PKEXEC_UID"),
+                QStringLiteral("-u"), QStringLiteral("SUDO_UID"),
+                m_executable
+            };
+        }
+        else
+        {
+            command = {m_executable};
+        }
+
+        command.append({
             QStringLiteral("user-create"),
             QStringLiteral("--username"), m_username,
             QStringLiteral("--full-name"), m_fullName,
             QStringLiteral("--shell"), m_shell,
             QStringLiteral("--json")
-        };
+        });
         if (m_administrator)
         {
-            arguments.append(QStringLiteral("--administrator"));
+            command.append(QStringLiteral("--administrator"));
         }
 
-        QProcess process;
-        process.setProgram(m_executable);
-        process.setArguments(arguments);
-        process.start();
-
-        if (!process.waitForStarted(3000))
-        {
-            m_password.fill(QChar(0));
-            return Calamares::JobResult::error(
-                QCoreApplication::translate("N0ctOSCreateUserJob", "Could not start n0ct-setup."),
-                process.errorString());
-        }
-
-        QByteArray secret = m_password.toUtf8();
+        QString secret = m_password;
         m_password.fill(QChar(0));
-        const qint64 expectedPasswordBytes = secret.size();
-        const qint64 passwordBytesWritten = process.write(secret);
-        const qint64 newlineBytesWritten = process.write("\n", 1);
-        secret.fill('\0');
-        process.closeWriteChannel();
+        const auto result = system->targetEnvCommand(
+            command,
+            QString(),
+            secret + QLatin1Char('\n'),
+            std::chrono::seconds(30));
+        secret.fill(QChar(0));
 
-        if (passwordBytesWritten != expectedPasswordBytes || newlineBytesWritten != 1)
+        if (result.getExitCode() != 0)
         {
-            process.kill();
-            process.waitForFinished();
-            return Calamares::JobResult::error(
-                QCoreApplication::translate(
-                    "N0ctOSCreateUserJob", "Could not send the new account credentials to n0ct-setup."),
-                process.errorString());
-        }
-
-        if (!process.waitForFinished(30000))
-        {
-            process.kill();
-            process.waitForFinished();
-            return Calamares::JobResult::error(
-                QCoreApplication::translate(
-                    "N0ctOSCreateUserJob", "Account creation timed out."),
-                process.errorString());
-        }
-
-        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-        {
-            QString details = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
-            if (details.isEmpty())
-            {
-                details = QCoreApplication::translate(
-                    "N0ctOSCreateUserJob", "n0ct-setup exited with status %1.")
-                              .arg(process.exitCode());
-            }
             return Calamares::JobResult::error(
                 QCoreApplication::translate("N0ctOSCreateUserJob", "Could not create the local account."),
-                details);
+                result.getOutput().trimmed());
         }
 
         QJsonParseError parseError;
-        const QJsonDocument output = QJsonDocument::fromJson(
-            process.readAllStandardOutput(), &parseError );
+        const QJsonDocument output = QJsonDocument::fromJson(result.getOutput().toUtf8(), &parseError);
         if (parseError.error != QJsonParseError::NoError || !output.isObject()
             || !output.object().value(QStringLiteral("created")).toBool()
             || output.object().value(QStringLiteral("username")).toString() != m_username)
@@ -383,6 +372,56 @@ public:
                 QCoreApplication::translate(
                     "N0ctOSCreateUserJob", "n0ct-setup returned an invalid account-creation result."),
                 parseError.errorString());
+        }
+
+        if (m_installTarget)
+        {
+            const QString hostName = QStringLiteral("n0ctos-%1").arg(m_username);
+            const QByteArray hostNameData = (hostName + QLatin1Char('\n')).toUtf8();
+            const auto hostnameFile = system->createTargetFile(
+                QStringLiteral("/etc/hostname"),
+                hostNameData,
+                Calamares::System::WriteMode::Overwrite);
+            if (!hostnameFile)
+            {
+                return Calamares::JobResult::error(
+                    QCoreApplication::translate("N0ctOSCreateUserJob", "Could not write the target hostname."),
+                    QStringLiteral("/etc/hostname"));
+            }
+
+            const QString hostsData = QStringLiteral(
+                "# Standard host addresses\n"
+                "127.0.0.1  localhost\n"
+                "::1        localhost ip6-localhost ip6-loopback\n"
+                "ff02::1    ip6-allnodes\n"
+                "ff02::2    ip6-allrouters\n"
+                "# This host address\n"
+                "127.0.1.1  %1\n").arg(hostName);
+            const auto hostsFile = system->createTargetFile(
+                QStringLiteral("/etc/hosts"),
+                hostsData.toUtf8(),
+                Calamares::System::WriteMode::Overwrite);
+            if (!hostsFile)
+            {
+                return Calamares::JobResult::error(
+                    QCoreApplication::translate("N0ctOSCreateUserJob", "Could not write the target hosts file."),
+                    QStringLiteral("/etc/hosts"));
+            }
+
+            if (auto* queue = Calamares::JobQueue::instance())
+            {
+                if (auto* storage = queue->globalStorage())
+                {
+                    storage->insert(QStringLiteral("username"), m_username);
+                    storage->insert(QStringLiteral("fullname"), m_fullName);
+                    storage->insert(QStringLiteral("userShell"), m_shell);
+                    storage->insert(QStringLiteral("hostname"), hostName);
+                    if (m_administrator)
+                    {
+                        storage->insert(QStringLiteral("sudoersGroup"), QStringLiteral("wheel"));
+                    }
+                }
+            }
         }
 
         return Calamares::JobResult::ok();
@@ -395,6 +434,7 @@ private:
     QString m_shell;
     QString m_password;
     bool m_administrator;
+    bool m_installTarget = false;
 };
 } // namespace
 
@@ -429,9 +469,13 @@ N0ctOSUsersViewStep::pageTitle() const
 QString
 N0ctOSUsersViewStep::pageSubtitle() const
 {
-    return m_pageId == QStringLiteral("accounts")
-        ? tr("Create and manage local accounts and their access.")
-        : tr("Choose default applications and open the N0ctOS app manager.");
+    if (m_pageId == QStringLiteral("accounts"))
+    {
+        return m_installMode
+            ? tr("Create the primary account for your new N0ctOS installation.")
+            : tr("Create accounts, update account details and manage administrator access.");
+    }
+    return tr("Choose default applications and open the N0ctOS app manager.");
 }
 
 QString
@@ -521,6 +565,10 @@ N0ctOSUsersViewStep::prettyStatus() const
 bool
 N0ctOSUsersViewStep::isNextEnabled() const
 {
+    if (m_installMode && m_pageId == QStringLiteral("accounts"))
+    {
+        return m_ready && m_accountCreationPending;
+    }
     return m_ready;
 }
 
@@ -545,9 +593,10 @@ N0ctOSUsersViewStep::isAtEnd() const
 void
 N0ctOSUsersViewStep::onActivate()
 {
-    if (m_installMode)
+    if (m_installMode && m_pageId == QStringLiteral("apps"))
     {
-        auto* storage = Calamares::JobQueue::instance()->globalStorage();
+        auto* queue = Calamares::JobQueue::instance();
+        auto* storage = queue ? queue->globalStorage() : nullptr;
         const QString username = storage
             ? storage->value(QStringLiteral("username")).toString().trimmed()
             : QString();
@@ -568,7 +617,7 @@ N0ctOSUsersViewStep::onActivate()
 
             scanAvailableApplications();
             rebuildPreferenceRows();
-            setStatus(tr("Choose application defaults for %1. They will be saved after the account is created.")
+            setStatus(tr("Choose defaults for %1, then click Apply to stage them for the new account.")
                           .arg(m_installUsername.toHtmlEscaped()), true);
         }
     }
@@ -685,15 +734,74 @@ N0ctOSUsersViewStep::setConfigurationMap(const QVariantMap& configurationMap)
         m_appManagerCommand = managerCommand.trimmed();
     }
 
-    if (!m_installMode)
+    if (m_installMode)
     {
-        reloadAccounts();
+        m_canManageOthers = true;
+        emit accountsChanged();
+        loadAvailableShells();
+        if (m_pageId == QStringLiteral("apps"))
+        {
+            setStatus(tr("Waiting for the account details from the Accounts page…"), false);
+        }
+        else
+        {
+            setStatus(tr("Create the primary account, then continue to Apps to choose its defaults."), true);
+        }
     }
     else
     {
-        setStatus(tr("Waiting for the account details from the Accounts step…"), false);
+        loadAvailableShells();
+        reloadAccounts();
     }
     Calamares::QmlViewStep::setConfigurationMap(configurationMap);
+}
+
+void
+N0ctOSUsersViewStep::loadAvailableShells()
+{
+    QJsonObject response;
+    QString error;
+    if (!runJsonCommand({QStringLiteral("shells"), QStringLiteral("--json")}, &response, &error))
+    {
+        m_availableShells.clear();
+        emit availableShellsChanged();
+        qWarning() << "Could not load available login shells:" << error;
+        return;
+    }
+
+    m_availableShells.clear();
+    for (const QJsonValue& value : response.value(QStringLiteral("shells")).toArray())
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const QJsonObject shell = value.toObject();
+        const QString path = shell.value(QStringLiteral("path")).toString();
+        const QString name = shell.value(QStringLiteral("name")).toString();
+        if (!path.isEmpty() && !name.isEmpty())
+        {
+            m_availableShells.append(QVariantMap{
+                {QStringLiteral("path"), path},
+                {QStringLiteral("name"), name}
+            });
+        }
+    }
+    emit availableShellsChanged();
+}
+
+QVariantMap
+N0ctOSUsersViewStep::selectedAccount() const
+{
+    for (const QVariant& row : m_accounts)
+    {
+        const QVariantMap account = row.toMap();
+        if (account.value(QStringLiteral("uid")).toInt() == m_selectedUid)
+        {
+            return account;
+        }
+    }
+    return {};
 }
 
 void
@@ -715,27 +823,7 @@ N0ctOSUsersViewStep::reloadAccounts()
     }
 
     m_canManageOthers = response.value(QStringLiteral("can_manage_others")).toBool();
-    m_availableShells.clear();
-    const QJsonArray availableShells = response.value(QStringLiteral("available_shells")).toArray();
-    for (const QJsonValue& value : availableShells)
-    {
-        if (!value.isObject())
-        {
-            continue;
-        }
-        const QJsonObject shell = value.toObject();
-        const QString path = shell.value(QStringLiteral("path")).toString();
-        const QString name = shell.value(QStringLiteral("name")).toString();
-        if (!path.isEmpty() && !name.isEmpty())
-        {
-            m_availableShells.append(QVariantMap{
-                {QStringLiteral("path"), path},
-                {QStringLiteral("name"), name}
-            });
-        }
-    }
-    emit availableShellsChanged();
-
+    const int previouslySelectedUid = m_selectedUid;
     m_accounts.clear();
 
     const QJsonArray accounts = response.value(QStringLiteral("accounts")).toArray();
@@ -764,6 +852,8 @@ N0ctOSUsersViewStep::reloadAccounts()
             {QStringLiteral("username"), username},
             {QStringLiteral("fullName"), fullName},
             {QStringLiteral("label"), label},
+            {QStringLiteral("shell"), account.value(QStringLiteral("shell")).toString()},
+            {QStringLiteral("isAdministrator"), account.value(QStringLiteral("is_administrator")).toBool()},
             {QStringLiteral("isCurrent"), account.value(QStringLiteral("is_current")).toBool()}
         });
     }
@@ -781,7 +871,19 @@ N0ctOSUsersViewStep::reloadAccounts()
     int initialUid = -1;
     for (const QVariant& row : m_accounts)
     {
+        if (row.toMap().value(QStringLiteral("uid")).toInt() == previouslySelectedUid)
+        {
+            initialUid = previouslySelectedUid;
+            break;
+        }
+    }
+    for (const QVariant& row : m_accounts)
+    {
         const QVariantMap account = row.toMap();
+        if (initialUid >= 0)
+        {
+            break;
+        }
         if (account.value(QStringLiteral("isCurrent")).toBool())
         {
             initialUid = account.value(QStringLiteral("uid")).toInt();
@@ -794,6 +896,7 @@ N0ctOSUsersViewStep::reloadAccounts()
     }
 
     selectAccount(initialUid);
+    emit selectedAccountChanged();
 }
 
 void
@@ -834,7 +937,7 @@ N0ctOSUsersViewStep::queueAccountCreation(
     bool administrator
 )
 {
-    if (!m_canManageOthers)
+    if (!m_installMode && !m_canManageOthers)
     {
         setStatus(tr("Only an administrator can create local accounts."), false);
         return false;
@@ -889,6 +992,25 @@ N0ctOSUsersViewStep::queueAccountCreation(
 
     m_pendingUsername = username;
     m_pendingFullName = normalizedFullName;
+    if (m_installMode)
+    {
+        m_installUsername = username;
+        emit statusMessageChanged();
+        if (auto* queue = Calamares::JobQueue::instance())
+        {
+            if (auto* storage = queue->globalStorage())
+            {
+                storage->insert(QStringLiteral("username"), username);
+                storage->insert(QStringLiteral("fullname"), normalizedFullName);
+                storage->insert(QStringLiteral("userShell"), shell);
+                storage->insert(QStringLiteral("hostname"), QStringLiteral("n0ctos-%1").arg(username));
+                if (administrator)
+                {
+                    storage->insert(QStringLiteral("sudoersGroup"), QStringLiteral("wheel"));
+                }
+            }
+        }
+    }
     m_pendingShell = shell;
     m_pendingPassword = password;
     m_pendingAdministrator = administrator;
@@ -937,8 +1059,8 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
     scanAvailableApplications();
     rebuildPreferenceRows();
     setStatus(m_canManageOthers
-                  ? tr("Edit defaults for the selected local account. Changes are applied when you continue.")
-                  : tr("Edit your application defaults. Changes are applied when you continue."),
+                  ? tr("Edit the selected account's defaults, then click Apply to save.")
+                  : tr("Edit your defaults, then click Apply to save."),
               true);
 }
 
@@ -1090,6 +1212,10 @@ N0ctOSUsersViewStep::setDefaultApplication(const QString& mimeType, const QStrin
     const int selectionKey = m_installMode ? -1 : m_selectedUid;
     m_changesByUid[selectionKey].insert(
         mimeType, desktopId.isEmpty() ? QVariant() : QVariant(desktopId));
+    if (m_installMode)
+    {
+        m_preferencesApplyRequested = false;
+    }
     rebuildPreferenceRows();
 }
 
@@ -1150,6 +1276,254 @@ N0ctOSUsersViewStep::openAppManager()
     return true;
 }
 
+
+bool
+N0ctOSUsersViewStep::applyPreferences()
+{
+    const int selectionKey = m_installMode ? -1 : m_selectedUid;
+    const QVariantMap changes = m_changesByUid.value(selectionKey);
+    if (changes.isEmpty())
+    {
+        setStatus(tr("There are no application-default changes to apply."), true);
+        return false;
+    }
+
+    if (m_installMode)
+    {
+        if (m_installUsername.trimmed().isEmpty())
+        {
+            setStatus(tr("Create the primary account before applying its application defaults."), false);
+            return false;
+        }
+        m_preferencesApplyRequested = true;
+        setStatus(tr("Application defaults are staged for %1 and will be applied after the account is created.")
+                      .arg(m_installUsername.toHtmlEscaped()), true);
+        return true;
+    }
+
+    QJsonObject xdgDefaults;
+    for (auto it = changes.cbegin(); it != changes.cend(); ++it)
+    {
+        if (!it.value().isValid() || it.value().isNull() || it.value().toString().isEmpty())
+        {
+            xdgDefaults.insert(it.key(), QJsonValue::Null);
+        }
+        else
+        {
+            xdgDefaults.insert(it.key(), it.value().toString());
+        }
+    }
+
+    const QJsonObject preferences{
+        {QStringLiteral("xdg_defaults"), xdgDefaults},
+        {QStringLiteral("keybindings"), QJsonObject{}}
+    };
+    const QJsonObject templateObject{
+        {QStringLiteral("schema_version"), 1},
+        {QStringLiteral("system"), QJsonObject{}},
+        {QStringLiteral("preferences"), preferences}
+    };
+
+    QTemporaryFile temporary;
+    if (!temporary.open())
+    {
+        setStatus(tr("Could not create a temporary preferences file: %1").arg(temporary.errorString()), false);
+        return false;
+    }
+    const QByteArray payload = QJsonDocument(templateObject).toJson(QJsonDocument::Compact);
+    if (temporary.write(payload) != payload.size() || !temporary.flush())
+    {
+        setStatus(tr("Could not write the temporary preferences file: %1").arg(temporary.errorString()), false);
+        return false;
+    }
+    const QString templatePath = temporary.fileName();
+    temporary.close();
+
+    QProcess process;
+    process.setProgram(m_setupExecutable);
+    process.setArguments({
+        QStringLiteral("apply"),
+        templatePath,
+        QStringLiteral("--target-uid"),
+        QString::number(m_selectedUid)
+    });
+    process.start();
+    if (!process.waitForStarted(3000))
+    {
+        setStatus(tr("Could not start n0ct-setup: %1").arg(process.errorString()), false);
+        return false;
+    }
+    if (!process.waitForFinished(30000))
+    {
+        process.kill();
+        process.waitForFinished();
+        setStatus(tr("n0ct-setup timed out while applying application defaults."), false);
+        return false;
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+    {
+        QString detail = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+        if (detail.isEmpty())
+        {
+            detail = tr("n0ct-setup exited with status %1.").arg(process.exitCode());
+        }
+        setStatus(tr("Could not apply application defaults: %1").arg(detail), false);
+        return false;
+    }
+
+    for (auto it = changes.cbegin(); it != changes.cend(); ++it)
+    {
+        if (!it.value().isValid() || it.value().isNull() || it.value().toString().isEmpty())
+        {
+            m_currentDefaults.remove(it.key());
+        }
+        else
+        {
+            m_currentDefaults.insert(it.key(), it.value());
+        }
+    }
+    m_changesByUid.remove(selectionKey);
+    rebuildPreferenceRows();
+    setStatus(tr("Application defaults applied successfully."), true);
+    return true;
+}
+
+bool
+N0ctOSUsersViewStep::applyAccountChanges(
+    const QString& fullName,
+    const QString& shell,
+    const QString& password,
+    bool administrator)
+{
+    if (m_installMode || m_selectedUid < 0)
+    {
+        setStatus(tr("Select an existing account in Modify mode before editing it."), false);
+        return false;
+    }
+
+    QStringList arguments{
+        QStringLiteral("user-update"),
+        QStringLiteral("--uid"), QString::number(m_selectedUid),
+        QStringLiteral("--full-name"), fullName.trimmed(),
+        QStringLiteral("--shell"), shell,
+        QStringLiteral("--json")
+    };
+    if (m_canManageOthers)
+    {
+        arguments.append(administrator
+            ? QStringLiteral("--administrator")
+            : QStringLiteral("--no-administrator"));
+    }
+    if (!password.isEmpty())
+    {
+        arguments.append(QStringLiteral("--password-stdin"));
+    }
+
+    QProcess process;
+    process.setProgram(m_setupExecutable);
+    process.setArguments(arguments);
+    process.start();
+    if (!process.waitForStarted(3000))
+    {
+        setStatus(tr("Could not start n0ct-setup: %1").arg(process.errorString()), false);
+        return false;
+    }
+    if (!password.isEmpty())
+    {
+        QByteArray secret = password.toUtf8();
+        secret.append('\n');
+        const qint64 expected = secret.size();
+        const qint64 written = process.write(secret);
+        secret.fill('\0');
+        process.closeWriteChannel();
+        if (written != expected)
+        {
+            process.kill();
+            process.waitForFinished();
+            setStatus(tr("Could not send the account password securely to n0ct-setup."), false);
+            return false;
+        }
+    }
+    else
+    {
+        process.closeWriteChannel();
+    }
+
+    if (!process.waitForFinished(30000))
+    {
+        process.kill();
+        process.waitForFinished();
+        setStatus(tr("Account update timed out."), false);
+        return false;
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+    {
+        QString detail = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+        if (detail.isEmpty())
+        {
+            detail = tr("n0ct-setup exited with status %1.").arg(process.exitCode());
+        }
+        setStatus(tr("Could not update the selected account: %1").arg(detail), false);
+        return false;
+    }
+
+    reloadAccounts();
+    setStatus(tr("Account details updated successfully."), true);
+    return true;
+}
+
+bool
+N0ctOSUsersViewStep::deleteSelectedAccount()
+{
+    if (m_installMode || !m_canManageOthers || m_selectedUid < 0)
+    {
+        setStatus(tr("Only an administrator can remove an existing account."), false);
+        return false;
+    }
+    if (selectedAccount().value(QStringLiteral("isCurrent")).toBool())
+    {
+        setStatus(tr("The currently logged-in account cannot be removed."), false);
+        return false;
+    }
+
+    QProcess process;
+    process.setProgram(m_setupExecutable);
+    process.setArguments({
+        QStringLiteral("user-delete"),
+        QStringLiteral("--uid"), QString::number(m_selectedUid),
+        QStringLiteral("--json")
+    });
+    process.start();
+    if (!process.waitForStarted(3000))
+    {
+        setStatus(tr("Could not start n0ct-setup: %1").arg(process.errorString()), false);
+        return false;
+    }
+    if (!process.waitForFinished(60000))
+    {
+        process.kill();
+        process.waitForFinished();
+        setStatus(tr("Account removal timed out."), false);
+        return false;
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+    {
+        QString detail = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+        if (detail.isEmpty())
+        {
+            detail = tr("n0ct-setup exited with status %1.").arg(process.exitCode());
+        }
+        setStatus(tr("Could not remove the selected account: %1").arg(detail), false);
+        return false;
+    }
+
+    m_selectedUid = -1;
+    emit selectedAccountChanged();
+    reloadAccounts();
+    setStatus(tr("Account removed successfully."), true);
+    return true;
+}
+
 void
 N0ctOSUsersViewStep::clearDefaultApplication(const QString& mimeType)
 {
@@ -1168,24 +1542,28 @@ N0ctOSUsersViewStep::jobs() const
             m_pendingFullName,
             m_pendingShell,
             m_pendingPassword,
-            m_pendingAdministrator
+            m_pendingAdministrator,
+            m_installMode
         )));
         m_pendingPassword.fill(QChar(0));
         m_accountCreationJobCreated = true;
     }
 
-    for (auto it = m_changesByUid.cbegin(); it != m_changesByUid.cend(); ++it)
+    if (m_installMode && m_preferencesApplyRequested)
     {
-        if (!it.value().isEmpty())
+        for (auto it = m_changesByUid.cbegin(); it != m_changesByUid.cend(); ++it)
         {
-            const bool applyToInstallTarget = m_installMode && it.key() == -1;
-            result.append(Calamares::job_ptr(
-                new N0ctOSPreferencesJob(
-                    m_setupExecutable,
-                    it.key(),
-                    it.value(),
-                    applyToInstallTarget,
-                    applyToInstallTarget ? m_installUsername : QString())));
+            if (!it.value().isEmpty())
+            {
+                const bool applyToInstallTarget = it.key() == -1;
+                result.append(Calamares::job_ptr(
+                    new N0ctOSPreferencesJob(
+                        m_setupExecutable,
+                        it.key(),
+                        it.value(),
+                        applyToInstallTarget,
+                        applyToInstallTarget ? m_installUsername : QString())));
+            }
         }
     }
     return result;
