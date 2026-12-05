@@ -67,10 +67,10 @@ images:
 # Colors for text and background components.
 # the corresponding CSS attributes of #sidebarApp.
 style:
-   SidebarBackground:        "#0F0529"
-   SidebarText:              "#FFFEFA"
-   SidebarTextCurrent:       "#000000"
-   SidebarBackgroundCurrent: "#00BCCD"
+   SidebarBackground:        "#0B0D17"
+   SidebarText:              "#A5AEC7"
+   SidebarTextCurrent:       "#E6EAF8"
+   SidebarBackgroundCurrent: "#211D34"
 
 ### SLIDESHOW
 slideshow:               "show.qml"
