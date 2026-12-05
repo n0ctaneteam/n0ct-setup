@@ -14,6 +14,7 @@
 #include "utils/Variant.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -764,7 +765,7 @@ N0ctOSUsersViewStep::loadAvailableShells()
     {
         m_availableShells.clear();
         emit availableShellsChanged();
-        cWarning() << "Could not load available login shells:" << error;
+        qWarning() << "Could not load available login shells:" << error;
         return;
     }
 
