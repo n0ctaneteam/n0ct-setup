@@ -58,8 +58,13 @@ jobs:
           grep -Fq 'std::stable_sort' "$settings_cpp"
           grep -Fq 'm_pageId == QStringLiteral("updates")' "$settings_cpp"
           grep -Fq 'm_pageId == QStringLiteral("environments")' "$settings_cpp"
+          grep -Fq 'environmentProfiles() const' "$settings_cpp"
+          grep -Fq 'applyEnvironmentChanges()' "$settings_cpp"
           grep -Fq 'config.pageId === "updates"' "$settings_qml"
           grep -Fq 'config.pageId === "environments"' "$settings_qml"
+          grep -Fq 'environmentCategory' "$settings_qml"
+          grep -Fq 'expandedEnvironmentProfileId' "$settings_qml"
+          grep -Fq '⚠' "$settings_qml"
 
       - name: Build package as an unprivileged user
         shell: bash
@@ -121,6 +126,8 @@ jobs:
             'usr/lib/n0ct-setup/python/n0ct_setup/account_ops.py'
             'usr/share/n0ct-setup/schemas/template.schema.json'
             'usr/share/n0ct-setup/schemas/kernels.schema.json'
+            'usr/share/N0ctOS/patches/environments/gaming/core/gaming-steam.add.yaml'
+            'usr/share/N0ctOS/patches/environments/development/shared/visual-studio-code.remove.yaml'
           )
 
           for path in "${required[@]}"; do
