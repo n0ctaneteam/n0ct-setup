@@ -126,12 +126,11 @@ Control {
                     const ctx = getContext("2d")
                     ctx.reset()
                     const cx = width * 0.5
-                    const cy = height * 0.42
-                    const radius = Math.max(width, height) * 0.88
+                    const cy = height * 0.5
+                    const radius = Math.max(width, height) * 0.82
                     const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius)
-                    gradient.addColorStop(0, "rgba(242, 92, 255, 0.015)")
-                    gradient.addColorStop(0.62, "rgba(242, 92, 255, 0.075)")
-                    gradient.addColorStop(1, "rgba(242, 92, 255, 0.19)")
+                    gradient.addColorStop(0, "rgba(242, 92, 255, 0)")
+                    gradient.addColorStop(1, "rgba(242, 92, 255, 0.2)")
                     ctx.fillStyle = gradient
                     ctx.fillRect(0, 0, width, height)
                 }
