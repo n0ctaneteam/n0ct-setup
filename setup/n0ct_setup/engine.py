@@ -58,23 +58,25 @@ def apply_template(
     patches_dir=None,
     patch_runner=None,
     dry_run: bool = False,
+    target_system: bool = False,
 ) -> dict:
     store = store or ConfigStore()
     system_config, _ = store.load_system()
     system_request = template.get("system", {})
-    environment_request = (
-        system_request.get("add", {}).get("environments", [])
-        or system_request.get("remove", {}).get("environments", [])
-    )
-    if environment_request:
+    requested_environment_adds = set(system_request.get("add", {}).get("environments", []))
+    requested_environment_removes = system_request.get("remove", {}).get("environments", [])
+    installed_for_plan = deepcopy(system_config["installed"])
+    if requested_environment_removes:
         inventory = detect_installed_environment_components()
         if inventory.get("available"):
-            current = set(system_config["installed"].get("environments", []))
-            current.update(inventory.get("components", []))
-            # This in-memory inventory is only written after the patch batch
-            # succeeds, so failed operations cannot leave ghost ownership rows.
-            system_config["installed"]["environments"] = sorted(current)
-    plan = build_plan(template, installed=system_config["installed"])
+            # Include manually installed packages only as a removal baseline.
+            # Additions remain explicit so their ownership is recorded even if
+            # the package happened to pre-exist.
+            discovered = set(inventory.get("components", [])) - requested_environment_adds
+            current = set(installed_for_plan.get("environments", []))
+            current.update(discovered)
+            installed_for_plan["environments"] = sorted(current)
+    plan = build_plan(template, installed=installed_for_plan)
 
     has_system_changes = any(
         changes["add"] or changes["remove"]
@@ -107,9 +109,14 @@ def apply_template(
 
     power_settings = plan["system_settings"].get("power")
     if power_settings is not None:
-        # Apply hardware changes before the new desired state becomes durable.
-        apply_power_settings(power_settings)
-        enable_power_restore()
+        if target_system:
+            # Fresh-install execution runs inside the target chroot. Do not
+            # write the installer's live sysfs; enable first-boot restoration.
+            enable_power_restore(target_system=True)
+        else:
+            # Modify mode applies hardware changes before persisting the state.
+            apply_power_settings(power_settings)
+            enable_power_restore()
 
     if has_system_changes:
         installed_state = system_config["installed"]

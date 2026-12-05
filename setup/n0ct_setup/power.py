@@ -1,5 +1,6 @@
 """Linux power, battery and CPU profile management."""
 from pathlib import Path
+import os
 import re
 import shutil
 import subprocess
@@ -380,12 +381,35 @@ def apply_power_settings(settings: dict, sys_root: Path = SYSFS_ROOT, runner=sub
         raise
 
 
-def enable_power_restore(runner=subprocess.run) -> None:
-    """Enable the packaged systemd restore unit so settings survive reboot."""
-    unit = Path("/usr/lib/systemd/system") / POWER_RESTORE_SERVICE
-    local_unit = Path("/etc/systemd/system") / POWER_RESTORE_SERVICE
-    if not unit.is_file() and not local_unit.is_file():
+def enable_power_restore(
+    target_system: bool = False,
+    root: Path = Path("/"),
+    runner=subprocess.run,
+) -> None:
+    """Enable persistent restoration on a running system or fresh target root."""
+    root = Path(root)
+    unit_candidates = (
+        root / "usr/lib/systemd/system" / POWER_RESTORE_SERVICE,
+        root / "etc/systemd/system" / POWER_RESTORE_SERVICE,
+    )
+    unit = next((path for path in unit_candidates if path.is_file()), None)
+    if unit is None:
         raise RuntimeError(f"{POWER_RESTORE_SERVICE} is not installed; reinstall n0ct-setup")
+
+    if target_system:
+        wants = root / "etc/systemd/system/multi-user.target.wants"
+        wants.mkdir(parents=True, exist_ok=True)
+        link = wants / POWER_RESTORE_SERVICE
+        link_target = os.path.relpath(unit, wants)
+        if link.is_symlink():
+            if os.readlink(link) == link_target:
+                return
+            link.unlink()
+        elif link.exists():
+            raise RuntimeError(f"refusing to replace existing non-symlink: {link}")
+        link.symlink_to(link_target)
+        return
+
     result = _run(["systemctl", "enable", POWER_RESTORE_SERVICE], runner, timeout=15)
     if result is None or result.returncode != 0:
         detail = (result.stderr or "").strip() if result else "systemctl unavailable"

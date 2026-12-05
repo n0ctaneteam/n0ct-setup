@@ -67,6 +67,11 @@ def build_parser() -> argparse.ArgumentParser:
     apply = commands.add_parser("apply", help="apply a validated configuration template")
     apply.add_argument("template", type=Path)
     apply.add_argument("--target-uid", type=int, help="transient target account UID for preferences; never stored")
+    apply.add_argument(
+        "--target-system",
+        action="store_true",
+        help="apply to a fresh-install target; defer hardware power writes until first boot",
+    )
     apply.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="preview without applying")
 
     status = commands.add_parser("status", help="show stored N0ctOS configuration")
@@ -179,7 +184,12 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
         if args.command == "apply":
-            result = apply_template(load_json(args.template), target_uid=args.target_uid, dry_run=args.dry_run)
+            result = apply_template(
+                load_json(args.template),
+                target_uid=args.target_uid,
+                dry_run=args.dry_run,
+                target_system=args.target_system,
+            )
             _emit(result, True)
             return 0
         if args.command == "detect":

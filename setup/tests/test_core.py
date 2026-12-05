@@ -265,6 +265,48 @@ class SystemApplyAuthorizationTests(unittest.TestCase):
 
 
 class PatchPersistenceTests(unittest.TestCase):
+    def test_removing_manually_installed_environment_uses_package_inventory(self):
+        initial = empty_system_config()
+        template = {
+            "schema_version": 1,
+            "system": {"remove": {"environments": ["gaming-steam"]}},
+            "preferences": {},
+        }
+        inventory = {"available": True, "components": ["gaming-steam"], "package_count": 1}
+        with patch("n0ct_setup.engine.detect_installed_environment_components", return_value=inventory), patch(
+            "n0ct_setup.engine.require_administrator_caller"
+        ), patch("n0ct_setup.engine.dispatch_explicit_batch"):
+            class Store:
+                def load_system(self):
+                    return initial, False
+                def save_system(self, value):
+                    self.value = value
+            store = Store()
+            apply_template(template, store=store)
+
+        self.assertEqual(store.value["installed"]["environments"], [])
+
+    def test_addition_remains_owned_when_package_was_already_manually_installed(self):
+        initial = empty_system_config()
+        template = {
+            "schema_version": 1,
+            "system": {"add": {"environments": ["gaming-steam"]}},
+            "preferences": {},
+        }
+        inventory = {"available": True, "components": ["gaming-steam"], "package_count": 1}
+        with patch("n0ct_setup.engine.detect_installed_environment_components", return_value=inventory), patch(
+            "n0ct_setup.engine.require_administrator_caller"
+        ), patch("n0ct_setup.engine.dispatch_explicit_batch"):
+            class Store:
+                def load_system(self):
+                    return initial, False
+                def save_system(self, value):
+                    self.value = value
+            store = Store()
+            apply_template(template, store=store)
+
+        self.assertEqual(store.value["installed"]["environments"], ["gaming-steam"])
+
     def test_patch_failure_never_writes_system_configuration(self):
         class Store:
             def __init__(self):

@@ -1,6 +1,7 @@
 [Unit]
 Description=Restore N0ctOS CPU and battery power settings
-After=multi-user.target power-profiles-daemon.service
+After=systemd-udev-settle.service power-profiles-daemon.service
+Before=graphical.target
 ConditionPathExists=/usr/share/N0ctOS/local/data/system.json
 
 [Service]
