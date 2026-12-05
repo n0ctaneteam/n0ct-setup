@@ -745,6 +745,7 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
                 {QStringLiteral("source"), option.value(QStringLiteral("source")).toString()},
                 {QStringLiteral("sharedId"), option.value(QStringLiteral("shared_id")).toString()},
                 {QStringLiteral("requires"), jsonStringList(option.value(QStringLiteral("requires")))},
+                {QStringLiteral("conflicts"), jsonStringList(option.value(QStringLiteral("conflicts")))},
                 {QStringLiteral("recommended"), option.value(QStringLiteral("recommended")).toBool(false)},
                 {QStringLiteral("upstreamUrl"), option.value(QStringLiteral("upstream_url")).toString()},
                 {QStringLiteral("warning"), option.value(QStringLiteral("warning")).toString()}
@@ -1158,6 +1159,27 @@ N0ctOSSettingsViewStep::environmentProfiles() const
                 if (effectiveInstalled) ++installedCount;
                 if (selectionPending) ++pendingCount;
 
+                QStringList selectedConflictLabels;
+                for (const QString& conflictReference :
+                     component.value(QStringLiteral("conflicts")).toStringList())
+                {
+                    const QStringList parts = conflictReference.split(QLatin1Char('.'));
+                    if (parts.size() != 2 || parts.at(0) != QStringLiteral("environments")
+                        || !selected.contains(parts.at(1)))
+                    {
+                        continue;
+                    }
+                    const QVariantMap conflict = optionDefinitions.value(parts.at(1)).toMap();
+                    const QString label = conflict.value(QStringLiteral("label")).toString(
+                        humanize(parts.at(1)));
+                    if (!label.isEmpty() && !selectedConflictLabels.contains(label))
+                    {
+                        selectedConflictLabels.append(label);
+                    }
+                }
+                component.insert(QStringLiteral("conflictText"),
+                                 selectedConflictLabels.join(QStringLiteral(", ")));
+                component.insert(QStringLiteral("hasConflict"), !selectedConflictLabels.isEmpty());
                 component.insert(QStringLiteral("selected"), ownSelected);
                 component.insert(QStringLiteral("effectiveSelected"), effectiveSelected);
                 component.insert(QStringLiteral("installed"), effectiveInstalled);
