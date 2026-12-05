@@ -11,6 +11,43 @@ N0ctUI.PageShell {
     subtitle: config.pageSubtitle
     iconText: config.pageIcon
 
+    property string environmentCategory: "all"
+    property string expandedEnvironmentProfileId: ""
+
+    function visibleEnvironmentProfiles() {
+        var profiles = config.environmentProfiles || []
+        if (environmentCategory === "all")
+            return profiles
+        var filtered = []
+        for (var i = 0; i < profiles.length; ++i) {
+            if (profiles[i].category === environmentCategory)
+                filtered.push(profiles[i])
+        }
+        return filtered
+    }
+
+    function environmentCategoryHasPending(category) {
+        var profiles = config.environmentProfiles || []
+        for (var i = 0; i < profiles.length; ++i) {
+            if ((category === "all" || profiles[i].category === category)
+                    && profiles[i].hasChanges)
+                return true
+        }
+        return false
+    }
+
+    function environmentSourceLabel(source) {
+        if (source === "pacman")
+            return "Arch repository"
+        if (source === "aur")
+            return "AUR package"
+        if (source === "official-upstream")
+            return "Official upstream installer"
+        if (source === "official-download")
+            return "Official vendor download"
+        return source || "Catalogue source"
+    }
+
     ScrollView {
         id: advancedScroll
         anchors.fill: parent
@@ -682,7 +719,8 @@ N0ctUI.PageShell {
     }
 
     // ---------------------------------------------------------------------
-    // Environments — curated desktop environment profiles
+    // ---------------------------------------------------------------------
+    // Environments — composable desired-state profiles
     // ---------------------------------------------------------------------
     ScrollView {
         id: environmentsScroll
@@ -709,99 +747,572 @@ N0ctUI.PageShell {
                     id: environmentIntro
                     anchors.fill: parent
                     anchors.margins: 16
-                    spacing: 8
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Label {
+                                text: "Environments"
+                                color: page.textColor
+                                font.pixelSize: 18
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Compose your system from optional, reusable application and toolchain components. Nothing changes until you apply."
+                                color: page.mutedColor
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        ColumnLayout {
+                            spacing: 3
+                            Button {
+                                text: config.environmentPendingCount > 0
+                                    ? "Apply (" + config.environmentPendingCount + ")"
+                                    : "Apply"
+                                enabled: config.ready && config.environmentPendingCount > 0
+                                highlighted: true
+                                onClicked: config.applyEnvironmentChanges()
+                            }
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: config.environmentPendingCount > 0
+                                    ? "Unapplied changes"
+                                    : "Up to date"
+                                color: config.environmentPendingCount > 0
+                                    ? page.primaryColor : page.mutedColor
+                                font.pixelSize: 9
+                            }
+                        }
+                    }
 
                     Label {
-                        text: "Desktop environments"
-                        color: page.textColor
-                        font.pixelSize: 17
-                        font.weight: Font.DemiBold
-                    }
-                    Label {
                         Layout.fillWidth: true
-                        text: "Select curated N0ctOS environment profiles. Dependencies, conflicts, package operations and file changes are resolved by the backend and executed through N0ctOS patch files."
+                        text: "Applications can be shared between profiles. A shared component stays installed while at least one profile still owns it."
                         color: page.mutedColor
+                        font.pixelSize: 10
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 12
+                    }
+                }
+            }
+
+            TabBar {
+                id: environmentTabs
+                Layout.fillWidth: true
+                currentIndex: 0
+                onCurrentIndexChanged: {
+                    if (currentIndex === 0)
+                        page.environmentCategory = "all"
+                    else if (currentIndex === 1)
+                        page.environmentCategory = "gaming"
+                    else if (currentIndex === 2)
+                        page.environmentCategory = "development"
+                    else
+                        page.environmentCategory = "professional"
+                    page.expandedEnvironmentProfileId = ""
+                }
+
+                TabButton {
+                    id: allEnvironmentTab
+                    text: "All"
+                    contentItem: RowLayout {
+                        spacing: 5
+                        Label {
+                            Layout.fillWidth: true
+                            text: allEnvironmentTab.text
+                            color: allEnvironmentTab.checked ? page.textColor : page.mutedColor
+                            horizontalAlignment: Text.AlignHCenter
+                            font.weight: allEnvironmentTab.checked ? Font.DemiBold : Font.Normal
+                        }
+                        Label {
+                            visible: page.environmentCategoryHasPending("all")
+                            text: "⚠"
+                            color: page.primaryColor
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+
+                TabButton {
+                    id: gamingEnvironmentTab
+                    text: "Gaming"
+                    contentItem: RowLayout {
+                        spacing: 5
+                        Label {
+                            Layout.fillWidth: true
+                            text: gamingEnvironmentTab.text
+                            color: gamingEnvironmentTab.checked ? page.textColor : page.mutedColor
+                            horizontalAlignment: Text.AlignHCenter
+                            font.weight: gamingEnvironmentTab.checked ? Font.DemiBold : Font.Normal
+                        }
+                        Label {
+                            visible: page.environmentCategoryHasPending("gaming")
+                            text: "⚠"
+                            color: page.primaryColor
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+
+                TabButton {
+                    id: developmentEnvironmentTab
+                    text: "Development"
+                    contentItem: RowLayout {
+                        spacing: 5
+                        Label {
+                            Layout.fillWidth: true
+                            text: developmentEnvironmentTab.text
+                            color: developmentEnvironmentTab.checked ? page.textColor : page.mutedColor
+                            horizontalAlignment: Text.AlignHCenter
+                            font.weight: developmentEnvironmentTab.checked ? Font.DemiBold : Font.Normal
+                        }
+                        Label {
+                            visible: page.environmentCategoryHasPending("development")
+                            text: "⚠"
+                            color: page.primaryColor
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+
+                TabButton {
+                    id: professionalEnvironmentTab
+                    text: "Professional"
+                    contentItem: RowLayout {
+                        spacing: 5
+                        Label {
+                            Layout.fillWidth: true
+                            text: professionalEnvironmentTab.text
+                            color: professionalEnvironmentTab.checked ? page.textColor : page.mutedColor
+                            horizontalAlignment: Text.AlignHCenter
+                            font.weight: professionalEnvironmentTab.checked ? Font.DemiBold : Font.Normal
+                        }
+                        Label {
+                            visible: page.environmentCategoryHasPending("professional")
+                            text: "⚠"
+                            color: page.primaryColor
+                            font.pixelSize: 12
+                        }
                     }
                 }
             }
 
             Repeater {
-                model: config.domains
+                model: page.visibleEnvironmentProfiles()
 
                 delegate: Rectangle {
-                    property var domainInfo: modelData
-                    visible: domainInfo.id === "environments"
+                    property var profileInfo: modelData
+                    property bool expanded: page.expandedEnvironmentProfileId === profileInfo.id
+
                     Layout.fillWidth: true
-                    implicitHeight: environmentListLayout.implicitHeight + 32
+                    implicitHeight: environmentCardLayout.implicitHeight + 28
                     radius: 14
                     color: page.surfaceColor
-                    border.width: 1
-                    border.color: page.secondaryColor
+                    border.width: expanded ? 2 : 1
+                    border.color: expanded ? page.secondaryColor : page.borderColor
 
                     ColumnLayout {
-                        id: environmentListLayout
+                        id: environmentCardLayout
                         anchors.fill: parent
-                        anchors.margins: 16
+                        anchors.margins: 14
                         spacing: 10
 
-                        Label {
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: domainInfo.label
-                            color: page.textColor
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: domainInfo.description.length > 0
-                            text: domainInfo.description
-                            color: page.mutedColor
-                            wrapMode: Text.WordWrap
-                            font.pixelSize: 11
-                        }
+                            spacing: 10
 
-                        Repeater {
-                            model: domainInfo.options
-
-                            delegate: ColumnLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 3
 
-                                CheckBox {
+                                Label {
                                     Layout.fillWidth: true
-                                    text: modelData.label
-                                    checked: config.optionSelected(domainInfo.id, modelData.id)
-                                    onToggled: config.setOptionSelected(domainInfo.id, modelData.id, checked)
+                                    text: profileInfo.label
+                                    color: page.textColor
+                                    font.pixelSize: 16
+                                    font.weight: Font.DemiBold
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    visible: modelData.description.length > 0
-                                    text: modelData.description
+                                    text: profileInfo.description
                                     color: page.mutedColor
-                                    wrapMode: Text.WordWrap
                                     font.pixelSize: 10
-                                    leftPadding: 28
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: expanded ? 5 : 2
+                                    elide: Text.ElideRight
                                 }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 1
-                                    color: page.borderColor
-                                }
+                            }
+
+                            Label {
+                                visible: !expanded && profileInfo.hasChanges
+                                text: "⚠"
+                                color: page.primaryColor
+                                font.pixelSize: 17
+                                ToolTip.visible: hovered
+                                ToolTip.text: "This profile has unapplied changes."
+                            }
+
+                            Label {
+                                visible: expanded && profileInfo.hasChanges
+                                text: "CHANGES"
+                                color: page.primaryColor
+                                font.pixelSize: 9
+                                font.weight: Font.Bold
+                            }
+
+                            Label {
+                                visible: !expanded && profileInfo.selectedCount > 0
+                                text: profileInfo.selectedCount + " selected"
+                                color: page.accentColor
+                                font.pixelSize: 10
+                            }
+
+                            ToolButton {
+                                text: expanded ? "⌃" : "⌄"
+                                onClicked: page.expandedEnvironmentProfileId =
+                                    expanded ? "" : profileInfo.id
                             }
                         }
 
                         Label {
+                            visible: !expanded
                             Layout.fillWidth: true
-                            visible: domainInfo.options.length === 0
-                            text: "No reviewed desktop-environment profiles are published yet. N0ctOS must provide a tested profile and its patch mapping before any environment can be installed from this page."
+                            text: profileInfo.selectedCount + " selected  ·  "
+                                  + profileInfo.installedCount + " installed"
                             color: page.mutedColor
-                            wrapMode: Text.WordWrap
-                            font.pixelSize: 12
+                            font.pixelSize: 10
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 1
+                            color: page.borderColor
+                        }
+
+                        ColumnLayout {
+                            visible: expanded
+                            Layout.fillWidth: true
+                            spacing: 14
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    radius: 9
+                                    color: "#191E31"
+                                    implicitHeight: 54
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 9
+                                        spacing: 1
+                                        Label {
+                                            text: profileInfo.selectedCount
+                                            color: page.textColor
+                                            font.pixelSize: 17
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Label {
+                                            text: "Selected"
+                                            color: page.mutedColor
+                                            font.pixelSize: 9
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    radius: 9
+                                    color: "#191E31"
+                                    implicitHeight: 54
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 9
+                                        spacing: 1
+                                        Label {
+                                            text: profileInfo.installedCount
+                                            color: page.textColor
+                                            font.pixelSize: 17
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Label {
+                                            text: "Installed"
+                                            color: page.mutedColor
+                                            font.pixelSize: 9
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    radius: 9
+                                    color: "#191E31"
+                                    implicitHeight: 54
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 9
+                                        spacing: 1
+                                        Label {
+                                            text: profileInfo.pendingCount
+                                            color: profileInfo.pendingCount > 0 ? page.primaryColor : page.textColor
+                                            font.pixelSize: 17
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Label {
+                                            text: "Pending"
+                                            color: page.mutedColor
+                                            font.pixelSize: 9
+                                        }
+                                    }
+                                }
+                            }
+
+                            Repeater {
+                                model: profileInfo.groups
+
+                                delegate: ColumnLayout {
+                                    property var groupInfo: modelData
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: groupInfo.label
+                                        color: page.accentColor
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    Repeater {
+                                        model: groupInfo.items
+
+                                        delegate: ColumnLayout {
+                                            property var componentInfo: modelData
+                                            Layout.fillWidth: true
+                                            spacing: 5
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 10
+
+                                                CheckBox {
+                                                    checked: componentInfo.effectiveSelected
+                                                    enabled: !componentInfo.locked && config.ready
+                                                    onToggled: config.setEnvironmentComponentSelected(
+                                                        profileInfo.id, componentInfo.id, checked)
+                                                }
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 2
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: componentInfo.label
+                                                        color: page.textColor
+                                                        font.pixelSize: 12
+                                                        font.weight: Font.DemiBold
+                                                        wrapMode: Text.WordWrap
+                                                    }
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: componentInfo.description
+                                                        color: page.mutedColor
+                                                        font.pixelSize: 10
+                                                        wrapMode: Text.WordWrap
+                                                    }
+                                                }
+
+                                                ColumnLayout {
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                    spacing: 3
+                                                    Label {
+                                                        Layout.alignment: Qt.AlignRight
+                                                        text: componentInfo.state
+                                                        color: componentInfo.locked
+                                                            ? page.accentColor
+                                                            : (componentInfo.pending ? page.primaryColor : page.mutedColor)
+                                                        font.pixelSize: 9
+                                                        horizontalAlignment: Text.AlignRight
+                                                    }
+                                                    Label {
+                                                        Layout.alignment: Qt.AlignRight
+                                                        visible: componentInfo.recommended
+                                                        text: "RECOMMENDED"
+                                                        color: page.accentColor
+                                                        font.pixelSize: 8
+                                                        font.weight: Font.Bold
+                                                    }
+                                                }
+                                            }
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                visible: componentInfo.ownerText.length > 0
+                                                text: componentInfo.locked
+                                                    ? "Owned by: " + componentInfo.ownerText
+                                                    : "Also used by: " + componentInfo.ownerText
+                                                color: page.accentColor
+                                                font.pixelSize: 9
+                                                leftPadding: 32
+                                                wrapMode: Text.WordWrap
+                                            }
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: componentInfo.packages.length > 0
+                                                    ? "Packages: " + componentInfo.packages.join(", ")
+                                                    : "Downloads an installer from the official upstream source"
+                                                color: page.mutedColor
+                                                font.pixelSize: 9
+                                                leftPadding: 32
+                                                wrapMode: Text.WordWrap
+                                            }
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: "Source: " + page.environmentSourceLabel(componentInfo.source)
+                                                color: page.mutedColor
+                                                font.pixelSize: 9
+                                                leftPadding: 32
+                                            }
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                visible: componentInfo.warning.length > 0
+                                                text: "⚠ " + componentInfo.warning
+                                                color: page.primaryColor
+                                                font.pixelSize: 9
+                                                leftPadding: 32
+                                                wrapMode: Text.WordWrap
+                                            }
+
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                height: 1
+                                                color: page.borderColor
+                                                opacity: 0.55
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 7
+                                visible: profileInfo.systemChanges.length > 0
+
+                                Label {
+                                    text: "System changes"
+                                    color: page.textColor
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Repeater {
+                                    model: profileInfo.systemChanges
+                                    delegate: Label {
+                                        Layout.fillWidth: true
+                                        text: "• " + modelData
+                                        color: page.mutedColor
+                                        font.pixelSize: 10
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                visible: profileInfo.settings.length > 0
+
+                                Label {
+                                    text: "Configurable settings"
+                                    color: page.textColor
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Repeater {
+                                    model: profileInfo.settings
+
+                                    delegate: ColumnLayout {
+                                        property var settingInfo: modelData
+                                        Layout.fillWidth: true
+                                        spacing: 4
+
+                                        CheckBox {
+                                            visible: settingInfo.type === "boolean"
+                                            Layout.fillWidth: true
+                                            text: settingInfo.label
+                                            checked: settingInfo.currentValue
+                                            onToggled: config.setEnvironmentSetting(
+                                                profileInfo.id, settingInfo.id, checked)
+                                        }
+
+                                        RowLayout {
+                                            visible: settingInfo.type === "choice"
+                                            Layout.fillWidth: true
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: settingInfo.label
+                                                color: page.textColor
+                                                font.pixelSize: 11
+                                                wrapMode: Text.WordWrap
+                                            }
+                                            ComboBox {
+                                                Layout.preferredWidth: 170
+                                                model: settingInfo.options
+                                                textRole: "label"
+                                                valueRole: "id"
+                                                currentIndex: {
+                                                    var index = 0
+                                                    for (var i = 0; i < settingInfo.options.length; ++i) {
+                                                        if (settingInfo.options[i].id === settingInfo.currentValue) {
+                                                            index = i
+                                                            break
+                                                        }
+                                                    }
+                                                    return index
+                                                }
+                                                onActivated: config.setEnvironmentSetting(
+                                                    profileInfo.id, settingInfo.id, currentValue)
+                                            }
+                                        }
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            visible: settingInfo.description.length > 0
+                                            text: settingInfo.description
+                                            color: page.mutedColor
+                                            font.pixelSize: 9
+                                            leftPadding: 28
+                                            wrapMode: Text.WordWrap
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: page.visibleEnvironmentProfiles().length === 0
+                text: "No profiles are published in this category yet."
+                color: page.mutedColor
+                font.pixelSize: 12
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
             }
 
             Rectangle {
