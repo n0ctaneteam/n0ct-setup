@@ -11,6 +11,7 @@
 #include "viewpages/QmlViewStep.h"
 
 #include <QMap>
+#include <QJsonObject>
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
@@ -118,6 +119,11 @@ private:
     QVariantList m_environmentProfileRows;
     QVariantMap m_environmentSettings;
     QVariantMap m_originalEnvironmentSettings;
+    QVariantMap m_queuedEnvironmentSettings;
+    QStringList m_environmentQueuedSelections;
+    QJsonObject m_environmentQueuedTemplate;
+    bool m_environmentApplyRequested = false;
+    mutable bool m_environmentJobCreated = false;
     QVariantList m_kernelRows;
     QVariantList m_hardwareDevices;
     QVariantList m_hardwareRecommendations;
