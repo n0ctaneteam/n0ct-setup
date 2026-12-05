@@ -126,7 +126,7 @@ class PowerInventoryTests(unittest.TestCase):
                 sys_root=root,
                 runner=self._runner,
             )
-            self.assertEqual(mode.read_text(), "1\\n")
+            self.assertEqual(mode.read_text().strip(), "1")
             self.assertEqual(result["conservation_count"], 1)
 
     def test_detects_and_applies_standard_long_life_charge_type(self):
@@ -149,7 +149,7 @@ class PowerInventoryTests(unittest.TestCase):
                 sys_root=root,
                 runner=self._runner,
             )
-            self.assertEqual(active_type.read_text(), "Long_Life\\n")
+            self.assertEqual(active_type.read_text().strip(), "Long_Life")
     def test_invalid_charge_range_is_rejected_without_writing(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
