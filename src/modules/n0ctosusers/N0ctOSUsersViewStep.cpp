@@ -514,6 +514,10 @@ N0ctOSUsersViewStep::prettyStatus() const
 bool
 N0ctOSUsersViewStep::isNextEnabled() const
 {
+    if (m_installMode && m_pageId == QStringLiteral("accounts"))
+    {
+        return m_ready && m_accountCreationPending;
+    }
     return m_ready;
 }
 
@@ -767,27 +771,6 @@ N0ctOSUsersViewStep::reloadAccounts()
     }
 
     m_canManageOthers = response.value(QStringLiteral("can_manage_others")).toBool();
-    m_availableShells.clear();
-    const QJsonArray availableShells = response.value(QStringLiteral("available_shells")).toArray();
-    for (const QJsonValue& value : availableShells)
-    {
-        if (!value.isObject())
-        {
-            continue;
-        }
-        const QJsonObject shell = value.toObject();
-        const QString path = shell.value(QStringLiteral("path")).toString();
-        const QString name = shell.value(QStringLiteral("name")).toString();
-        if (!path.isEmpty() && !name.isEmpty())
-        {
-            m_availableShells.append(QVariantMap{
-                {QStringLiteral("path"), path},
-                {QStringLiteral("name"), name}
-            });
-        }
-    }
-    emit availableShellsChanged();
-
     const int previouslySelectedUid = m_selectedUid;
     m_accounts.clear();
 
