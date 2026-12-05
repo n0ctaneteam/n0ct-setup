@@ -1153,6 +1153,16 @@ N0ctUI.PageShell {
 
                                             Label {
                                                 Layout.fillWidth: true
+                                                visible: componentInfo.hasConflict
+                                                text: "⚠ Conflicts with: " + componentInfo.conflictText
+                                                color: page.primaryColor
+                                                font.pixelSize: 9
+                                                leftPadding: 32
+                                                wrapMode: Text.WordWrap
+                                            }
+
+                                            Label {
+                                                Layout.fillWidth: true
                                                 visible: componentInfo.ownerText.length > 0
                                                 text: componentInfo.locked
                                                     ? "Owned by: " + componentInfo.ownerText
