@@ -278,7 +278,7 @@ _ENVIRONMENT_COMPONENTS = {
     "development-rust-rustrover": _component(
         "development-rust-rustrover", "RustRover", "JetBrains IDE dedicated to Rust development.",
         "development.rust", "editors", ["rustrover"], "aur",
-        upstream_url="https://www.jetbrains.com/rust/",
+        recommended=True, upstream_url="https://www.jetbrains.com/rust/",
     ),
 
     # Go
@@ -312,7 +312,7 @@ _ENVIRONMENT_COMPONENTS = {
     ),
     "development-goland": _component(
         "development-goland", "GoLand", "JetBrains IDE for Go development.",
-        "development.go", "editors", ["goland"], "aur", upstream_url="https://www.jetbrains.com/go/",
+        "development.go", "editors", ["goland"], "aur", recommended=True, upstream_url="https://www.jetbrains.com/go/",
     ),
 
     # JavaScript / TypeScript
@@ -356,7 +356,7 @@ _ENVIRONMENT_COMPONENTS = {
     "development-webstorm": _component(
         "development-webstorm", "WebStorm", "JetBrains IDE for JavaScript and TypeScript.",
         "development.javascript-typescript", "editors", ["webstorm"], "aur",
-        upstream_url="https://www.jetbrains.com/webstorm/",
+        recommended=True, upstream_url="https://www.jetbrains.com/webstorm/",
     ),
 
     # Python
@@ -403,7 +403,7 @@ _ENVIRONMENT_COMPONENTS = {
     "development-pycharm": _component(
         "development-pycharm", "PyCharm", "JetBrains IDE for Python development.",
         "development.python", "editors", ["pycharm-professional"], "aur",
-        upstream_url="https://www.jetbrains.com/pycharm/",
+        recommended=True, upstream_url="https://www.jetbrains.com/pycharm/",
     ),
 
     # C / C++
@@ -437,7 +437,7 @@ _ENVIRONMENT_COMPONENTS = {
     ),
     "development-clion": _component(
         "development-clion", "CLion", "JetBrains C and C++ IDE.",
-        "development.cpp", "editors", ["clion"], "aur", upstream_url="https://www.jetbrains.com/clion/",
+        "development.cpp", "editors", ["clion"], "aur", recommended=True, upstream_url="https://www.jetbrains.com/clion/",
     ),
 
     # Java
@@ -471,7 +471,7 @@ _ENVIRONMENT_COMPONENTS = {
     "development-intellij": _component(
         "development-intellij", "IntelliJ IDEA", "JetBrains IDE for Java and Kotlin development.",
         "development.java", "editors", ["intellij-idea-ultimate-edition"], "aur",
-        upstream_url="https://www.jetbrains.com/idea/",
+        recommended=True, upstream_url="https://www.jetbrains.com/idea/",
     ),
 
     # .NET
@@ -502,7 +502,7 @@ _ENVIRONMENT_COMPONENTS = {
     "development-rider": _component(
         "development-rider", "Rider", "JetBrains cross-platform .NET IDE.",
         "development.dotnet", "editors", ["rider"], "aur",
-        upstream_url="https://www.jetbrains.com/rider/",
+        recommended=True, upstream_url="https://www.jetbrains.com/rider/",
     ),
 }
 
