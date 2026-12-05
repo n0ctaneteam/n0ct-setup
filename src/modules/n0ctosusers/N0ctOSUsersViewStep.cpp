@@ -895,6 +895,14 @@ N0ctOSUsersViewStep::loadAvailableShells()
             });
         }
     }
+
+    std::stable_sort(m_availableShells.begin(), m_availableShells.end(),
+        [](const QVariant& left, const QVariant& right)
+        {
+            return QString::localeAwareCompare(
+                left.toMap().value(QStringLiteral("name")).toString().toCaseFolded(),
+                right.toMap().value(QStringLiteral("name")).toString().toCaseFolded()) < 0;
+        });
     emit availableShellsChanged();
 }
 
@@ -965,6 +973,14 @@ N0ctOSUsersViewStep::reloadAccounts()
             {QStringLiteral("isCurrent"), account.value(QStringLiteral("is_current")).toBool()}
         });
     }
+
+    std::stable_sort(m_accounts.begin(), m_accounts.end(),
+        [](const QVariant& left, const QVariant& right)
+        {
+            return QString::localeAwareCompare(
+                left.toMap().value(QStringLiteral("label")).toString().toCaseFolded(),
+                right.toMap().value(QStringLiteral("label")).toString().toCaseFolded()) < 0;
+        });
 
     emit accountsChanged();
 
@@ -1250,6 +1266,14 @@ N0ctOSUsersViewStep::scanAvailableApplications()
             {QStringLiteral("name"), it.value()}
         });
     }
+
+    std::stable_sort(m_availableApplications.begin(), m_availableApplications.end(),
+        [](const QVariant& left, const QVariant& right)
+        {
+            return QString::localeAwareCompare(
+                left.toMap().value(QStringLiteral("name")).toString().toCaseFolded(),
+                right.toMap().value(QStringLiteral("name")).toString().toCaseFolded()) < 0;
+        });
     emit availableApplicationsChanged();
 }
 
