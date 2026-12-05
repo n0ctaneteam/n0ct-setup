@@ -8,6 +8,7 @@ url="https://github.com/n0ctaneteam/n0ct-setup"
 license=('GPL3' 'BSD-2-Clause' 'CC0-1.0' 'MIT')
 
 depends=(
+    'upower'
     'qt6-base'
     'qt6-declarative'
     'qt6-svg'

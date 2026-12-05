@@ -35,3 +35,8 @@ install(
     DESTINATION "${CMAKE_INSTALL_DATADIR}/N0ctOS/patches"
     FILES_MATCHING PATTERN "*.yaml"
 )
+
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/systemd/n0ct-power-restore.service"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/systemd/system"
+)

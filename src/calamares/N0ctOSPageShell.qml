@@ -8,6 +8,8 @@ Control {
     property string title: ""
     property string subtitle: ""
     property string iconText: "◈"
+    property bool progressVisible: false
+    property string progressText: ""
 
     readonly property color backgroundColor: "#0B0D17"
     readonly property color surfaceColor: "#131626"
@@ -110,6 +112,24 @@ Control {
                         elide: Text.ElideRight
                     }
                 }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.progressVisible
+            spacing: 3
+            ProgressBar {
+                Layout.fillWidth: true
+                indeterminate: true
+                implicitHeight: 6
+            }
+            Label {
+                Layout.fillWidth: true
+                text: root.progressText
+                color: root.mutedColor
+                font.pixelSize: 10
+                elide: Text.ElideRight
             }
         }
 

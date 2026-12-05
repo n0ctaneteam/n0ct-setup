@@ -10,6 +10,8 @@ N0ctUI.PageShell {
     title: config.pageTitle
     subtitle: config.pageSubtitle
     iconText: config.pageIcon
+    progressVisible: config.applying
+    progressText: config.statusMessage
 
     property string environmentCategory: "all"
     property string expandedEnvironmentProfileId: ""
@@ -24,6 +26,13 @@ N0ctUI.PageShell {
                 filtered.push(profiles[i])
         }
         return filtered
+    }
+
+    function environmentCategoryLabel(category) {
+        if (category === "gaming") return "Gaming"
+        if (category === "development") return "Development"
+        if (category === "professional") return "Professional"
+        return "Other"
     }
 
     function environmentCategoryHasPending(category) {
@@ -54,7 +63,8 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "advanced"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -265,7 +275,8 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "drivers"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -596,7 +607,8 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "updates"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -728,7 +740,8 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "environments"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -777,7 +790,7 @@ N0ctUI.PageShell {
                                 text: config.environmentPendingCount > 0
                                     ? "Apply (" + config.environmentPendingCount + ")"
                                     : "Apply"
-                                enabled: config.ready && config.environmentPendingCount > 0
+                                enabled: config.ready && !config.applying && config.environmentPendingCount > 0
                                 highlighted: true
                                 onClicked: config.applyEnvironmentChanges()
                             }
@@ -907,8 +920,28 @@ N0ctUI.PageShell {
             Repeater {
                 model: page.visibleEnvironmentProfiles()
 
-                delegate: Rectangle {
+                delegate: ColumnLayout {
+                    id: environmentProfileEntry
                     property var profileInfo: modelData
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        visible: page.environmentCategory === "all"
+                            && (index === 0
+                                || page.visibleEnvironmentProfiles()[index - 1].category
+                                    !== environmentProfileEntry.profileInfo.category)
+                        Layout.fillWidth: true
+                        text: page.environmentCategoryLabel(environmentProfileEntry.profileInfo.category)
+                        color: page.textColor
+                        font.pixelSize: 22
+                        font.weight: Font.DemiBold
+                        topPadding: 12
+                        bottomPadding: 2
+                    }
+
+                    Rectangle {
+                    property var profileInfo: environmentProfileEntry.profileInfo
                     property bool expanded: page.expandedEnvironmentProfileId === profileInfo.id
 
                     Layout.fillWidth: true
@@ -1310,6 +1343,7 @@ N0ctUI.PageShell {
                             }
                         }
                     }
+                    }
                 }
             }
 
@@ -1343,6 +1377,517 @@ N0ctUI.PageShell {
         }
     }
 
+    // ---------------------------------------------------------------------
+    // Power — live battery inventory, CPU profiles and firmware charge caps
+    // ---------------------------------------------------------------------
+    ScrollView {
+        id: powerScroll
+        anchors.fill: parent
+        clip: true
+        visible: config.pageId === "power"
+        contentWidth: availableWidth
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        background: Rectangle { color: "transparent" }
+
+        ColumnLayout {
+            width: powerScroll.availableWidth
+            spacing: 16
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label {
+                    text: "Connected batteries"
+                    color: page.textColor
+                    font.pixelSize: 19
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: "Live charge levels from your laptop, battery accessories and connected devices."
+                    color: page.mutedColor
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: Math.max(1, Math.floor(powerScroll.availableWidth / 285))
+                columnSpacing: 10
+                rowSpacing: 10
+
+                Repeater {
+                    model: config.powerBatteries
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 220
+                        Layout.preferredWidth: 285
+                        implicitHeight: batteryCard.implicitHeight + 26
+                        radius: 13
+                        color: "#171B2B"
+                        border.width: 1
+                        border.color: page.borderColor
+
+                        ColumnLayout {
+                            id: batteryCard
+                            anchors.fill: parent
+                            anchors.margins: 13
+                            spacing: 7
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.name
+                                    color: page.textColor
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    text: modelData.internal ? "INTERNAL" : "CONNECTED"
+                                    color: modelData.internal ? page.accentColor : page.secondaryColor
+                                    font.pixelSize: 8
+                                    font.weight: Font.Bold
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.percentage === null || modelData.percentage === undefined
+                                        ? "Charge unavailable" : modelData.percentage + "%"
+                                    color: page.textColor
+                                    font.pixelSize: 22
+                                    font.weight: Font.DemiBold
+                                }
+                                Label {
+                                    text: modelData.status || "Unknown"
+                                    color: page.mutedColor
+                                    font.pixelSize: 10
+                                }
+                            }
+
+                            ProgressBar {
+                                Layout.fillWidth: true
+                                from: 0
+                                to: 100
+                                value: modelData.percentage === null || modelData.percentage === undefined
+                                    ? 0 : modelData.percentage
+                                visible: modelData.percentage !== null && modelData.percentage !== undefined
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                visible: modelData.time_to_empty.length > 0 || modelData.time_to_full.length > 0
+                                text: modelData.status === "charging"
+                                    ? "Full in " + modelData.time_to_full
+                                    : (modelData.time_to_empty.length > 0
+                                        ? "Remaining " + modelData.time_to_empty : "")
+                                color: page.mutedColor
+                                font.pixelSize: 10
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.technology || modelData.native_path || modelData.id
+                                color: page.mutedColor
+                                font.pixelSize: 9
+                                elide: Text.ElideRight
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                visible: modelData.threshold_supported
+                                text: "Firmware charge limits: " + modelData.startThreshold + "–" + modelData.endThreshold + "%"
+                                color: page.accentColor
+                                font.pixelSize: 9
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: config.powerBatteries.length === 0
+                text: "No battery devices were reported by the kernel or UPower."
+                color: page.mutedColor
+                wrapMode: Text.WordWrap
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: profilesLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: profilesLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 10
+
+                    Label {
+                        text: "Power profiles"
+                        color: page.textColor
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Choose how the system balances performance, responsiveness and battery life."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: Math.max(1, Math.floor(powerScroll.availableWidth / 245))
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        Repeater {
+                            model: config.powerCapabilities.profiles || []
+                            delegate: Button {
+                                Layout.fillWidth: true
+                                text: modelData === "power-saver" ? "Power saver"
+                                    : (modelData === "performance" ? "Performance" : "Balanced")
+                                checkable: true
+                                checked: config.powerSettings.profile === modelData
+                                enabled: config.powerCapabilities.profile_control_available && !config.applying
+                                highlighted: checked
+                                onClicked: config.setPowerProfile(modelData)
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: !config.powerCapabilities.profile_control_available
+                        text: (config.powerCapabilities.conflicts || []).length > 0
+                            ? "Another power manager is active: "
+                                + config.powerCapabilities.conflicts.join(", ")
+                                + ". Disable it before applying N0ctOS power profiles."
+                            : "No supported CPU power-profile controller was detected."
+                        color: page.primaryColor
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 10
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Controller: " + (config.powerCapabilities.controller || "unavailable")
+                        color: page.mutedColor
+                        font.pixelSize: 9
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: cpuLayout.implicitHeight + 28
+                visible: config.powerCapabilities.controller === "sysfs"
+                    && config.powerCapabilities.cpu && config.powerCapabilities.cpu.available
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: cpuLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 10
+
+                    Label {
+                        text: "CPU controls"
+                        color: page.textColor
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Manual controls are available because no desktop power-profile daemon owns the CPU policies."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Governor"
+                            color: page.textColor
+                            font.pixelSize: 11
+                        }
+                        ComboBox {
+                            Layout.preferredWidth: 190
+                            model: config.powerCapabilities.cpu.governors || []
+                            currentIndex: {
+                                var chosen = config.powerSettings.cpu ? config.powerSettings.cpu.governor : ""
+                                var index = model.indexOf(chosen)
+                                if (index < 0 && config.powerCapabilities.cpu.policies.length > 0)
+                                    index = model.indexOf(config.powerCapabilities.cpu.policies[0].governor)
+                                return Math.max(0, index)
+                            }
+                            onActivated: config.setPowerCpuGovernor(currentText)
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Energy preference"
+                            color: page.textColor
+                            font.pixelSize: 11
+                        }
+                        ComboBox {
+                            Layout.preferredWidth: 190
+                            model: config.powerCapabilities.cpu.epp_values || []
+                            currentIndex: {
+                                var chosen = config.powerSettings.cpu ? config.powerSettings.cpu.epp : ""
+                                var index = model.indexOf(chosen)
+                                if (index < 0 && config.powerCapabilities.cpu.policies.length > 0)
+                                    index = model.indexOf(config.powerCapabilities.cpu.policies[0].epp)
+                                return Math.max(0, index)
+                            }
+                            onActivated: config.setPowerCpuEpp(currentText)
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Maximum CPU frequency"
+                                color: page.textColor
+                                font.pixelSize: 11
+                            }
+                            Label {
+                                text: (config.powerSettings.cpu && config.powerSettings.cpu.max_performance
+                                    ? config.powerSettings.cpu.max_performance : 100) + "%"
+                                color: page.accentColor
+                                font.pixelSize: 11
+                            }
+                        }
+                        Slider {
+                            Layout.fillWidth: true
+                            from: 20
+                            to: 100
+                            stepSize: 5
+                            value: config.powerSettings.cpu && config.powerSettings.cpu.max_performance
+                                ? config.powerSettings.cpu.max_performance : 100
+                            onMoved: config.setPowerMaxPerformance(Math.round(value))
+                        }
+                        Label {
+                            text: "Limits the maximum frequency as a percentage of the hardware-reported maximum."
+                            color: page.mutedColor
+                            font.pixelSize: 9
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                visible: config.powerConservationBatteries.length > 0
+                implicitHeight: conservationLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: conservationLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 10
+
+                    Label {
+                        text: "Battery conservation mode"
+                        color: page.textColor
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Use the laptop firmware's built-in battery preservation mode. The charge cap is fixed by your model's firmware; this is not an adjustable percentage range."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Repeater {
+                        model: config.powerConservationBatteries
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    text: modelData.name
+                                    color: page.textColor
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+                                Label {
+                                    text: modelData.conservation_control === "conservation_mode"
+                                        ? "Lenovo Conservation Mode"
+                                        : "Firmware Long Life mode"
+                                    color: page.mutedColor
+                                    font.pixelSize: 9
+                                }
+                            }
+
+                            Switch {
+                                checked: modelData.conservationEnabled
+                                enabled: !config.applying
+                                    && (config.powerCapabilities.conflicts || []).length === 0
+                                onToggled: config.setPowerConservationMode(modelData.id, checked)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: chargeLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: chargeLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 12
+
+                    Label {
+                        text: "Laptop battery charge range"
+                        color: page.textColor
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Set firmware start and stop thresholds. For a 20–90% range, the laptop charges when it reaches 20% and stops at 90%; the embedded controller handles this automatically."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Repeater {
+                        model: config.powerThresholdBatteries
+                        delegate: ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.name + " (" + modelData.id + ")"
+                                    color: page.textColor
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+                                Label {
+                                    text: Math.round(batteryRange.first.value)
+                                        + "–" + Math.round(batteryRange.second.value) + "%"
+                                    color: page.accentColor
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                            RangeSlider {
+                                id: batteryRange
+                                Layout.fillWidth: true
+                                from: 0
+                                to: 100
+                                stepSize: 5
+                                first.value: modelData.startThreshold
+                                second.value: modelData.endThreshold
+                                enabled: !config.applying
+                                    && (config.powerCapabilities.conflicts || []).length === 0
+                                first.onMoved: config.setPowerBatteryRange(
+                                    modelData.id, Math.round(first.value), Math.round(second.value))
+                                second.onMoved: config.setPowerBatteryRange(
+                                    modelData.id, Math.round(first.value), Math.round(second.value))
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "These thresholds are written directly to the battery firmware interface exposed by the kernel."
+                                color: page.mutedColor
+                                font.pixelSize: 9
+                                wrapMode: Text.WordWrap
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: page.borderColor
+                                opacity: 0.55
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.powerBatteries.length > 0
+                            && config.powerThresholdBatteries.length === 0
+                            && config.powerConservationBatteries.length === 0
+                        text: "Your detected battery does not expose writable charge thresholds or a firmware conservation-mode switch. Battery status is still shown, but no safe charge cap can be applied through this kernel/firmware interface."
+                        color: page.primaryColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Button {
+                    text: config.applying ? "Applying…"
+                        : (config.powerHasChanges ? "Apply power settings" : "Power settings applied")
+                    highlighted: true
+                    enabled: config.ready && !config.applying && config.powerHasChanges
+                        && (config.powerCapabilities.conflicts || []).length === 0
+                    onClicked: config.applyPowerChanges()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: config.powerHasChanges ? "Unapplied power changes" : "No pending changes"
+                    color: config.powerHasChanges ? page.primaryColor : page.mutedColor
+                    font.pixelSize: 10
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: config.statusMessage
+                color: config.ready ? page.accentColor : page.primaryColor
+                font.pixelSize: 10
+                wrapMode: Text.WordWrap
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.centerIn: parent
         width: Math.min(parent.width - 40, 520)
@@ -1351,6 +1896,7 @@ N0ctUI.PageShell {
             && config.pageId !== "drivers"
             && config.pageId !== "updates"
             && config.pageId !== "environments"
+            && config.pageId !== "power"
 
         Label {
             Layout.fillWidth: true
