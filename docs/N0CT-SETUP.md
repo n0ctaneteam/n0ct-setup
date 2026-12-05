@@ -152,12 +152,14 @@ Roblox is deliberately excluded. All applications, runtimes, launchers and
 tools are optional; recommendation labels do not silently select or install
 anything.
 
-Each profile groups component options by purpose. A component can be referenced
-by several profiles: shared editors such as VS Code and Zed use one resource
-identity and one add/remove patch pair. The resolver keeps a shared component
-installed until its last selected profile owner is removed. The UI displays
-the profile owners and disables a checkbox when another profile currently owns
-that component.
+Each profile groups component options by purpose. Shared resources include
+VS Code, Zed, CMake, Ninja and the native GDB/LLDB debugger set. Their
+profile-specific catalogue entries use a common resource identity and one
+add/remove patch pair. The resolver keeps each shared resource installed until
+its last selected profile owner is removed. The UI displays all owning
+profiles and disables a checkbox when the component is required elsewhere.
+Wine and Wine Staging are declared as incompatible selections and surfaced as
+a warning in the card before Apply.
 
 The Environments page uses All, Gaming, Development and Professional tabs.
 Only one profile card can be expanded at a time; cards start collapsed. Pending
@@ -175,9 +177,9 @@ helper at apply time; this is configuration reproducibility, not a byte-for-byte
 or version-pinned Nix closure.
 
 Environment patch files live in `setup/patches/environments` and are installed
-to `/usr/share/N0ctOS/patches/environments`. Each catalogue entry references
-one add and one remove YAML patch. Shared components reuse the same patch
-pair. Package changes are expressed only through the documented `packages`
+to `/usr/share/N0ctOS/patches/environments`. The 86 catalogue components use
+69 unique add/remove patch pairs after shared resources are deduplicated.
+Package changes are expressed only through the documented `packages`
 field and are delegated to `n0ct-pkg`; official Minecraft loader/server
 installers are fetched from their upstream metadata feeds by explicit
 `commands` blocks. The patch runner's YAML schema and supported operations
