@@ -189,7 +189,7 @@ def create_local_account(
 
         password_result = runner(
             [chpasswd],
-            input=f"{username}:{password}\\n",
+            input=f"{username}:{password}\n",
             check=False,
             capture_output=True,
             text=True,
