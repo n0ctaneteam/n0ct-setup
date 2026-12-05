@@ -91,6 +91,15 @@ jobs:
           fi
 
           package="${packages[0]}"
+
+          mapfile -t all_packages < <(
+            find dist -maxdepth 1 -type f -name '*.pkg.tar.zst' -print
+          )
+          if [[ ${#all_packages[@]} -ne 1 ]]; then
+            printf 'Expected only the installable application package in dist; found %s\\n' "${#all_packages[@]}" >&2
+            exit 1
+          fi
+
           contents="$(bsdtar -tf "$package")"
           required=(
             'usr/bin/n0ct-setup'
