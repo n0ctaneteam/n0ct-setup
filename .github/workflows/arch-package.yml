@@ -41,8 +41,25 @@ jobs:
           rm -rf -- dist
           mkdir -p dist
 
-      - name: Validate launcher syntax
-        run: sh -n packaging/arch/n0ct-setup-ui
+      - name: Validate launcher and settings UI wiring
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n packaging/arch/n0ct-setup-ui
+          bash -n scripts/build-package.sh
+
+          users_cpp=src/modules/n0ctosusers/N0ctOSUsersViewStep.cpp
+          settings_cpp=src/modules/n0ctossettings/N0ctOSSettingsViewStep.cpp
+          settings_qml=src/modules/n0ctossettings/n0ctossettings.qml
+
+          grep -Fq 'startInDesktopSession' "$users_cpp"
+          grep -Fq 'PKEXEC_UID' "$users_cpp"
+          grep -Fq 'std::stable_sort' "$users_cpp"
+          grep -Fq 'std::stable_sort' "$settings_cpp"
+          grep -Fq 'm_pageId == QStringLiteral("updates")' "$settings_cpp"
+          grep -Fq 'm_pageId == QStringLiteral("environments")' "$settings_cpp"
+          grep -Fq 'config.pageId === "updates"' "$settings_qml"
+          grep -Fq 'config.pageId === "environments"' "$settings_qml"
 
       - name: Build package as an unprivileged user
         shell: bash
