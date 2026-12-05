@@ -19,6 +19,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QUuid>
+#include <QCoreApplication>
 
 #include <algorithm>
 #include <chrono>
@@ -197,7 +198,7 @@ N0ctOSSettingsViewStep::pageSubtitle() const
     if (m_pageId == QStringLiteral("accounts")) return tr("Create, update and manage local user accounts.");
     if (m_pageId == QStringLiteral("drivers")) return tr("Inspect hardware, select CPU and GPU drivers, and review driver updates.");
     if (m_pageId == QStringLiteral("updates")) return tr("Choose a reviewed automatic update policy for this system.");
-    if (m_pageId == QStringLiteral("environments")) return tr("Select curated desktop environments and resolve their package and patch dependencies.");
+    if (m_pageId == QStringLiteral("environments")) return tr("Build gaming and development environments from individually selected components.");
     if (m_pageId == QStringLiteral("power")) return tr("Choose a power profile and configure battery-aware behaviour.");
     if (m_pageId == QStringLiteral("sessions")) return tr("Manage desktop sessions, login greeters and the default session.");
     if (m_pageId == QStringLiteral("swap")) return tr("Configure ZRAM and swap behaviour for this system.");
@@ -235,38 +236,41 @@ N0ctOSSettingsViewStep::prettyStatus() const
         return tr("Hardware inventory loaded. Driver policy: %1. Driver packages still require reviewed N0ctOS patch mappings.")
             .arg(m_hardwareMode == QStringLiteral("auto") ? tr("automatic recommendations") : tr("manual review"));
     }
-    if (m_pageId == QStringLiteral("updates")
-        || m_pageId == QStringLiteral("environments"))
+    if (m_pageId == QStringLiteral("environments"))
+    {
+        if (!m_ready)
+        {
+            return tr("The N0ctOS environment catalogue could not be loaded.");
+        }
+        const int pending = environmentPendingCount();
+        return pending > 0
+            ? tr("%1 environment changes are waiting to be applied.")
+                  .arg(pending)
+            : tr("%1 curated environment profiles are available.")
+                  .arg(m_environmentProfileRows.size());
+    }
+    if (m_pageId == QStringLiteral("updates"))
     {
         if (!m_ready)
         {
             return tr("The N0ctOS catalogue could not be loaded.");
         }
-
-        const QString domainId = m_pageId == QStringLiteral("updates")
-            ? QStringLiteral("automatic_updates")
-            : QStringLiteral("environments");
         int optionCount = 0;
         for (const QVariant& domainValue : m_domainRows)
         {
             const QVariantMap domain = domainValue.toMap();
-            if (domain.value(QStringLiteral("id")).toString() == domainId)
+            if (domain.value(QStringLiteral("id")).toString() == QStringLiteral("automatic_updates"))
             {
                 optionCount = domain.value(QStringLiteral("options")).toList().size();
                 break;
             }
         }
-
         if (optionCount == 0)
         {
-            return m_pageId == QStringLiteral("updates")
-                ? tr("No reviewed update policies are published in the current N0ctOS catalogue.")
-                : tr("No reviewed desktop environments are published in the current N0ctOS catalogue.");
+            return tr("No reviewed update policies are published in the current N0ctOS catalogue.");
         }
-
-        return tr("%1 reviewed options available; %2 selected. Changes use N0ctOS patch mappings.")
-            .arg(optionCount)
-            .arg(m_selectedSelections.value(domainId).size());
+        return tr("%1 reviewed update policies are available.")
+            .arg(optionCount);
     }
     if (m_pageId != QStringLiteral("advanced"))
     {
@@ -405,7 +409,8 @@ N0ctOSSettingsViewStep::prettyStatus() const
 bool
 N0ctOSSettingsViewStep::isNextEnabled() const
 {
-    return m_ready;
+    return m_ready
+        && (m_pageId != QStringLiteral("environments") || environmentPendingCount() == 0);
 }
 
 bool
@@ -440,7 +445,7 @@ N0ctOSSettingsViewStep::jobs() const
             m_setupExecutable, buildTemplate(), m_mode == QStringLiteral("install")))};
     }
 
-    if (m_pageId == QStringLiteral("updates") || m_pageId == QStringLiteral("environments"))
+    if (m_pageId == QStringLiteral("updates"))
     {
         const QJsonObject settingsTemplate = buildTemplate();
         const QJsonObject system = settingsTemplate.value(QStringLiteral("system")).toObject();
@@ -669,18 +674,23 @@ N0ctOSSettingsViewStep::loadBackendData()
         }
     }
 
-    if (optionCount == 0)
+    if (m_pageId == QStringLiteral("environments"))
     {
         setStatus(
-            m_pageId == QStringLiteral("updates")
-                ? tr("No reviewed update policies are published yet. No update timer or background service will be created.")
-                : tr("No reviewed desktop-environment profiles are published yet. No environment packages will be installed."),
+            tr("Loaded %1 environment profiles. Select components and settings, then use Apply to reconcile the system.")
+                .arg(m_environmentProfileRows.size()),
             true);
+        return;
+    }
+
+    if (optionCount == 0)
+    {
+        setStatus(tr("No reviewed update policies are published yet. No update timer or background service will be created."), true);
     }
     else
     {
         setStatus(
-            tr("Loaded %1 reviewed options. Select the changes and continue; N0ctOS will resolve dependencies and patch mappings.")
+            tr("Loaded %1 reviewed update policies. Select a policy and continue to apply it.")
                 .arg(optionCount),
             true);
     }
@@ -690,6 +700,7 @@ void
 N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
 {
     m_domainRows.clear();
+    m_environmentProfileRows = catalog.value(QStringLiteral("environment_profiles")).toArray().toVariantList();
     const QJsonObject domainDefinitions = catalog.value(QStringLiteral("domains")).toObject();
 
     for (auto it = domainDefinitions.begin(); it != domainDefinitions.end(); ++it)
@@ -716,7 +727,17 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
             options.append(QVariantMap{
                 {QStringLiteral("id"), optionIt.key()},
                 {QStringLiteral("label"), label},
-                {QStringLiteral("description"), option.value(QStringLiteral("description")).toString()}
+                {QStringLiteral("description"), option.value(QStringLiteral("description")).toString()},
+                {QStringLiteral("profileId"), option.value(QStringLiteral("profile")).toString()},
+                {QStringLiteral("category"), option.value(QStringLiteral("category")).toString()},
+                {QStringLiteral("group"), option.value(QStringLiteral("group")).toString()},
+                {QStringLiteral("packages"), jsonStringList(option.value(QStringLiteral("packages")))},
+                {QStringLiteral("source"), option.value(QStringLiteral("source")).toString()},
+                {QStringLiteral("sharedId"), option.value(QStringLiteral("shared_id")).toString()},
+                {QStringLiteral("requires"), jsonStringList(option.value(QStringLiteral("requires")))},
+                {QStringLiteral("recommended"), option.value(QStringLiteral("recommended")).toBool(false)},
+                {QStringLiteral("upstreamUrl"), option.value(QStringLiteral("upstream_url")).toString()},
+                {QStringLiteral("warning"), option.value(QStringLiteral("warning")).toString()}
             });
         }
 
@@ -770,6 +791,8 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     }
 
     const QJsonObject settings = system.value(QStringLiteral("settings")).toObject();
+    m_environmentSettings = settings.value(QStringLiteral("environments")).toObject().toVariantMap();
+    m_originalEnvironmentSettings = m_environmentSettings;
     m_savedSettings = settings.value(QStringLiteral("setup")).toObject().toVariantMap();
     const QString savedProfile = m_savedSettings.value(QStringLiteral("profile")).toString();
     if (savedProfile == QStringLiteral("recommended") || savedProfile == QStringLiteral("advanced"))
@@ -962,6 +985,439 @@ N0ctOSSettingsViewStep::domains() const
         result.append(domain);
     }
     return result;
+}
+
+QVariantList
+N0ctOSSettingsViewStep::environmentProfiles() const
+{
+    QVariantList result;
+    const QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
+    const QStringList selected = m_selectedSelections.value(QStringLiteral("environments"));
+
+    QVariantMap optionDefinitions;
+    for (const QVariant& domainValue : m_domainRows)
+    {
+        const QVariantMap domain = domainValue.toMap();
+        if (domain.value(QStringLiteral("id")).toString() != QStringLiteral("environments"))
+        {
+            continue;
+        }
+        for (const QVariant& optionValue : domain.value(QStringLiteral("options")).toList())
+        {
+            const QVariantMap option = optionValue.toMap();
+            optionDefinitions.insert(option.value(QStringLiteral("id")).toString(), option);
+        }
+        break;
+    }
+
+    QMap<QString, QString> profileLabels;
+    for (const QVariant& profileValue : m_environmentProfileRows)
+    {
+        const QVariantMap profile = profileValue.toMap();
+        const QString profileId = profile.value(QStringLiteral("id")).toString();
+        const QString category = humanize(profile.value(QStringLiteral("category")).toString());
+        const QString label = profile.value(QStringLiteral("label")).toString();
+        profileLabels.insert(profileId, category + QStringLiteral(" · ") + label);
+    }
+
+    for (const QVariant& profileValue : m_environmentProfileRows)
+    {
+        QVariantMap profile = profileValue.toMap();
+        const QString profileId = profile.value(QStringLiteral("id")).toString();
+        QVariantList groups;
+        int selectedCount = 0;
+        int installedCount = 0;
+        int pendingCount = 0;
+
+        for (const QVariant& groupValue : profile.value(QStringLiteral("groups")).toList())
+        {
+            QVariantMap group = groupValue.toMap();
+            QVariantList items;
+            for (const QVariant& componentValue : group.value(QStringLiteral("components")).toList())
+            {
+                const QString componentId = componentValue.toString();
+                QVariantMap component = optionDefinitions.value(componentId).toMap();
+                if (component.isEmpty())
+                {
+                    continue;
+                }
+
+                const bool ownSelected = selected.contains(componentId);
+                const bool directInstalled = installed.contains(componentId);
+                const QString sharedId = component.value(QStringLiteral("sharedId")).toString();
+                QStringList owners;
+                bool sharedInstalled = false;
+
+                if (!sharedId.isEmpty())
+                {
+                    for (auto it = optionDefinitions.cbegin(); it != optionDefinitions.cend(); ++it)
+                    {
+                        const QVariantMap other = it.value().toMap();
+                        if (other.value(QStringLiteral("sharedId")).toString() != sharedId)
+                        {
+                            continue;
+                        }
+                        const QString otherId = it.key();
+                        if (installed.contains(otherId))
+                        {
+                            sharedInstalled = true;
+                        }
+                        if (otherId != componentId && selected.contains(otherId))
+                        {
+                            const QString ownerProfile = other.value(QStringLiteral("profileId")).toString();
+                            const QString ownerLabel = profileLabels.value(
+                                ownerProfile, humanize(ownerProfile));
+                            if (!ownerLabel.isEmpty() && !owners.contains(ownerLabel))
+                            {
+                                owners.append(ownerLabel);
+                            }
+                        }
+                    }
+                }
+
+                const bool locked = !ownSelected && !owners.isEmpty();
+                const bool effectiveSelected = ownSelected || locked;
+                const bool effectiveInstalled = directInstalled || sharedInstalled;
+                const bool selectionPending = ownSelected != m_originalSelections
+                    .value(QStringLiteral("environments")).contains(componentId);
+
+                QString state;
+                if (locked)
+                {
+                    state = tr("Required by %1").arg(owners.join(QStringLiteral(", ")));
+                }
+                else if (selectionPending && ownSelected && effectiveInstalled)
+                {
+                    state = tr("Add profile ownership");
+                }
+                else if (selectionPending && ownSelected)
+                {
+                    state = tr("Will install");
+                }
+                else if (selectionPending && !ownSelected && sharedInstalled)
+                {
+                    state = tr("Will detach; still used elsewhere");
+                }
+                else if (selectionPending && !ownSelected)
+                {
+                    state = tr("Will remove");
+                }
+                else if (effectiveInstalled)
+                {
+                    state = tr("Installed");
+                }
+                else
+                {
+                    state = tr("Optional");
+                }
+
+                if (effectiveSelected) ++selectedCount;
+                if (effectiveInstalled) ++installedCount;
+                if (selectionPending) ++pendingCount;
+
+                component.insert(QStringLiteral("selected"), ownSelected);
+                component.insert(QStringLiteral("effectiveSelected"), effectiveSelected);
+                component.insert(QStringLiteral("installed"), effectiveInstalled);
+                component.insert(QStringLiteral("locked"), locked);
+                component.insert(QStringLiteral("pending"), selectionPending);
+                component.insert(QStringLiteral("owners"), owners);
+                component.insert(QStringLiteral("ownerText"), owners.join(QStringLiteral(", ")));
+                component.insert(QStringLiteral("state"), state);
+                items.append(component);
+            }
+            group.insert(QStringLiteral("items"), items);
+            groups.append(group);
+        }
+
+        QVariantMap currentProfileSettings = m_environmentSettings.value(profileId).toMap();
+        const QVariantMap originalProfileSettings = m_originalEnvironmentSettings.value(profileId).toMap();
+        QVariantList settingRows;
+        for (const QVariant& settingValue : profile.value(QStringLiteral("settings")).toList())
+        {
+            QVariantMap setting = settingValue.toMap();
+            const QString settingId = setting.value(QStringLiteral("id")).toString();
+            const QVariant defaultValue = setting.value(QStringLiteral("default"));
+            const QVariant currentValue = currentProfileSettings.contains(settingId)
+                ? currentProfileSettings.value(settingId)
+                : defaultValue;
+            const QVariant originalValue = originalProfileSettings.contains(settingId)
+                ? originalProfileSettings.value(settingId)
+                : defaultValue;
+            if (currentValue != originalValue)
+            {
+                ++pendingCount;
+            }
+            setting.insert(QStringLiteral("currentValue"), currentValue);
+            settingRows.append(setting);
+        }
+
+        profile.insert(QStringLiteral("groups"), groups);
+        profile.insert(QStringLiteral("settings"), settingRows);
+        profile.insert(QStringLiteral("systemChanges"), profile.value(QStringLiteral("system_changes")));
+        profile.insert(QStringLiteral("selectedCount"), selectedCount);
+        profile.insert(QStringLiteral("installedCount"), installedCount);
+        profile.insert(QStringLiteral("pendingCount"), pendingCount);
+        profile.insert(QStringLiteral("hasChanges"), pendingCount > 0);
+        result.append(profile);
+    }
+    return result;
+}
+
+int
+N0ctOSSettingsViewStep::environmentPendingCount() const
+{
+    int result = 0;
+    for (const QVariant& profileValue : environmentProfiles())
+    {
+        result += profileValue.toMap().value(QStringLiteral("pendingCount")).toInt();
+    }
+    return result;
+}
+
+void
+N0ctOSSettingsViewStep::setEnvironmentComponentSelected(
+    const QString& profileId,
+    const QString& componentId,
+    bool selected)
+{
+    bool belongsToProfile = false;
+    for (const QVariant& profileValue : m_environmentProfileRows)
+    {
+        const QVariantMap profile = profileValue.toMap();
+        if (profile.value(QStringLiteral("id")).toString() != profileId)
+        {
+            continue;
+        }
+        for (const QVariant& groupValue : profile.value(QStringLiteral("groups")).toList())
+        {
+            const QVariantMap group = groupValue.toMap();
+            for (const QVariant& component : group.value(QStringLiteral("components")).toList())
+            {
+                if (component.toString() == componentId)
+                {
+                    belongsToProfile = true;
+                    break;
+                }
+            }
+        }
+        break;
+    }
+    if (!belongsToProfile)
+    {
+        return;
+    }
+
+    const QStringList current = m_selectedSelections.value(QStringLiteral("environments"));
+    const bool alreadySelected = current.contains(componentId);
+    if (!alreadySelected && selected)
+    {
+        for (const QVariant& domainValue : m_domainRows)
+        {
+            const QVariantMap domain = domainValue.toMap();
+            if (domain.value(QStringLiteral("id")).toString() != QStringLiteral("environments"))
+            {
+                continue;
+            }
+            for (const QVariant& optionValue : domain.value(QStringLiteral("options")).toList())
+            {
+                const QVariantMap option = optionValue.toMap();
+                if (option.value(QStringLiteral("id")).toString() != componentId)
+                {
+                    continue;
+                }
+                const QString sharedId = option.value(QStringLiteral("sharedId")).toString();
+                if (!sharedId.isEmpty())
+                {
+                    for (const QVariant& otherValue : domain.value(QStringLiteral("options")).toList())
+                    {
+                        const QVariantMap other = otherValue.toMap();
+                        const QString otherId = other.value(QStringLiteral("id")).toString();
+                        if (otherId != componentId
+                            && other.value(QStringLiteral("sharedId")).toString() == sharedId
+                            && current.contains(otherId))
+                        {
+                            // A different profile already owns this shared
+                            // resource. The disabled checkbox is informational.
+                            return;
+                        }
+                    }
+                }
+                break;
+            }
+            break;
+        }
+    }
+    setOptionSelected(QStringLiteral("environments"), componentId, selected);
+}
+
+void
+N0ctOSSettingsViewStep::setEnvironmentSetting(
+    const QString& profileId,
+    const QString& settingId,
+    const QVariant& value)
+{
+    QVariantMap definition;
+    bool known = false;
+    for (const QVariant& profileValue : m_environmentProfileRows)
+    {
+        const QVariantMap profile = profileValue.toMap();
+        if (profile.value(QStringLiteral("id")).toString() != profileId)
+        {
+            continue;
+        }
+        for (const QVariant& settingValue : profile.value(QStringLiteral("settings")).toList())
+        {
+            const QVariantMap setting = settingValue.toMap();
+            if (setting.value(QStringLiteral("id")).toString() == settingId)
+            {
+                definition = setting;
+                known = true;
+                break;
+            }
+        }
+        break;
+    }
+    if (!known)
+    {
+        return;
+    }
+
+    QVariant normalized = value;
+    const QString type = definition.value(QStringLiteral("type")).toString();
+    if (type == QStringLiteral("boolean"))
+    {
+        if (!value.canConvert<bool>())
+        {
+            return;
+        }
+        normalized = value.toBool();
+    }
+    else if (type == QStringLiteral("choice"))
+    {
+        bool validChoice = false;
+        for (const QVariant& optionValue : definition.value(QStringLiteral("options")).toList())
+        {
+            if (optionValue.toMap().value(QStringLiteral("id")).toString() == value.toString())
+            {
+                validChoice = true;
+                break;
+            }
+        }
+        if (!validChoice)
+        {
+            return;
+        }
+        normalized = value.toString();
+    }
+    else
+    {
+        return;
+    }
+
+    QVariantMap values = m_environmentSettings.value(profileId).toMap();
+    const QVariant defaultValue = definition.value(QStringLiteral("default"));
+    if (normalized == defaultValue)
+    {
+        values.remove(settingId);
+    }
+    else
+    {
+        values.insert(settingId, normalized);
+    }
+    if (values.isEmpty())
+    {
+        m_environmentSettings.remove(profileId);
+    }
+    else
+    {
+        m_environmentSettings.insert(profileId, values);
+    }
+    emit settingsChanged();
+}
+
+bool
+N0ctOSSettingsViewStep::applyEnvironmentChanges()
+{
+    if (m_pageId != QStringLiteral("environments") || !m_ready)
+    {
+        return false;
+    }
+
+    const QJsonObject settingsTemplate = buildTemplate();
+    const QJsonObject systemTemplate = settingsTemplate.value(QStringLiteral("system")).toObject();
+    const bool hasSelectionChanges =
+        !systemTemplate.value(QStringLiteral("add")).toObject().isEmpty()
+        || !systemTemplate.value(QStringLiteral("remove")).toObject().isEmpty();
+    const bool hasSettingsChanges =
+        m_environmentSettings != m_originalEnvironmentSettings;
+    if (!hasSelectionChanges && !hasSettingsChanges)
+    {
+        setStatus(tr("There are no environment changes to apply."), true);
+        return true;
+    }
+
+    setStatus(tr("Applying environment selections and configuration…"), false);
+    QCoreApplication::processEvents();
+
+    Calamares::System* system = Calamares::System::instance();
+    if (!system)
+    {
+        setStatus(tr("The target system is not available for environment changes."), false);
+        return false;
+    }
+
+    const QString temporaryPath = QStringLiteral("/tmp/n0ct-setup-environments-%1.json")
+        .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    const QByteArray payload = QJsonDocument(settingsTemplate).toJson(QJsonDocument::Indented);
+    if (!system->createTargetParentDirs(temporaryPath))
+    {
+        setStatus(tr("Could not prepare the environment configuration template."), false);
+        return false;
+    }
+    const auto created = system->createTargetFile(
+        temporaryPath, payload, Calamares::System::WriteMode::Overwrite);
+    if (!created)
+    {
+        setStatus(tr("Could not write the environment configuration template."), false);
+        return false;
+    }
+
+    QStringList command;
+    if (m_mode == QStringLiteral("install"))
+    {
+        command = {
+            QStringLiteral("env"),
+            QStringLiteral("-u"), QStringLiteral("PKEXEC_UID"),
+            QStringLiteral("-u"), QStringLiteral("SUDO_UID"),
+            m_setupExecutable,
+            QStringLiteral("apply"),
+            temporaryPath
+        };
+    }
+    else
+    {
+        command = {m_setupExecutable, QStringLiteral("apply"), temporaryPath};
+    }
+    const auto result = system->targetEnvCommand(
+        command, QString(), QString(), std::chrono::seconds(1800));
+    system->removeTargetFile(temporaryPath);
+
+    if (result.getExitCode() != 0)
+    {
+        setStatus(
+            tr("Environment changes could not be applied: %1")
+                .arg(result.explainProcess(command, std::chrono::seconds(1800))),
+            false);
+        return false;
+    }
+
+    m_originalSelections.insert(
+        QStringLiteral("environments"),
+        m_selectedSelections.value(QStringLiteral("environments")));
+    m_originalEnvironmentSettings = m_environmentSettings;
+    emit settingsChanged();
+    setStatus(tr("Environment configuration applied successfully."), true);
+    return true;
 }
 
 QVariantList
@@ -1205,6 +1661,13 @@ N0ctOSSettingsViewStep::buildTemplate() const
     }
 
     QJsonObject settings;
+    if (m_pageId == QStringLiteral("environments")
+        && m_environmentSettings != m_originalEnvironmentSettings)
+    {
+        settings.insert(
+            QStringLiteral("environments"),
+            QJsonObject::fromVariantMap(m_environmentSettings));
+    }
     if (m_pageId == QStringLiteral("advanced"))
     {
         QJsonObject kernels;
