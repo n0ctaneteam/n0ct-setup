@@ -95,6 +95,35 @@ def _threshold_attributes(path: Path) -> tuple[str | None, str | None]:
     return start, end
 
 
+def _conservation_control(sys_root: Path, battery_path: Path) -> dict:
+    # The generic power-supply ABI added charge_type/charge_types. Long_Life
+    # is a firmware-defined conservation mode; it is not an arbitrary limit.
+    available_types = _read(battery_path / "charge_types").replace("[", "").replace("]", "").split()
+    if "Long_Life" in available_types and "Standard" in available_types and (battery_path / "charge_type").is_file():
+        current = _read(battery_path / "charge_type").strip("[]")
+        return {
+            "supported": True,
+            "control": "charge_type",
+            "enabled": current == "Long_Life",
+            "path": str(battery_path / "charge_type"),
+        }
+
+    # Older ideapad_laptop kernels expose the conservation toggle on VPC2004.
+    candidates = list((sys_root / "bus/platform/devices").glob("VPC2004:*/conservation_mode"))
+    candidates.extend((sys_root / "bus/platform/drivers/ideapad_acpi").glob("VPC2004:*/conservation_mode"))
+    for path in candidates:
+        current = _read(path)
+        if current in ("0", "1"):
+            return {
+                "supported": True,
+                "control": "conservation_mode",
+                "enabled": current == "1",
+                "path": str(path),
+            }
+
+    return {"supported": False, "control": "", "enabled": False, "path": ""}
+
+
 def _sysfs_batteries(sys_root: Path) -> list[dict]:
     root = sys_root / "class" / "power_supply"
     try:
@@ -106,6 +135,10 @@ def _sysfs_batteries(sys_root: Path) -> list[dict]:
         if _read(entry / "type").casefold() != "battery":
             continue
         start_attr, end_attr = _threshold_attributes(entry)
+        start_value = _integer(entry / start_attr) if start_attr else None
+        end_value = _integer(entry / end_attr) if end_attr else None
+        threshold_supported = bool(start_attr and end_attr and start_value is not None and end_value is not None)
+        conservation = _conservation_control(sys_root, entry)
         manufacturer, model = _read(entry / "manufacturer"), _read(entry / "model_name")
         name = " ".join(part for part in (manufacturer, model) if part).strip() or entry.name
         batteries.append({
@@ -122,11 +155,15 @@ def _sysfs_batteries(sys_root: Path) -> list[dict]:
             "energy_full": "",
             "energy_rate": "",
             "technology": _read(entry / "technology"),
-            "threshold_supported": bool(start_attr and end_attr),
-            "threshold_start": _integer(entry / start_attr) if start_attr else None,
-            "threshold_end": _integer(entry / end_attr) if end_attr else None,
+            "threshold_supported": threshold_supported,
+            "threshold_start": start_value,
+            "threshold_end": end_value,
             "threshold_start_attribute": start_attr,
             "threshold_end_attribute": end_attr,
+            "conservation_supported": conservation["supported"],
+            "conservation_enabled": conservation["enabled"],
+            "conservation_control": conservation["control"],
+            "conservation_path": conservation["path"],
             "manufacturer": manufacturer,
             "model": model,
             "cycle_count": _integer(entry / "cycle_count"),
@@ -246,12 +283,16 @@ def detect_power(sys_root: Path = SYSFS_ROOT, runner=subprocess.run) -> dict:
     }
 
 
-def _write_sysfs(path: Path, value: int, undo: list[tuple[Path, str]]) -> None:
+def _write_sysfs_text(path: Path, value: str, undo: list[tuple[Path, str]]) -> None:
     previous = _read(path)
-    if not previous:
+    if previous == "":
         raise RuntimeError(f"cannot read current value of {path.name}")
     path.write_text(f"{value}\n", encoding="ascii")
     undo.append((path, previous))
+
+
+def _write_sysfs(path: Path, value: int, undo: list[tuple[Path, str]]) -> None:
+    _write_sysfs_text(path, str(value), undo)
 
 
 def _rollback(undo: list[tuple[Path, str]]) -> None:
@@ -368,10 +409,31 @@ def apply_power_settings(settings: dict, sys_root: Path = SYSFS_ROOT, runner=sub
             _write_sysfs(battery_path / start_attr, start, undo)
             _write_sysfs(battery_path / end_attr, end, undo)
 
+        conservation = settings.get("battery_conservation", {})
+        if not isinstance(conservation, dict):
+            raise ValueError("battery_conservation must be an object")
+        for battery_id, enabled in conservation.items():
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", battery_id) or not isinstance(enabled, bool):
+                raise ValueError(f"invalid conservation-mode entry for {battery_id!r}")
+            battery_path = sys_root / "class/power_supply" / battery_id
+            if not battery_path.exists() or _read(battery_path / "type").casefold() != "battery":
+                raise ValueError(f"battery {battery_id} is no longer available")
+            capability = _conservation_control(sys_root, battery_path)
+            if not capability["supported"]:
+                raise RuntimeError(f"battery {battery_id} does not expose a writable conservation mode")
+            control_path = Path(capability["path"])
+            if capability["control"] == "charge_type":
+                _write_sysfs_text(control_path, "Long_Life" if enabled else "Standard", undo)
+            elif capability["control"] == "conservation_mode":
+                _write_sysfs_text(control_path, "1" if enabled else "0", undo)
+            else:
+                raise RuntimeError(f"battery {battery_id} exposes an unsupported conservation control")
+
         return {
             "applied": True,
             "profile": settings.get("profile"),
             "battery_count": len(ranges),
+            "conservation_count": len(conservation),
             "side_effects": True,
         }
     except Exception:

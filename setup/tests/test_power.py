@@ -67,6 +67,66 @@ class PowerInventoryTests(unittest.TestCase):
             self.assertEqual((battery / "charge_control_end_threshold").read_text(), "85\n")
             self.assertTrue(result["applied"])
 
+    def test_detects_legacy_lenovo_conservation_mode(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            battery = self._battery(root)
+            (battery / "charge_control_start_threshold").unlink()
+            (battery / "charge_control_end_threshold").unlink()
+            device = root / "bus" / "platform" / "devices" / "VPC2004:00"
+            device.mkdir(parents=True)
+            (device / "conservation_mode").write_text("1")
+
+            result = detect_power(sys_root=root, runner=self._runner)
+
+        self.assertFalse(result["batteries"][0]["threshold_supported"])
+        self.assertTrue(result["batteries"][0]["conservation_supported"])
+        self.assertTrue(result["batteries"][0]["conservation_enabled"])
+        self.assertEqual(result["batteries"][0]["conservation_control"], "conservation_mode")
+
+    def test_applies_legacy_lenovo_conservation_toggle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            battery = self._battery(root)
+            (battery / "charge_control_start_threshold").unlink()
+            (battery / "charge_control_end_threshold").unlink()
+            device = root / "bus" / "platform" / "devices" / "VPC2004:00"
+            device.mkdir(parents=True)
+            mode = device / "conservation_mode"
+            mode.write_text("0")
+
+            result = apply_power_settings(
+                {"battery_conservation": {"BAT0": True}},
+                sys_root=root,
+                runner=self._runner,
+            )
+
+        self.assertEqual(mode.read_text(), "1\n")
+        self.assertEqual(result["conservation_count"], 1)
+
+    def test_detects_and_applies_standard_long_life_charge_type(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            battery = self._battery(root)
+            (battery / "charge_control_start_threshold").unlink()
+            (battery / "charge_control_end_threshold").unlink()
+            types = battery / "charge_types"
+            types.write_text("[Standard] Long_Life")
+            active_type = battery / "charge_type"
+            active_type.write_text("Standard")
+
+            detected = detect_power(sys_root=root, runner=self._runner)
+            self.assertTrue(detected["batteries"][0]["conservation_supported"])
+            self.assertFalse(detected["batteries"][0]["conservation_enabled"])
+
+            apply_power_settings(
+                {"battery_conservation": {"BAT0": True}},
+                sys_root=root,
+                runner=self._runner,
+            )
+
+        self.assertEqual(active_type.read_text(), "Long_Life\n")
+
     def test_invalid_charge_range_is_rejected_without_writing(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
