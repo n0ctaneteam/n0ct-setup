@@ -196,8 +196,8 @@ N0ctOSSettingsViewStep::pageSubtitle() const
 {
     if (m_pageId == QStringLiteral("accounts")) return tr("Create, update and manage local user accounts.");
     if (m_pageId == QStringLiteral("drivers")) return tr("Inspect hardware, select CPU and GPU drivers, and review driver updates.");
-    if (m_pageId == QStringLiteral("updates")) return tr("Review package, N0ctOS and driver updates before applying them.");
-    if (m_pageId == QStringLiteral("environments")) return tr("Install or remove environments and configure the tools included with each one.");
+    if (m_pageId == QStringLiteral("updates")) return tr("Choose a reviewed automatic update policy for this system.");
+    if (m_pageId == QStringLiteral("environments")) return tr("Select curated desktop environments and resolve their package and patch dependencies.");
     if (m_pageId == QStringLiteral("power")) return tr("Choose a power profile and configure battery-aware behaviour.");
     if (m_pageId == QStringLiteral("sessions")) return tr("Manage desktop sessions, login greeters and the default session.");
     if (m_pageId == QStringLiteral("swap")) return tr("Configure ZRAM and swap behaviour for this system.");
