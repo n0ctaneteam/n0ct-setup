@@ -289,6 +289,8 @@ class PowerPersistenceTests(unittest.TestCase):
             "preferences": {},
         }
         with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.enable_power_restore"
+        ), patch(
             "n0ct_setup.engine.apply_power_settings",
             side_effect=RuntimeError("firmware rejected power setting"),
         ):

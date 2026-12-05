@@ -116,7 +116,7 @@ def _conservation_control(sys_root: Path, battery_path: Path) -> dict:
         and _sysfs_attribute_writable(battery_path / "charge_type")
     ):
         current_value = _read(battery_path / "charge_type")
-        active = re.search(r"\\[([^]]+)\\]", current_value)
+        active = re.search(r"\[([^\]]+)\]", current_value)
         current = active.group(1) if active else current_value.split()[0] if current_value else ""
         return {
             "supported": True,
