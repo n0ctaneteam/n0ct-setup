@@ -251,6 +251,56 @@ public:
                 details);
         }
 
+        if (m_installTarget)
+        {
+            const QString hostName = QStringLiteral("n0ctos-%1").arg(m_username);
+            const QByteArray hostNameData = (hostName + QLatin1Char('\\n')).toUtf8();
+            const auto hostnameFile = system->createTargetFile(
+                QStringLiteral("/etc/hostname"),
+                hostNameData,
+                Calamares::System::WriteMode::Overwrite);
+            if (!hostnameFile)
+            {
+                return Calamares::JobResult::error(
+                    QCoreApplication::translate("N0ctOSCreateUserJob", "Could not write the target hostname."),
+                    QStringLiteral("/etc/hostname"));
+            }
+
+            const QString hostsData = QStringLiteral(
+                "# Standard host addresses\\n"
+                "127.0.0.1  localhost\\n"
+                "::1        localhost ip6-localhost ip6-loopback\\n"
+                "ff02::1    ip6-allnodes\\n"
+                "ff02::2    ip6-allrouters\\n"
+                "# This host address\\n"
+                "127.0.1.1  %1\\n").arg(hostName);
+            const auto hostsFile = system->createTargetFile(
+                QStringLiteral("/etc/hosts"),
+                hostsData.toUtf8(),
+                Calamares::System::WriteMode::Overwrite);
+            if (!hostsFile)
+            {
+                return Calamares::JobResult::error(
+                    QCoreApplication::translate("N0ctOSCreateUserJob", "Could not write the target hosts file."),
+                    QStringLiteral("/etc/hosts"));
+            }
+
+            if (auto* queue = Calamares::JobQueue::instance())
+            {
+                if (auto* storage = queue->globalStorage())
+                {
+                    storage->insert(QStringLiteral("username"), m_username);
+                    storage->insert(QStringLiteral("fullname"), m_fullName);
+                    storage->insert(QStringLiteral("userShell"), m_shell);
+                    storage->insert(QStringLiteral("hostname"), hostName);
+                    if (m_administrator)
+                    {
+                        storage->insert(QStringLiteral("sudoersGroup"), QStringLiteral("wheel"));
+                    }
+                }
+            }
+        }
+
         return Calamares::JobResult::ok();
     }
 
@@ -949,6 +999,13 @@ N0ctOSUsersViewStep::queueAccountCreation(
             if (auto* storage = queue->globalStorage())
             {
                 storage->insert(QStringLiteral("username"), username);
+                storage->insert(QStringLiteral("fullname"), normalizedFullName);
+                storage->insert(QStringLiteral("userShell"), shell);
+                storage->insert(QStringLiteral("hostname"), QStringLiteral("n0ctos-%1").arg(username));
+                if (administrator)
+                {
+                    storage->insert(QStringLiteral("sudoersGroup"), QStringLiteral("wheel"));
+                }
             }
         }
     }
