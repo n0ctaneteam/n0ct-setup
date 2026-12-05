@@ -861,6 +861,7 @@ N0ctOSUsersViewStep::reloadAccounts()
     }
 
     selectAccount(initialUid);
+    emit selectedAccountChanged();
 }
 
 void
@@ -1169,6 +1170,10 @@ N0ctOSUsersViewStep::setDefaultApplication(const QString& mimeType, const QStrin
     const int selectionKey = m_installMode ? -1 : m_selectedUid;
     m_changesByUid[selectionKey].insert(
         mimeType, desktopId.isEmpty() ? QVariant() : QVariant(desktopId));
+    if (m_installMode)
+    {
+        m_preferencesApplyRequested = false;
+    }
     rebuildPreferenceRows();
 }
 
