@@ -139,16 +139,16 @@ jobs:
           # Fresh Install must use the N0ctOS Accounts page instead of Calamares' stock Users module.
           install_profile="$(bsdtar -xOf "$package" 'etc/n0ct-setup/n0ctos/install/settings.conf')"
           if grep -Eq '^  - users$' <<< "$install_profile"; then
-            printf '%s\\n' 'The stock Calamares Users step must not be scheduled for N0ctOS Install.' >&2
+            printf '%s\n' 'The stock Calamares Users step must not be scheduled for N0ctOS Install.' >&2
             exit 1
           fi
           if ! grep -Fq -- '- n0ctosusers@accounts' <<< "$install_profile"; then
-            printf '%s\\n' 'N0ctOS Install profile is missing the custom Accounts page.' >&2
+            printf '%s\n' 'N0ctOS Install profile is missing the custom Accounts page.' >&2
             exit 1
           fi
           unprivileged_profile="$(bsdtar -xOf "$package" 'etc/n0ct-setup/n0ctos/modify-user/settings.conf')"
           if grep -Fq -- 'n0ctosusers@accounts' <<< "$unprivileged_profile"; then
-            printf '%s\\n' 'Unprivileged Modify must not expose system account management.' >&2
+            printf '%s\n' 'Unprivileged Modify must not expose system account management.' >&2
             exit 1
           fi
 
