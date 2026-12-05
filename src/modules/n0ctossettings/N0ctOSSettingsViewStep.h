@@ -10,6 +10,7 @@
 #include "utils/PluginFactory.h"
 #include "viewpages/QmlViewStep.h"
 
+#include <QByteArray>
 #include <QMap>
 #include <QJsonObject>
 #include <QStringList>

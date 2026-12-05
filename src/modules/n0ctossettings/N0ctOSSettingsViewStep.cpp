@@ -117,7 +117,8 @@ public:
                 QStringLiteral("-u"), QStringLiteral("SUDO_UID"),
                 m_executable,
                 QStringLiteral("apply"),
-                temporaryPath
+                temporaryPath,
+                QStringLiteral("--target-system")
             };
         }
         else
