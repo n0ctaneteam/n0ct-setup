@@ -641,6 +641,14 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
             });
         }
 
+        std::stable_sort(options.begin(), options.end(),
+            [](const QVariant& left, const QVariant& right)
+            {
+                return QString::localeAwareCompare(
+                    left.toMap().value(QStringLiteral("label")).toString().toCaseFolded(),
+                    right.toMap().value(QStringLiteral("label")).toString().toCaseFolded()) < 0;
+            });
+
         const QString label = definition.value(QStringLiteral("label")).toString(humanize(domainId));
         const bool advanced = definition.value(QStringLiteral("advanced")).toBool(false);
         m_domainRows.append(QVariantMap{
