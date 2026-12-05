@@ -105,10 +105,12 @@ _ENVIRONMENT_COMPONENTS = {
     "gaming-wine": _component(
         "gaming-wine", "Wine", "Windows compatibility layer for Linux.",
         "gaming.core", "compatibility", ["wine"],
+        conflicts=["environments.gaming-wine-staging"],
     ),
     "gaming-wine-staging": _component(
         "gaming-wine-staging", "Wine Staging", "Experimental Wine patches for compatibility testing.",
         "gaming.core", "compatibility", ["wine-staging"],
+        conflicts=["environments.gaming-wine"],
     ),
     "gaming-winetricks": _component(
         "gaming-winetricks", "Winetricks", "Manage common runtime libraries and settings in Wine prefixes.",
@@ -212,17 +214,13 @@ _ENVIRONMENT_COMPONENTS = {
         "development-github-cli", "GitHub CLI", "Manage GitHub repositories, issues and pull requests from the terminal.",
         "development.core", "foundation", ["github-cli"],
     ),
-    "development-base-devel": _component(
-        "development-base-devel", "Base development tools", "Compiler, linker, make and common build utilities.",
-        "development.core", "foundation", ["base-devel"],
-    ),
     "development-cmake": _component(
         "development-cmake", "CMake", "Cross-platform build-system generator.",
-        "development.core", "foundation", ["cmake"],
+        "development.core", "foundation", ["cmake"], shared_id="development-cmake",
     ),
     "development-ninja": _component(
         "development-ninja", "Ninja", "Fast build system commonly paired with CMake.",
-        "development.core", "foundation", ["ninja"],
+        "development.core", "foundation", ["ninja"], shared_id="development-ninja",
     ),
     "development-vscode": _component(
         "development-vscode", "Visual Studio Code", "Microsoft-branded VS Code binary; community-packaged for Arch.",
@@ -261,6 +259,7 @@ _ENVIRONMENT_COMPONENTS = {
     "development-rust-debuggers": _component(
         "development-rust-debuggers", "Debugging tools", "GDB and LLDB support for native Rust debugging.",
         "development.rust", "toolchain", ["gdb", "lldb"],
+        shared_id="development-native-debuggers",
     ),
     "development-rust-vscode": _component(
         "development-rust-vscode", "Visual Studio Code", "VS Code with Rust Analyzer and debugging integration.",
@@ -414,14 +413,18 @@ _ENVIRONMENT_COMPONENTS = {
         "development-clang", "Clang / LLVM", "LLVM C, C++ and Objective-C compiler toolchain.",
         "development.cpp", "compilers", ["clang", "llvm"],
     ),
-    "development-cpp-build": _component(
-        "development-cpp-build", "Build tools", "CMake and Ninja build tools.",
-        "development.cpp", "build", ["cmake", "ninja"],
-        shared_id="development-cmake-ninja",
+    "development-cpp-cmake": _component(
+        "development-cpp-cmake", "CMake", "Cross-platform build-system generator shared with Development Core.",
+        "development.cpp", "build", ["cmake"], shared_id="development-cmake",
+    ),
+    "development-cpp-ninja": _component(
+        "development-cpp-ninja", "Ninja", "Fast build system shared with Development Core.",
+        "development.cpp", "build", ["ninja"], shared_id="development-ninja",
     ),
     "development-cpp-debug": _component(
         "development-cpp-debug", "Debuggers", "GDB and LLDB native debuggers.",
         "development.cpp", "debugging", ["gdb", "lldb"],
+        shared_id="development-native-debuggers",
     ),
     "development-cpp-vscode": _component(
         "development-cpp-vscode", "Visual Studio Code", "VS Code with C/C++ and CMake integration.",
@@ -572,7 +575,7 @@ _ENVIRONMENT_PROFILES = [
         "development.core", "development", "Core",
         "Shared source-control, build utilities and editor choices. Language runtimes remain separate.",
         [
-            _group("foundation", "Foundation", "development-git", "development-github-cli", "development-base-devel", "development-cmake", "development-ninja"),
+            _group("foundation", "Foundation", "development-git", "development-github-cli", "development-cmake", "development-ninja"),
             _group("editors", "Shared editors", "development-vscode", "development-code-oss", "development-zed", "development-jetbrains-toolbox"),
         ],
         [
@@ -693,7 +696,7 @@ _ENVIRONMENT_PROFILES = [
         "C and C++ compilers, build systems, debuggers and IDE choices.",
         [
             _group("compilers", "Compilers", "development-gcc", "development-clang"),
-            _group("build", "Build systems", "development-cpp-build"),
+            _group("build", "Build systems", "development-cpp-cmake", "development-cpp-ninja"),
             _group("debugging", "Debugging", "development-cpp-debug"),
             _group("editors", "Editors and IDEs", "development-cpp-vscode", "development-cpp-zed", "development-clion"),
         ],
