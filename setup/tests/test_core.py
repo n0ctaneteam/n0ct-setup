@@ -954,6 +954,29 @@ class SharedEnvironmentResolverTests(unittest.TestCase):
         )
 
 
+class EnvironmentCatalogConflictTests(unittest.TestCase):
+    def test_wine_and_wine_staging_cannot_be_selected_together(self):
+        with self.assertRaisesRegex(ValueError, "conflicts with selected option"):
+            resolve_selections(
+                {"environments": ["gaming-wine", "gaming-wine-staging"]},
+                {},
+                installed={},
+                catalog=export_catalog(),
+            )
+
+    def test_cpp_build_tools_reuse_core_package_owners(self):
+        catalog = export_catalog()
+        result = resolve_selections(
+            {"environments": ["development-cpp-cmake", "development-cpp-ninja"]},
+            {},
+            installed={"environments": ["development-cmake", "development-ninja"]},
+            catalog=catalog,
+        )
+        self.assertEqual(result["add"], {
+            "environments": ["development-cpp-cmake", "development-cpp-ninja"],
+        })
+        self.assertEqual(result["patches"], [])
+
 class EnvironmentSettingsPersistenceTests(unittest.TestCase):
     def test_environment_settings_replace_snapshot_and_preserve_other_settings(self):
         initial = empty_system_config()
