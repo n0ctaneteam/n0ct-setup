@@ -553,6 +553,6 @@ QProgressBar::chunk {
 }
 
 QQuickWidget {
-  background-color: #0B0D17;
+  background-color: transparent;
   border: 0;
 }
