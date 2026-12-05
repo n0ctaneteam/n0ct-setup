@@ -421,7 +421,7 @@ N0ctOSSettingsViewStep::isNextEnabled() const
 bool
 N0ctOSSettingsViewStep::isBackEnabled() const
 {
-    return true;
+    return !m_applying;
 }
 
 bool
@@ -1438,7 +1438,8 @@ N0ctOSSettingsViewStep::setPowerProfile(const QString& profile)
     {
         available.append(value.toString());
     }
-    if (!available.contains(profile))
+    if (!m_powerCapabilities.value(QStringLiteral("profile_control_available")).toBool()
+        || !available.contains(profile))
     {
         return;
     }
@@ -1452,7 +1453,8 @@ N0ctOSSettingsViewStep::setPowerBatteryRange(
     int start,
     int end)
 {
-    if (start < 0 || end > 100 || start >= end)
+    if (start < 0 || end > 100 || start >= end
+        || !m_powerCapabilities.value(QStringLiteral("conflicts")).toList().isEmpty())
     {
         return;
     }
@@ -1497,7 +1499,8 @@ N0ctOSSettingsViewStep::setPowerConservationMode(const QString& batteryId, bool 
             break;
         }
     }
-    if (!supported)
+    if (!supported
+        || !m_powerCapabilities.value(QStringLiteral("conflicts")).toList().isEmpty())
     {
         return;
     }
@@ -1506,7 +1509,6 @@ N0ctOSSettingsViewStep::setPowerConservationMode(const QString& batteryId, bool 
     modes.insert(batteryId, enabled);
     m_powerSettings.insert(QStringLiteral("battery_conservation"), modes);
     emit settingsChanged();
-    emit inventoryChanged();
 }
 
 void

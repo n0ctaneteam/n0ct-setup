@@ -1757,6 +1757,7 @@ N0ctUI.PageShell {
                             Switch {
                                 checked: modelData.conservationEnabled
                                 enabled: !config.applying
+                                    && (config.powerCapabilities.conflicts || []).length === 0
                                 onToggled: config.setPowerConservationMode(modelData.id, checked)
                             }
                         }
@@ -1807,19 +1808,23 @@ N0ctUI.PageShell {
                                     font.weight: Font.DemiBold
                                 }
                                 Label {
-                                    text: modelData.startThreshold + "–" + modelData.endThreshold + "%"
+                                    text: Math.round(batteryRange.first.value)
+                                        + "–" + Math.round(batteryRange.second.value) + "%"
                                     color: page.accentColor
                                     font.pixelSize: 11
                                     font.weight: Font.DemiBold
                                 }
                             }
                             RangeSlider {
+                                id: batteryRange
                                 Layout.fillWidth: true
                                 from: 0
                                 to: 100
                                 stepSize: 5
                                 first.value: modelData.startThreshold
                                 second.value: modelData.endThreshold
+                                enabled: !config.applying
+                                    && (config.powerCapabilities.conflicts || []).length === 0
                                 first.onMoved: config.setPowerBatteryRange(
                                     modelData.id, Math.round(first.value), Math.round(second.value))
                                 second.onMoved: config.setPowerBatteryRange(
@@ -1862,6 +1867,7 @@ N0ctUI.PageShell {
                         : (config.powerHasChanges ? "Apply power settings" : "Power settings applied")
                     highlighted: true
                     enabled: config.ready && !config.applying && config.powerHasChanges
+                        && (config.powerCapabilities.conflicts || []).length === 0
                     onClicked: config.applyPowerChanges()
                 }
                 Label {
