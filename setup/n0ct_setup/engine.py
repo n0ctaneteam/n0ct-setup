@@ -100,10 +100,18 @@ def apply_template(
                 if identifier not in current:
                     current.append(identifier)
             installed_state[domain] = current
-        system_config["settings"] = _merge_dict(
+        merged_settings = _merge_dict(
             system_config.get("settings", {}),
             plan["system_settings"],
         )
+        # Environment settings are a complete desired-state snapshot. Replacing
+        # this subtree (rather than recursively merging it) lets users reset a
+        # profile setting to its default and remove stale keys deterministically.
+        if "environments" in plan["system_settings"]:
+            merged_settings["environments"] = deepcopy(
+                plan["system_settings"]["environments"]
+            )
+        system_config["settings"] = merged_settings
         store.save_system(system_config)
 
     if context is not None:
