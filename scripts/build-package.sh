@@ -57,6 +57,8 @@ pkgver="$(sed -n 's/^pkgver=//p' "${PKGBUILD_SOURCE}" | head -n1 | tr -d "\"'[:s
 pkgrel="$(sed -n 's/^pkgrel=//p' "${PKGBUILD_SOURCE}" | head -n1 | tr -d "\"'[:space:]")"
 [[ -n "${pkgver}" && -n "${pkgrel}" ]] || die "could not read pkgver/pkgrel from PKGBUILD"
 
+# Never allow a previous build to masquerade as the current package.
+rm -rf -- "${OUTPUT_DIR}"
 mkdir -p "${OUTPUT_DIR}"
 workdir="$(mktemp -d "${TMPDIR:-/tmp}/n0ct-setup-package.XXXXXX")"
 cleanup() {
@@ -90,6 +92,12 @@ printf '\n==> Building n0ct-setup Arch package\n'
         --force \
         --noconfirm
 )
+
+# makepkg can emit a separate debug-symbol package. Keep dist/ focused on
+# the installable application package that local users and CI will test.
+find "${OUTPUT_DIR}" -maxdepth 1 -type f \
+    -name "n0ct-setup-debug-*.pkg.tar.zst" \
+    -delete
 
 package_file="${OUTPUT_DIR}/n0ct-setup-${pkgver}-${pkgrel}-$(uname -m).pkg.tar.zst"
 [[ -f "${package_file}" ]] || {

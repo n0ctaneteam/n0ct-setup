@@ -1,6 +1,4 @@
-/* Individual N0ctOS settings page. Each Calamares module instance
- * supplies its own page ID; Advanced is the first wired settings section.
- */
+/* Individual N0ctOS settings page. Each Calamares module instance supplies its own page ID. */
 
 import QtQuick 2.15
 import QtQuick.Controls 2.15
@@ -552,26 +550,303 @@ N0ctUI.PageShell {
         }
     }
 
+    // ---------------------------------------------------------------------
+    // Updates — catalogue-backed automatic update policies
+    // ---------------------------------------------------------------------
+    ScrollView {
+        id: updatesScroll
+        anchors.fill: parent
+        clip: true
+        visible: config.pageId === "updates"
+        contentWidth: availableWidth
+        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        background: Rectangle { color: "transparent" }
+
+        ColumnLayout {
+            width: updatesScroll.availableWidth
+            spacing: 14
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: updateIntro.implicitHeight + 32
+                radius: 14
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: updateIntro
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 8
+
+                    Label {
+                        text: "Update policy"
+                        color: page.textColor
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Choose a reviewed N0ctOS update policy. Available choices are supplied by the system catalogue and applied through N0ctOS-owned patch rules."
+                        color: page.mutedColor
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                    }
+                }
+            }
+
+            Repeater {
+                model: config.domains
+
+                delegate: Rectangle {
+                    property var domainInfo: modelData
+                    visible: domainInfo.id === "automatic_updates"
+                    Layout.fillWidth: true
+                    implicitHeight: updatePolicyLayout.implicitHeight + 32
+                    radius: 14
+                    color: page.surfaceColor
+                    border.width: 1
+                    border.color: page.secondaryColor
+
+                    ColumnLayout {
+                        id: updatePolicyLayout
+                        anchors.fill: parent
+                        anchors.margins: 16
+                        spacing: 10
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: domainInfo.label
+                            color: page.textColor
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: domainInfo.description.length > 0
+                            text: domainInfo.description
+                            color: page.mutedColor
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 11
+                        }
+
+                        ButtonGroup { id: updatePolicyGroup }
+
+                        Repeater {
+                            model: domainInfo.options
+
+                            delegate: RadioButton {
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                checked: config.optionSelected(domainInfo.id, modelData.id)
+                                ButtonGroup.group: updatePolicyGroup
+                                onToggled: if (checked) config.setOptionSelected(domainInfo.id, modelData.id, true)
+
+                                ToolTip.visible: hovered && modelData.description.length > 0
+                                ToolTip.text: modelData.description
+                                ToolTip.delay: 500
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: domainInfo.options.length === 0
+                            text: "No reviewed update policies are published yet. N0ctOS has not configured an automatic update timer or background service, so this page will not enable an unreviewed updater."
+                            color: page.mutedColor
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: updatesStatus.implicitHeight + 28
+                radius: 12
+                color: "#191E31"
+                border.width: 1
+                border.color: page.borderColor
+                Label {
+                    id: updatesStatus
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    text: config.statusMessage
+                    color: config.ready ? page.accentColor : page.primaryColor
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 11
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Environments — curated desktop environment profiles
+    // ---------------------------------------------------------------------
+    ScrollView {
+        id: environmentsScroll
+        anchors.fill: parent
+        clip: true
+        visible: config.pageId === "environments"
+        contentWidth: availableWidth
+        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        background: Rectangle { color: "transparent" }
+
+        ColumnLayout {
+            width: environmentsScroll.availableWidth
+            spacing: 14
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: environmentIntro.implicitHeight + 32
+                radius: 14
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: environmentIntro
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 8
+
+                    Label {
+                        text: "Desktop environments"
+                        color: page.textColor
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Select curated N0ctOS environment profiles. Dependencies, conflicts, package operations and file changes are resolved by the backend and executed through N0ctOS patch files."
+                        color: page.mutedColor
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                    }
+                }
+            }
+
+            Repeater {
+                model: config.domains
+
+                delegate: Rectangle {
+                    property var domainInfo: modelData
+                    visible: domainInfo.id === "environments"
+                    Layout.fillWidth: true
+                    implicitHeight: environmentListLayout.implicitHeight + 32
+                    radius: 14
+                    color: page.surfaceColor
+                    border.width: 1
+                    border.color: page.secondaryColor
+
+                    ColumnLayout {
+                        id: environmentListLayout
+                        anchors.fill: parent
+                        anchors.margins: 16
+                        spacing: 10
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: domainInfo.label
+                            color: page.textColor
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: domainInfo.description.length > 0
+                            text: domainInfo.description
+                            color: page.mutedColor
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 11
+                        }
+
+                        Repeater {
+                            model: domainInfo.options
+
+                            delegate: ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+
+                                CheckBox {
+                                    Layout.fillWidth: true
+                                    text: modelData.label
+                                    checked: config.optionSelected(domainInfo.id, modelData.id)
+                                    onToggled: config.setOptionSelected(domainInfo.id, modelData.id, checked)
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: modelData.description.length > 0
+                                    text: modelData.description
+                                    color: page.mutedColor
+                                    wrapMode: Text.WordWrap
+                                    font.pixelSize: 10
+                                    leftPadding: 28
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: page.borderColor
+                                }
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: domainInfo.options.length === 0
+                            text: "No reviewed desktop-environment profiles are published yet. N0ctOS must provide a tested profile and its patch mapping before any environment can be installed from this page."
+                            color: page.mutedColor
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: environmentsStatus.implicitHeight + 28
+                radius: 12
+                color: "#191E31"
+                border.width: 1
+                border.color: page.borderColor
+                Label {
+                    id: environmentsStatus
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    text: config.statusMessage
+                    color: config.ready ? page.accentColor : page.primaryColor
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 11
+                }
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.centerIn: parent
         width: Math.min(parent.width - 40, 520)
         spacing: 12
-        visible: config.pageId !== "advanced" && config.pageId !== "drivers"
+        visible: config.pageId !== "advanced"
+            && config.pageId !== "drivers"
+            && config.pageId !== "updates"
+            && config.pageId !== "environments"
 
         Label {
             Layout.fillWidth: true
-            text: "To be added"
+            text: "This page is next in the build queue"
             color: page.textColor
-            font.pixelSize: 24
+            font.pixelSize: 21
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
         }
 
         Label {
             Layout.fillWidth: true
-            text: "This section is being built as a separate settings page. Its controls will appear here when its implementation is ready."
+            text: "Its controls are intentionally unavailable until their backend behaviour and package mappings are ready."
             color: page.mutedColor
-            font.pixelSize: 14
+            font.pixelSize: 13
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
         }

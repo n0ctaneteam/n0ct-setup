@@ -1,5 +1,8 @@
 name: Arch package
 
+permissions:
+  contents: write
+
 on:
   pull_request:
   push:
@@ -28,9 +31,35 @@ jobs:
 
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          # For same-repository PRs, build and publish to the PR branch.
+          # Fork PRs use the merge SHA and are never pushed back.
+          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.sha }}
 
-      - name: Validate launcher syntax
-        run: sh -n packaging/arch/n0ct-setup-ui
+      - name: Remove stale package output
+        run: |
+          rm -rf -- dist
+          mkdir -p dist
+
+      - name: Validate launcher and settings UI wiring
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n packaging/arch/n0ct-setup-ui
+          bash -n scripts/build-package.sh
+
+          users_cpp=src/modules/n0ctosusers/N0ctOSUsersViewStep.cpp
+          settings_cpp=src/modules/n0ctossettings/N0ctOSSettingsViewStep.cpp
+          settings_qml=src/modules/n0ctossettings/n0ctossettings.qml
+
+          grep -Fq 'startInDesktopSession' "$users_cpp"
+          grep -Fq 'PKEXEC_UID' "$users_cpp"
+          grep -Fq 'std::stable_sort' "$users_cpp"
+          grep -Fq 'std::stable_sort' "$settings_cpp"
+          grep -Fq 'm_pageId == QStringLiteral("updates")' "$settings_cpp"
+          grep -Fq 'm_pageId == QStringLiteral("environments")' "$settings_cpp"
+          grep -Fq 'config.pageId === "updates"' "$settings_qml"
+          grep -Fq 'config.pageId === "environments"' "$settings_qml"
 
       - name: Build package as an unprivileged user
         shell: bash
@@ -62,6 +91,15 @@ jobs:
           fi
 
           package="${packages[0]}"
+
+          mapfile -t all_packages < <(
+            find dist -maxdepth 1 -type f -name '*.pkg.tar.zst' -print
+          )
+          if [[ ${#all_packages[@]} -ne 1 ]]; then
+            printf 'Expected only the installable application package in dist; found %s\n' "${#all_packages[@]}" >&2
+            exit 1
+          fi
+
           contents="$(bsdtar -tf "$package")"
           required=(
             'usr/bin/n0ct-setup'
@@ -182,6 +220,41 @@ jobs:
           test -x /usr/bin/n0ct-setup
           test -x /usr/bin/n0ct-setup-ui
           test -x /usr/lib/n0ct-setup/n0ct-setup-ui
+
+      - name: Publish package to the source branch
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t packages < <(find dist -maxdepth 1 -type f -name 'n0ct-setup-[0-9]*.pkg.tar.zst' -print)
+          if [[ ${#packages[@]} -ne 1 ]]; then
+            printf 'Expected one package to publish; found %s\n' "${#packages[@]}" >&2
+            exit 1
+          fi
+
+          package_size="$(stat -c '%s' "${packages[0]}")"
+          if (( package_size >= 100 * 1024 * 1024 )); then
+            printf 'Package is too large for a normal GitHub repository commit: %s bytes\n' "$package_size" >&2
+            exit 1
+          fi
+
+          # The package build runs as an unprivileged user and changes the
+          # checkout ownership. Mark this workspace safe for the root publish step.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- dist
+
+          if git diff --cached --quiet; then
+            printf '%s\n' 'The built package is unchanged; nothing to publish.'
+            exit 0
+          fi
+
+          git commit -m "ci: publish built Arch package"
+          git push origin "HEAD:${TARGET_BRANCH}"
 
       - name: Upload Arch package
         uses: actions/upload-artifact@v4

@@ -56,5 +56,3 @@ CMakeLists.txt.user
 *.kate-swp
 tags
 
-# Locally built Arch packages
-/dist/

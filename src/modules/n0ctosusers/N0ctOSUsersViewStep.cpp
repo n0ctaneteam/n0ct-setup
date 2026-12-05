@@ -28,6 +28,8 @@
 #include <QUuid>
 
 #include <pwd.h>
+#include <sys/types.h>
+#include <unistd.h>
 #include <algorithm>
 #include <utility>
 #include <chrono>
@@ -55,6 +57,112 @@ const MimeChoice MIME_CHOICES[] = {
 
 const QRegularExpression DESKTOP_ID_RX(
     QStringLiteral("^[A-Za-z0-9_.+-]+\\.desktop$"));
+
+// The settings UI itself is elevated for administrator/installer flows. A GUI
+// application must not inherit that root identity: GTK, D-Bus and Polkit need
+// the original desktop user's session and runtime directory.
+bool
+startInDesktopSession(
+    const QString& executable,
+    const QStringList& arguments,
+    QString* error = nullptr)
+{
+    if (::geteuid() != 0)
+    {
+        if (QProcess::startDetached(executable, arguments))
+        {
+            return true;
+        }
+        if (error)
+        {
+            *error = QObject::tr("The application process could not be started.");
+        }
+        return false;
+    }
+
+    bool uidOk = false;
+    const uint desktopUid = qEnvironmentVariable("PKEXEC_UID").toUInt(&uidOk);
+    if (!uidOk || desktopUid == 0)
+    {
+        if (error)
+        {
+            *error = QObject::tr("The original desktop account could not be identified (PKEXEC_UID is missing).");
+        }
+        return false;
+    }
+
+    const struct passwd* account = getpwuid(static_cast<uid_t>(desktopUid));
+    if (!account || !account->pw_name || !account->pw_dir)
+    {
+        if (error)
+        {
+            *error = QObject::tr("The original desktop account is no longer available.");
+        }
+        return false;
+    }
+
+    const QString runuser = QStandardPaths::findExecutable(QStringLiteral("runuser"));
+    if (runuser.isEmpty())
+    {
+        if (error)
+        {
+            *error = QObject::tr("The runuser utility is required to launch desktop applications safely.");
+        }
+        return false;
+    }
+
+    const QString username = QString::fromLocal8Bit(account->pw_name);
+    const QString home = QString::fromLocal8Bit(account->pw_dir);
+    const QString runtimeDirectory = QStringLiteral("/run/user/%1").arg(desktopUid);
+
+    QStringList launchArguments{
+        QStringLiteral("--user"), username,
+        QStringLiteral("--"),
+        QStringLiteral("/usr/bin/env"),
+        QStringLiteral("HOME=") + home,
+        QStringLiteral("USER=") + username,
+        QStringLiteral("LOGNAME=") + username,
+        QStringLiteral("PATH=/usr/local/bin:/usr/bin:/bin"),
+        QStringLiteral("GDK_BACKEND=x11"),
+        QStringLiteral("QT_QPA_PLATFORM=xcb"),
+        QStringLiteral("XDG_SESSION_TYPE=x11")
+    };
+
+    const QString display = qEnvironmentVariable("DISPLAY");
+    if (!display.isEmpty())
+    {
+        launchArguments.append(QStringLiteral("DISPLAY=") + display);
+    }
+    const QString authority = qEnvironmentVariable("XAUTHORITY");
+    if (!authority.isEmpty())
+    {
+        launchArguments.append(QStringLiteral("XAUTHORITY=") + authority);
+    }
+
+    if (QFileInfo::exists(runtimeDirectory))
+    {
+        launchArguments.append(QStringLiteral("XDG_RUNTIME_DIR=") + runtimeDirectory);
+        const QString sessionBus = runtimeDirectory + QStringLiteral("/bus");
+        if (QFileInfo::exists(sessionBus))
+        {
+            launchArguments.append(
+                QStringLiteral("DBUS_SESSION_BUS_ADDRESS=unix:path=") + sessionBus);
+        }
+    }
+
+    launchArguments.append(executable);
+    launchArguments.append(arguments);
+
+    if (QProcess::startDetached(runuser, launchArguments))
+    {
+        return true;
+    }
+    if (error)
+    {
+        *error = QObject::tr("Could not launch the application inside the original desktop session.");
+    }
+    return false;
+}
 
 class N0ctOSPreferencesJob final : public Calamares::Job
 {
@@ -787,6 +895,14 @@ N0ctOSUsersViewStep::loadAvailableShells()
             });
         }
     }
+
+    std::stable_sort(m_availableShells.begin(), m_availableShells.end(),
+        [](const QVariant& left, const QVariant& right)
+        {
+            return QString::localeAwareCompare(
+                left.toMap().value(QStringLiteral("name")).toString().toCaseFolded(),
+                right.toMap().value(QStringLiteral("name")).toString().toCaseFolded()) < 0;
+        });
     emit availableShellsChanged();
 }
 
@@ -857,6 +973,14 @@ N0ctOSUsersViewStep::reloadAccounts()
             {QStringLiteral("isCurrent"), account.value(QStringLiteral("is_current")).toBool()}
         });
     }
+
+    std::stable_sort(m_accounts.begin(), m_accounts.end(),
+        [](const QVariant& left, const QVariant& right)
+        {
+            return QString::localeAwareCompare(
+                left.toMap().value(QStringLiteral("label")).toString().toCaseFolded(),
+                right.toMap().value(QStringLiteral("label")).toString().toCaseFolded()) < 0;
+        });
 
     emit accountsChanged();
 
@@ -1142,6 +1266,14 @@ N0ctOSUsersViewStep::scanAvailableApplications()
             {QStringLiteral("name"), it.value()}
         });
     }
+
+    std::stable_sort(m_availableApplications.begin(), m_availableApplications.end(),
+        [](const QVariant& left, const QVariant& right)
+        {
+            return QString::localeAwareCompare(
+                left.toMap().value(QStringLiteral("name")).toString().toCaseFolded(),
+                right.toMap().value(QStringLiteral("name")).toString().toCaseFolded()) < 0;
+        });
     emit availableApplicationsChanged();
 }
 
@@ -1250,9 +1382,10 @@ N0ctOSUsersViewStep::openAppManager()
         if (!command.isEmpty())
         {
             const QString executable = QStandardPaths::findExecutable(command.takeFirst());
-            if (!executable.isEmpty() && QProcess::startDetached(executable, command))
+            QString launchError;
+            if (!executable.isEmpty() && startInDesktopSession(executable, command, &launchError))
             {
-                setStatus(tr("Opened %1.").arg(desktopId), true);
+                setStatus(tr("Opened %1 in your desktop session.").arg(desktopId), true);
                 return true;
             }
         }
@@ -1266,13 +1399,17 @@ N0ctOSUsersViewStep::openAppManager()
         return false;
     }
 
-    if (!QProcess::startDetached(executable, {}))
+    QString launchError;
+    if (!startInDesktopSession(executable, {}, &launchError))
     {
-        setStatus(tr("Could not open the N0ctOS app manager."), m_ready);
+        setStatus(
+            tr("Could not open the N0ctOS app manager: %1")
+                .arg(launchError.toHtmlEscaped()),
+            m_ready);
         return false;
     }
 
-    setStatus(tr("Opened the N0ctOS app manager."), true);
+    setStatus(tr("Opened the N0ctOS app manager in your desktop session."), true);
     return true;
 }
 
