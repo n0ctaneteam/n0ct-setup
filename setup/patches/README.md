@@ -5,8 +5,9 @@ catalogue in `setup/n0ct_setup/catalog.py`.
 
 - Catalogue add/remove references are relative to `/usr/share/N0ctOS/patches`.
 - CMake installs this directory into that shared N0ctOS patch tree.
-- Each selectable package component has an `.add.yaml` and a `.remove.yaml`
-  patch. Shared editors deliberately point to the same pair of patches.
+- Each selectable component has an `.add.yaml` and a `.remove.yaml` patch.
+  Components that represent the same resource (VS Code, Zed, CMake, Ninja and
+  native debuggers) reuse one patch pair and declare the same `shared_id`.
 - The backend resolves the complete desired selection first, deduplicates
   repeated patch paths, and passes the ordered list to one explicit
   `n0ct-patch` batch. Explicit runs are not registered in patch history; the
@@ -27,4 +28,5 @@ catalogue in `setup/n0ct_setup/catalog.py`.
 To add a catalogue component, create its add/remove YAML pair, reference the
 pair from `patches.add` and `patches.remove`, and run the environment patch
 unit tests. Shared resources should reuse the existing patch pair and declare
-the same `shared_id` in the catalogue.
+the same `shared_id` in the catalogue. If two components share one resource,
+they must use the same add/remove patch pair and package operations.
