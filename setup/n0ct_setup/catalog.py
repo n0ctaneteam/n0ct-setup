@@ -416,15 +416,18 @@ _ENVIRONMENT_COMPONENTS = {
     "development-cpp-cmake": _component(
         "development-cpp-cmake", "CMake", "Cross-platform build-system generator shared with Development Core.",
         "development.cpp", "build", ["cmake"], shared_id="development-cmake",
+        patch_path="development/core/development-cmake",
     ),
     "development-cpp-ninja": _component(
         "development-cpp-ninja", "Ninja", "Fast build system shared with Development Core.",
         "development.cpp", "build", ["ninja"], shared_id="development-ninja",
+        patch_path="development/core/development-ninja",
     ),
     "development-cpp-debug": _component(
         "development-cpp-debug", "Debuggers", "GDB and LLDB native debuggers.",
         "development.cpp", "debugging", ["gdb", "lldb"],
         shared_id="development-native-debuggers",
+        patch_path="development/rust/development-rust-debuggers",
     ),
     "development-cpp-vscode": _component(
         "development-cpp-vscode", "Visual Studio Code", "VS Code with C/C++ and CMake integration.",
