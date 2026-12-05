@@ -76,9 +76,3 @@ class EnvironmentPatchTests(unittest.TestCase):
             for item in catalog["domains"]["environments"]["options"].values()
         }
         self.assertFalse(any("roblox" in label or "sober" in label or "vinegar" in label for label in labels))
-
-
-if(BUILD_TESTING)
-    # Keep this test focused on the installed patch-format contract. The
-    # runtime n0ct-patch schema remains owned by N0ctOS.
-endif()
