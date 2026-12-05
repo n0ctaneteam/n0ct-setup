@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from n0ct_setup.account_ops import available_shells, create_local_account, delete_local_account, update_local_account
+from n0ct_setup.account_ops import _ensure_admin_sudoers, available_shells, create_local_account, delete_local_account, update_local_account
 from n0ct_setup.catalog import export_catalog
 from n0ct_setup.engine import apply_template
 from n0ct_setup.resolver import resolve_selections
@@ -323,6 +323,8 @@ class AccountOperationTests(unittest.TestCase):
             ), patch(
                 "n0ct_setup.account_ops.shutil.which",
                 side_effect=lambda command: f"/usr/bin/{command}",
+            ), patch("n0ct_setup.account_ops.os.chmod"), patch(
+                "n0ct_setup.account_ops._ensure_admin_sudoers"
             ):
                 result = create_local_account(
                     "newuser",
@@ -340,6 +342,9 @@ class AccountOperationTests(unittest.TestCase):
             self.assertEqual(len(calls), 2)
             self.assertIn("--groups", calls[0][0])
             self.assertIn("wheel", calls[0][0])
+            groups_arg = calls[0][0][calls[0][0].index("--groups") + 1]
+            for group in ("users", "lp", "video", "network", "storage", "audio"):
+                self.assertIn(group, groups_arg.split(","))
             self.assertNotIn("SafePassphrase123!", calls[0][0])
             self.assertEqual(calls[1][0], ["/usr/bin/chpasswd"])
             self.assertEqual(calls[1][1]["input"], "newuser:SafePassphrase123!\n")
@@ -361,6 +366,8 @@ class AccountOperationTests(unittest.TestCase):
             ), patch(
                 "n0ct_setup.account_ops.shutil.which",
                 side_effect=lambda command: f"/usr/bin/{command}",
+            ), patch("n0ct_setup.account_ops.grp.getgrnam", side_effect=KeyError), patch(
+                "n0ct_setup.account_ops.os.chmod"
             ):
                 with self.assertRaisesRegex(RuntimeError, "newly created account was removed"):
                     create_local_account(
@@ -429,6 +436,14 @@ class AccountOperationTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(PermissionError, "admin required"):
                 update_local_account(2201, administrator=True)
+
+
+    def test_default_sudoers_policy_is_safe_and_read_only(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sudoers_file = Path(temporary) / "sudoers.d" / "10-n0ctos-admins"
+            _ensure_admin_sudoers(sudoers_file)
+            self.assertEqual(sudoers_file.read_text(), "%wheel ALL=(ALL) ALL\\n")
+            self.assertEqual(sudoers_file.stat().st_mode & 0o777, 0o440)
 
     def test_delete_account_refuses_current_user(self):
         with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
