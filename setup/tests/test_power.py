@@ -67,6 +67,32 @@ class PowerInventoryTests(unittest.TestCase):
             self.assertEqual((battery / "charge_control_end_threshold").read_text(), "85\n")
             self.assertTrue(result["applied"])
 
+    def test_read_only_threshold_files_are_not_advertised_as_controls(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            battery = self._battery(root)
+            (battery / "charge_control_start_threshold").chmod(0o444)
+            (battery / "charge_control_end_threshold").chmod(0o444)
+
+            result = detect_power(sys_root=root, runner=self._runner)
+
+        self.assertFalse(result["batteries"][0]["threshold_supported"])
+
+    def test_read_only_charge_type_is_not_advertised_as_a_toggle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            battery = self._battery(root)
+            (battery / "charge_control_start_threshold").unlink()
+            (battery / "charge_control_end_threshold").unlink()
+            (battery / "charge_types").write_text("[Standard] Long_Life")
+            active_type = battery / "charge_type"
+            active_type.write_text("[Standard] Long_Life")
+            active_type.chmod(0o444)
+
+            result = detect_power(sys_root=root, runner=self._runner)
+
+        self.assertFalse(result["batteries"][0]["conservation_supported"])
+
     def test_detects_legacy_lenovo_conservation_mode(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

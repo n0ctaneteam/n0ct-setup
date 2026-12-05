@@ -85,13 +85,23 @@ def _upower_batteries(runner=subprocess.run) -> list[dict]:
     return devices
 
 
+def _sysfs_attribute_writable(path: Path) -> bool:
+    # Check the sysfs mode bits instead of os.access(): the installer usually
+    # runs as root, and access(2) can report writable even for an interface
+    # that the kernel deliberately publishes as read-only.
+    try:
+        return bool(path.stat().st_mode & 0o222)
+    except OSError:
+        return False
+
+
 def _threshold_attributes(path: Path) -> tuple[str | None, str | None]:
     start = next((name for name in (
         "charge_control_start_threshold", "charge_start_threshold"
-    ) if (path / name).is_file()), None)
+    ) if (path / name).is_file() and _sysfs_attribute_writable(path / name)), None)
     end = next((name for name in (
         "charge_control_end_threshold", "charge_stop_threshold"
-    ) if (path / name).is_file()), None)
+    ) if (path / name).is_file() and _sysfs_attribute_writable(path / name)), None)
     return start, end
 
 
@@ -99,7 +109,12 @@ def _conservation_control(sys_root: Path, battery_path: Path) -> dict:
     # The generic power-supply ABI added charge_type/charge_types. Long_Life
     # is a firmware-defined conservation mode; it is not an arbitrary limit.
     available_types = _read(battery_path / "charge_types").replace("[", "").replace("]", "").split()
-    if "Long_Life" in available_types and "Standard" in available_types and (battery_path / "charge_type").is_file():
+    if (
+        "Long_Life" in available_types
+        and "Standard" in available_types
+        and (battery_path / "charge_type").is_file()
+        and _sysfs_attribute_writable(battery_path / "charge_type")
+    ):
         current_value = _read(battery_path / "charge_type")
         active = re.search(r"\\[([^]]+)\\]", current_value)
         current = active.group(1) if active else current_value.split()[0] if current_value else ""
@@ -114,6 +129,8 @@ def _conservation_control(sys_root: Path, battery_path: Path) -> dict:
     candidates = list((sys_root / "bus/platform/devices").glob("VPC2004:*/conservation_mode"))
     candidates.extend((sys_root / "bus/platform/drivers/ideapad_acpi").glob("VPC2004:*/conservation_mode"))
     for path in candidates:
+        if not _sysfs_attribute_writable(path):
+            continue
         current = _read(path)
         if current in ("0", "1"):
             return {
