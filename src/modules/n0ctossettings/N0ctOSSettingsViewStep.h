@@ -43,6 +43,7 @@ public:
 
     QString prettyName() const override;
     QString prettyStatus() const override;
+    void onActivate() override;
     bool isNextEnabled() const override;
     bool isBackEnabled() const override;
     bool isAtBeginning() const override;
