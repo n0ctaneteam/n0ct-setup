@@ -594,7 +594,8 @@ N0ctOSUsersViewStep::onActivate()
 {
     if (m_installMode && m_pageId == QStringLiteral("apps"))
     {
-        auto* storage = Calamares::JobQueue::instance()->globalStorage();
+        auto* queue = Calamares::JobQueue::instance();
+        auto* storage = queue ? queue->globalStorage() : nullptr;
         const QString username = storage
             ? storage->value(QStringLiteral("username")).toString().trimmed()
             : QString();
