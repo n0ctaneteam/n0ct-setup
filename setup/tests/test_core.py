@@ -178,8 +178,8 @@ class ProfileTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         profile = (root / "configs/modify/settings.conf").read_text(encoding="utf-8")
         sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
-        self.assertEqual(sequence.count("n0ctosusers"), 2)
-        self.assertIn("- n0ctosusers", sequence)
+        self.assertEqual(sequence.count("n0ctosusers@accounts"), 2)
+        self.assertEqual(sequence.count("n0ctosusers@apps"), 2)
 
     def test_unprivileged_modify_profile_contains_only_user_preferences_step(self):
         root = Path(__file__).resolve().parents[2]
@@ -190,6 +190,14 @@ class ProfileTests(unittest.TestCase):
             self.assertNotIn("- " + forbidden, sequence)
         self.assertIn("dont-chroot: true", profile)
         self.assertIn("oem-setup: true", profile)
+
+    def test_install_profile_replaces_stock_users_with_n0ctosusers_accounts(self):
+        root = Path(__file__).resolve().parents[2]
+        profile = (root / "configs/install/settings.conf").read_text(encoding="utf-8")
+        sequence = profile.split("sequence:", 1)[1].split("branding:", 1)[0]
+        self.assertNotIn("\\n  - users\\n", sequence)
+        self.assertEqual(sequence.count("n0ctosusers@accounts"), 2)
+        self.assertEqual(sequence.count("n0ctosusers@apps"), 2)
 
     def test_install_profile_retains_partition_and_bootloader_steps(self):
         root = Path(__file__).resolve().parents[2]
