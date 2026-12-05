@@ -272,6 +272,15 @@ confirmation prompt. The script itself must run as an ordinary user;
 `makepkg` must not run as root. Installation is performed through
 `sudo pacman -U`.
 
+Every build removes the previous `dist/` directory before packaging so an
+old package can never be mistaken for the latest build. `dist/` is tracked
+by Git. The Arch package workflow performs the same clean build, validates
+and installs the result in its Arch container, then commits the single fresh
+`.pkg.tar.zst` package to the same repository branch. This lets a checkout
+of that branch retrieve the exact package produced by CI. Fork pull requests
+are still built and tested, but CI never pushes artifacts into a contributor's
+fork. The package must remain below GitHub's normal 100 MiB per-file limit.
+
 The package contains the bundled N0ct Setup UI, N0ctOS-specific modules and
 profiles, the `n0ct-setup` Python CLI/backend, and its schemas. It does not
 provide, replace, or conflict with the upstream `calamares` package. The
@@ -390,14 +399,28 @@ final incomplete-page validation remain enforced.
   `Package manager` handler, and an Open manager action. The default manager
   command is `shelly`; a selected installed desktop entry takes precedence.
   The Apply button writes defaults immediately in Modify mode and stages
-  them for the newly created account during Install.
+  them for the newly created account during Install. The Open manager action
+  launches the configured package manager as the original desktop user,
+  restoring that user's home, X11 display authorization and session bus
+  instead of launching a GTK application as the elevated Calamares process.
 - **Drivers:** displays CPU, PCI device, current driver bindings, microcode
   hints, and vendor-based graphics recommendations. The automatic/manual
   driver policy can be saved. Driver installation, removal and update
   operations remain unavailable until reviewed N0ctOS package and
   `n0ct-patch` mappings exist.
-- **Updates, Environments, Power, Sessions, Swap:** retain separate pages with
-  the shared shell; their operational controls remain future work.
+- **Updates:** provides a single-choice policy page backed by the
+  `automatic_updates` catalogue domain. It does not create a timer or enable
+  a background updater when no reviewed policy and patch mapping is published.
+- **Environments:** provides a multi-choice page backed by the
+  `environments` catalogue domain. It resolves selections through the normal
+  backend dependency/conflict resolver and `n0ct-patch` batch path. The
+  catalogue currently has no reviewed environment entries, so package
+  installation remains unavailable until N0ctOS publishes tested options and
+  patch mappings.
+- **Dropdowns:** account names, login shells, installed applications and
+  catalogue options are sorted A–Z by their displayed labels.
+- **Power, Sessions, Swap:** retain separate pages with the shared shell;
+  their operational controls remain future work.
 - **Advanced:** retains the existing kernel and catalogue-backed controls.
   Catalogue entries without reviewed options or `n0ct-patch` mappings remain
   unavailable rather than showing inert controls.
@@ -414,8 +437,8 @@ The custom account flow intentionally leaves the root password unchanged;
 it does not reuse or copy the new user's password to root. This differs from
 the stock Calamares users-module default and avoids silently broadening access
 to the root account. Environment-specific tool lists must remain filtered to
-environments actually installed/enabled when the Environments page is
-implemented.
+environments actually installed/enabled as the Environments catalogue is
+populated.
 
 ## Development order
 
