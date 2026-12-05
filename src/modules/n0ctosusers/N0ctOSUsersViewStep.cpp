@@ -1506,16 +1506,17 @@ N0ctOSUsersViewStep::jobs() const
     {
         for (auto it = m_changesByUid.cbegin(); it != m_changesByUid.cend(); ++it)
         {
-        if (!it.value().isEmpty())
-        {
-            const bool applyToInstallTarget = m_installMode && it.key() == -1;
-            result.append(Calamares::job_ptr(
-                new N0ctOSPreferencesJob(
-                    m_setupExecutable,
-                    it.key(),
-                    it.value(),
-                    applyToInstallTarget,
-                    applyToInstallTarget ? m_installUsername : QString())));
+            if (!it.value().isEmpty())
+            {
+                const bool applyToInstallTarget = it.key() == -1;
+                result.append(Calamares::job_ptr(
+                    new N0ctOSPreferencesJob(
+                        m_setupExecutable,
+                        it.key(),
+                        it.value(),
+                        applyToInstallTarget,
+                        applyToInstallTarget ? m_installUsername : QString())));
+            }
         }
     }
     return result;
