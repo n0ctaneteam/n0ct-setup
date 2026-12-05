@@ -1,9 +1,0 @@
-meta:
-  scope: system
-  name: "Build tools — remove"
-  summary: "Remove Build tools through the N0ctOS environment manager."
-  register: false
-packages:
-  remove:
-    - "cmake"
-    - "ninja"

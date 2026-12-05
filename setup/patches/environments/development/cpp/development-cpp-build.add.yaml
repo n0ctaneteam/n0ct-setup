@@ -1,9 +1,0 @@
-meta:
-  scope: system
-  name: "Build tools — install"
-  summary: "Install or configure Build tools through the N0ctOS environment manager."
-  register: false
-packages:
-  add:
-    - "cmake"
-    - "ninja"

@@ -1,8 +1,0 @@
-meta:
-  scope: system
-  name: "Base development tools — install"
-  summary: "Install or configure Base development tools through the N0ctOS environment manager."
-  register: false
-packages:
-  add:
-    - "base-devel"

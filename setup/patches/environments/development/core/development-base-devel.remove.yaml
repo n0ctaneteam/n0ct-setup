@@ -1,8 +1,0 @@
-meta:
-  scope: system
-  name: "Base development tools — remove"
-  summary: "Remove Base development tools through the N0ctOS environment manager."
-  register: false
-packages:
-  remove:
-    - "base-devel"
