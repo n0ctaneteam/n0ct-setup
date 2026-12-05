@@ -159,8 +159,8 @@ _ENVIRONMENT_COMPONENTS = {
     # ------------------------------------------------------------------
     "minecraft-launcher": _component(
         "minecraft-launcher", "Official Minecraft Launcher",
-        "Mojang/Microsoft launcher downloaded from the official Minecraft distribution page.",
-        "gaming.minecraft", "launcher", ["Minecraft Launcher"], "official-download",
+        "The original Mojang/Microsoft launcher, packaged by the community from the vendor's official distribution.",
+        "gaming.minecraft", "launcher", ["minecraft-launcher"], "aur",
         recommended=True, upstream_url="https://www.minecraft.net/en-us/download",
         warning="Requires a valid Minecraft account and acceptance of the vendor terms.",
     ),
@@ -177,28 +177,28 @@ _ENVIRONMENT_COMPONENTS = {
         "gaming.minecraft", "java", ["jre21-openjdk"], recommended=True,
     ),
     "minecraft-fabric": _component(
-        "minecraft-fabric", "Fabric", "Lightweight mod loader and its official installer.",
-        "gaming.minecraft", "mod-loaders", ["Fabric Installer"], "official-upstream",
+        "minecraft-fabric", "Fabric", "Official Fabric installer JAR, downloaded from Fabric's official metadata and Maven endpoints.",
+        "gaming.minecraft", "mod-loaders", [], "official-upstream",
         upstream_url="https://fabricmc.net/",
     ),
     "minecraft-forge": _component(
-        "minecraft-forge", "Minecraft Forge", "Mod loader and installer for Forge-based modpacks.",
-        "gaming.minecraft", "mod-loaders", ["Forge Installer"], "official-upstream",
+        "minecraft-forge", "Minecraft Forge", "Official Forge installer JAR, downloaded from Forge's official Maven metadata.",
+        "gaming.minecraft", "mod-loaders", [], "official-upstream",
         upstream_url="https://files.minecraftforge.net/",
     ),
     "minecraft-neoforge": _component(
-        "minecraft-neoforge", "NeoForge", "Mod loader for supported modern Minecraft versions.",
-        "gaming.minecraft", "mod-loaders", ["NeoForge Installer"], "official-upstream",
+        "minecraft-neoforge", "NeoForge", "Official NeoForge installer JAR, downloaded from NeoForged's Maven repository.",
+        "gaming.minecraft", "mod-loaders", [], "official-upstream",
         upstream_url="https://neoforged.net/",
     ),
     "minecraft-quilt": _component(
-        "minecraft-quilt", "Quilt", "Community mod loader and installer.",
-        "gaming.minecraft", "mod-loaders", ["Quilt Installer"], "official-upstream",
+        "minecraft-quilt", "Quilt", "Official Quilt installer JAR, downloaded from the QuiltMC release feed.",
+        "gaming.minecraft", "mod-loaders", [], "official-upstream",
         upstream_url="https://quiltmc.org/",
     ),
     "minecraft-server": _component(
-        "minecraft-server", "Official Java server", "Mojang's official Minecraft Java server software.",
-        "gaming.minecraft", "server", ["minecraft_server.jar"], "official-download",
+        "minecraft-server", "Official Java server", "Latest official Minecraft Java server JAR, downloaded from Mojang's version manifest.",
+        "gaming.minecraft", "server", [], "official-download",
         upstream_url="https://www.minecraft.net/en-us/download/server",
     ),
 
