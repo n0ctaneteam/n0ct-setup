@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .account_ops import available_shells, create_local_account
+from .account_ops import available_shells, create_local_account, delete_local_account, update_local_account
 from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
@@ -73,6 +73,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     accounts = commands.add_parser("accounts", help="list accounts accessible to the current caller")
     accounts.add_argument("--json", action="store_true", required=True)
+
+    shells = commands.add_parser("shells", help="list supported interactive login shells")
+    shells.add_argument("--json", action="store_true", required=True)
+
+    update_user = commands.add_parser("user-update", help="update an account the caller may manage")
+    update_user.add_argument("--uid", type=int, required=True)
+    update_user.add_argument("--full-name")
+    update_user.add_argument("--shell")
+    admin_update = update_user.add_mutually_exclusive_group()
+    admin_update.add_argument("--administrator", dest="administrator", action="store_const", const=True)
+    admin_update.add_argument("--no-administrator", dest="administrator", action="store_const", const=False)
+    update_user.add_argument("--password-stdin", action="store_true")
+    update_user.add_argument("--json", action="store_true", required=True)
+
+    delete_user = commands.add_parser("user-delete", help="remove an eligible local account")
+    delete_user.add_argument("--uid", type=int, required=True)
+    delete_user.add_argument("--json", action="store_true", required=True)
 
     create_user = commands.add_parser(
         "user-create",
@@ -188,6 +205,29 @@ def main(argv: list[str] | None = None) -> int:
             result = list_accessible_accounts()
             result["available_shells"] = available_shells() if result["can_manage_others"] else []
             _emit(result, True)
+            return 0
+        if args.command == "shells":
+            _emit({"shells": available_shells()}, True)
+            return 0
+        if args.command == "user-update":
+            raw_password = None
+            if args.password_stdin:
+                raw_password = sys.stdin.read(_MAX_PASSWORD_INPUT + 1)
+                if len(raw_password) > _MAX_PASSWORD_INPUT:
+                    raise ValueError("password input is too long")
+                if raw_password.endswith("\n"):
+                    raw_password = raw_password[:-1]
+            result = update_local_account(
+                args.uid,
+                full_name=args.full_name,
+                shell=args.shell,
+                password=raw_password,
+                administrator=args.administrator,
+            )
+            _emit(result, True)
+            return 0
+        if args.command == "user-delete":
+            _emit(delete_local_account(args.uid), True)
             return 0
         if args.command == "user-create":
             raw_password = sys.stdin.read(_MAX_PASSWORD_INPUT + 1)
