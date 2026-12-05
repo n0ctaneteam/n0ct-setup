@@ -404,10 +404,18 @@ final incomplete-page validation remain enforced.
 
 Fresh Install no longer schedules Calamares' stock Users module. The custom
 N0ctOS Accounts page collects the primary account before Apps, then the
-account-creation job runs against the target system during execution. Apps
-defaults are applied only after that account exists. Environment-specific
-tool lists must remain filtered to environments actually installed/enabled
-when the Environments page is implemented.
+account-creation job runs against the target system during execution. It
+recreates the standard optional supplementary groups when present, sets the
+new home directory to mode `0700`, writes the target hostname as
+`n0ctos-<username>`, and configures the `wheel` sudo rule for administrator
+accounts. Apps defaults are applied only after that account exists.
+
+The custom account flow intentionally leaves the root password unchanged;
+it does not reuse or copy the new user's password to root. This differs from
+the stock Calamares users-module default and avoids silently broadening access
+to the root account. Environment-specific tool lists must remain filtered to
+environments actually installed/enabled when the Environments page is
+implemented.
 
 ## Development order
 
