@@ -373,7 +373,7 @@ primary `#F25CFF`, secondary `#8C42FF`, accent `#00E5FF`, surface
 remain in place; the shared additions are scoped to common controls rather
 than forcing every widget and scroll area transparent.
 
-The page order is Apps, Accounts, Drivers, Updates, Environments, Power,
+The page order is Accounts, Apps, Drivers, Updates, Environments, Power,
 Sessions, Swap, and Advanced. The sidebar allows direct navigation among all
 pages in the current show phase, while execution-phase boundaries and the
 final incomplete-page validation remain enforced.
