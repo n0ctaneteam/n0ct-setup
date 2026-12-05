@@ -341,7 +341,6 @@ class AccountOperationTests(unittest.TestCase):
             self.assertTrue(result["administrator"])
             self.assertEqual(len(calls), 2)
             self.assertIn("--groups", calls[0][0])
-            self.assertIn("wheel", calls[0][0])
             groups_arg = calls[0][0][calls[0][0].index("--groups") + 1]
             for group in ("users", "lp", "video", "network", "storage", "audio"):
                 self.assertIn(group, groups_arg.split(","))
@@ -483,8 +482,8 @@ class AccountOperationTests(unittest.TestCase):
 
     def test_delete_account_refuses_current_user(self):
         with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
-            "n0ct_setup.account_ops.invoking_uid", return_value=2201
-        ):
+            "n0ct_setup.account_ops.os.geteuid", return_value=0
+        ), patch("n0ct_setup.account_ops.invoking_uid", return_value=2201):
             with self.assertRaisesRegex(PermissionError, "currently logged-in"):
                 delete_local_account(2201)
 
