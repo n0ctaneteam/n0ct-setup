@@ -1170,8 +1170,11 @@ N0ctOSSettingsViewStep::environmentProfiles() const
                         continue;
                     }
                     const QVariantMap conflict = optionDefinitions.value(parts.at(1)).toMap();
-                    const QString label = conflict.value(QStringLiteral("label")).toString(
-                        humanize(parts.at(1)));
+                    QString label = conflict.value(QStringLiteral("label")).toString();
+                    if (label.isEmpty())
+                    {
+                        label = humanize(parts.at(1));
+                    }
                     if (!label.isEmpty() && !selectedConflictLabels.contains(label))
                     {
                         selectedConflictLabels.append(label);
@@ -1512,9 +1515,14 @@ N0ctOSSettingsViewStep::applyEnvironmentChanges()
 
     if (result.getExitCode() != 0)
     {
+        QString detail = result.getOutput().trimmed();
+        if (detail.isEmpty())
+        {
+            detail = tr("n0ct-setup exited with status %1. Check the installer log for details.")
+                .arg(result.getExitCode());
+        }
         setStatus(
-            tr("Environment changes could not be applied: %1")
-                .arg(result.explainProcess(command, std::chrono::seconds(1800))),
+            tr("Environment changes could not be applied: %1").arg(detail),
             false);
         return false;
     }
