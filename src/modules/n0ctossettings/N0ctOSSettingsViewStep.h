@@ -29,6 +29,7 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(int environmentPendingCount READ environmentPendingCount NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList powerBatteries READ powerBatteries NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantList powerThresholdBatteries READ powerThresholdBatteries NOTIFY inventoryChanged)
+    Q_PROPERTY(QVariantList powerConservationBatteries READ powerConservationBatteries NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantMap powerCapabilities READ powerCapabilities NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantMap powerSettings READ powerSettings NOTIFY settingsChanged)
     Q_PROPERTY(bool powerHasChanges READ powerHasChanges NOTIFY settingsChanged)
@@ -67,6 +68,7 @@ public:
     int environmentPendingCount() const;
     QVariantList powerBatteries() const;
     QVariantList powerThresholdBatteries() const;
+    QVariantList powerConservationBatteries() const;
     QVariantMap powerCapabilities() const { return m_powerCapabilities; }
     QVariantMap powerSettings() const { return m_powerSettings; }
     bool powerHasChanges() const;
@@ -95,6 +97,7 @@ public:
     Q_INVOKABLE bool applyPowerChanges();
     Q_INVOKABLE void setPowerProfile(const QString& profile);
     Q_INVOKABLE void setPowerBatteryRange(const QString& batteryId, int start, int end);
+    Q_INVOKABLE void setPowerConservationMode(const QString& batteryId, bool enabled);
     Q_INVOKABLE void setPowerCpuGovernor(const QString& governor);
     Q_INVOKABLE void setPowerCpuEpp(const QString& epp);
     Q_INVOKABLE void setPowerMaxPerformance(int percentage);

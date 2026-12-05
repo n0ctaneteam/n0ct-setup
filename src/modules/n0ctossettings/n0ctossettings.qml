@@ -1703,6 +1703,69 @@ N0ctUI.PageShell {
 
             Rectangle {
                 Layout.fillWidth: true
+                visible: config.powerConservationBatteries.length > 0
+                implicitHeight: conservationLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: conservationLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 10
+
+                    Label {
+                        text: "Battery conservation mode"
+                        color: page.textColor
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Use the laptop firmware's built-in battery preservation mode. The charge cap is fixed by your model's firmware; this is not an adjustable percentage range."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Repeater {
+                        model: config.powerConservationBatteries
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    text: modelData.name
+                                    color: page.textColor
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+                                Label {
+                                    text: modelData.conservation_control === "conservation_mode"
+                                        ? "Lenovo Conservation Mode"
+                                        : "Firmware Long Life mode"
+                                    color: page.mutedColor
+                                    font.pixelSize: 9
+                                }
+                            }
+
+                            Switch {
+                                checked: modelData.conservationEnabled
+                                enabled: !config.applying
+                                onToggled: config.setPowerConservationMode(modelData.id, checked)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
                 implicitHeight: chargeLayout.implicitHeight + 28
                 radius: 13
                 color: page.surfaceColor
@@ -1782,7 +1845,8 @@ N0ctUI.PageShell {
                         Layout.fillWidth: true
                         visible: config.powerBatteries.length > 0
                             && config.powerThresholdBatteries.length === 0
-                        text: "Your detected battery does not expose both writable charge thresholds. Battery status is still shown above, but a charge cap cannot safely be applied through this kernel/firmware interface."
+                            && config.powerConservationBatteries.length === 0
+                        text: "Your detected battery does not expose writable charge thresholds or a firmware conservation-mode switch. Battery status is still shown, but no safe charge cap can be applied through this kernel/firmware interface."
                         color: page.primaryColor
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap

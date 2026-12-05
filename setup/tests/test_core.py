@@ -264,6 +264,76 @@ class SystemApplyAuthorizationTests(unittest.TestCase):
 
 
 
+class PowerPersistenceTests(unittest.TestCase):
+    def test_power_apply_failure_does_not_write_system_configuration(self):
+        class Store:
+            def __init__(self):
+                self.saved = False
+
+            def load_system(self):
+                return empty_system_config(), False
+
+            def save_system(self, value):
+                self.saved = True
+
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {
+                "settings": {
+                    "power": {
+                        "profile": "balanced",
+                    },
+                },
+            },
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.apply_power_settings",
+            side_effect=RuntimeError("firmware rejected power setting"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "firmware rejected"):
+                apply_template(template, store=store)
+
+        self.assertFalse(store.saved)
+
+    def test_fresh_target_defers_hardware_power_writes(self):
+        class Store:
+            def __init__(self):
+                self.saved = False
+
+            def load_system(self):
+                return empty_system_config(), False
+
+            def save_system(self, value):
+                self.saved = True
+                self.value = value
+
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {
+                "settings": {
+                    "power": {
+                        "profile": "balanced",
+                    },
+                },
+            },
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.apply_power_settings"
+        ) as apply_runtime, patch(
+            "n0ct_setup.engine.enable_power_restore"
+        ) as enable_restore:
+            apply_template(template, store=store, target_system=True)
+
+        apply_runtime.assert_not_called()
+        enable_restore.assert_called_once_with(target_system=True)
+        self.assertTrue(store.saved)
+        self.assertEqual(store.value["settings"]["power"]["profile"], "balanced")
+
+
 class PatchPersistenceTests(unittest.TestCase):
     def test_removing_manually_installed_environment_uses_package_inventory(self):
         initial = empty_system_config()

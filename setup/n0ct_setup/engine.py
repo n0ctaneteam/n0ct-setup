@@ -114,9 +114,12 @@ def apply_template(
             # write the installer's live sysfs; enable first-boot restoration.
             enable_power_restore(target_system=True)
         else:
-            # Modify mode applies hardware changes before persisting the state.
-            apply_power_settings(power_settings)
+            # Enable the boot restore before touching hardware so a successful
+            # runtime apply is never left without its persistence mechanism.
+            # The unit is guarded by ConditionPathExists and does nothing until
+            # this config snapshot is written below.
             enable_power_restore()
+            apply_power_settings(power_settings)
 
     if has_system_changes:
         installed_state = system_config["installed"]

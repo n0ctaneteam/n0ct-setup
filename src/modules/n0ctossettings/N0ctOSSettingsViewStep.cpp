@@ -1378,6 +1378,13 @@ N0ctOSSettingsViewStep::powerBatteries() const
         QVariantMap battery = value.toMap();
         const QString id = battery.value(QStringLiteral("id")).toString();
         const QVariantMap range = ranges.value(id).toMap();
+        const QVariantMap conservation = m_powerSettings
+            .value(QStringLiteral("battery_conservation")).toMap();
+        battery.insert(
+            QStringLiteral("conservationEnabled"),
+            conservation.contains(id)
+                ? conservation.value(id).toBool()
+                : battery.value(QStringLiteral("conservation_enabled")).toBool());
         battery.insert(
             QStringLiteral("startThreshold"),
             range.contains(QStringLiteral("start"))
@@ -1389,6 +1396,21 @@ N0ctOSSettingsViewStep::powerBatteries() const
                 ? range.value(QStringLiteral("end"))
                 : battery.value(QStringLiteral("threshold_end"), 90));
         result.append(battery);
+    }
+    return result;
+}
+
+QVariantList
+N0ctOSSettingsViewStep::powerConservationBatteries() const
+{
+    QVariantList result;
+    for (const QVariant& value : powerBatteries())
+    {
+        const QVariantMap battery = value.toMap();
+        if (battery.value(QStringLiteral("conservation_supported")).toBool())
+        {
+            result.append(battery);
+        }
     }
     return result;
 }
@@ -1411,7 +1433,11 @@ N0ctOSSettingsViewStep::powerThresholdBatteries() const
 void
 N0ctOSSettingsViewStep::setPowerProfile(const QString& profile)
 {
-    const QStringList available = m_powerCapabilities.value(QStringLiteral("profiles")).toStringList();
+    QStringList available;
+    for (const QVariant& value : m_powerCapabilities.value(QStringLiteral("profiles")).toList())
+    {
+        available.append(value.toString());
+    }
     if (!available.contains(profile))
     {
         return;
@@ -1458,10 +1484,40 @@ N0ctOSSettingsViewStep::setPowerBatteryRange(
 }
 
 void
+N0ctOSSettingsViewStep::setPowerConservationMode(const QString& batteryId, bool enabled)
+{
+    bool supported = false;
+    for (const QVariant& value : m_powerBatteries)
+    {
+        const QVariantMap battery = value.toMap();
+        if (battery.value(QStringLiteral("id")).toString() == batteryId
+            && battery.value(QStringLiteral("conservation_supported")).toBool())
+        {
+            supported = true;
+            break;
+        }
+    }
+    if (!supported)
+    {
+        return;
+    }
+
+    QVariantMap modes = m_powerSettings.value(QStringLiteral("battery_conservation")).toMap();
+    modes.insert(batteryId, enabled);
+    m_powerSettings.insert(QStringLiteral("battery_conservation"), modes);
+    emit settingsChanged();
+    emit inventoryChanged();
+}
+
+void
 N0ctOSSettingsViewStep::setPowerCpuGovernor(const QString& governor)
 {
-    const QStringList available = m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
-        .value(QStringLiteral("governors")).toStringList();
+    QStringList available;
+    for (const QVariant& value : m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
+             .value(QStringLiteral("governors")).toList())
+    {
+        available.append(value.toString());
+    }
     if (!available.contains(governor)
         || m_powerCapabilities.value(QStringLiteral("controller")).toString() != QStringLiteral("sysfs"))
     {
@@ -1476,8 +1532,12 @@ N0ctOSSettingsViewStep::setPowerCpuGovernor(const QString& governor)
 void
 N0ctOSSettingsViewStep::setPowerCpuEpp(const QString& epp)
 {
-    const QStringList available = m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
-        .value(QStringLiteral("epp_values")).toStringList();
+    QStringList available;
+    for (const QVariant& value : m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
+             .value(QStringLiteral("epp_values")).toList())
+    {
+        available.append(value.toString());
+    }
     if (!available.contains(epp)
         || m_powerCapabilities.value(QStringLiteral("controller")).toString() != QStringLiteral("sysfs"))
     {
