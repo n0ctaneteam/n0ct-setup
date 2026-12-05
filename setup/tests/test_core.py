@@ -362,14 +362,15 @@ class AccountOperationTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
 
             with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
-                "n0ct_setup.account_ops.pwd.getpwnam", side_effect=KeyError("missing")
+                "n0ct_setup.account_ops.pwd.getpwnam",
+                side_effect=[KeyError("missing"), SimpleNamespace(pw_uid=2201, pw_name="newuser")]
             ), patch(
                 "n0ct_setup.account_ops.shutil.which",
                 side_effect=lambda command: f"/usr/bin/{command}",
             ), patch("n0ct_setup.account_ops.grp.getgrnam", side_effect=KeyError), patch(
                 "n0ct_setup.account_ops.os.chmod"
             ):
-                with self.assertRaisesRegex(RuntimeError, "newly created account was removed"):
+                with self.assertRaisesRegex(RuntimeError, "account setup failed; the newly created account was removed"):
                     create_local_account(
                         "newuser",
                         "New User",
