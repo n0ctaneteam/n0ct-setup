@@ -6,6 +6,8 @@
 #include "N0ctOSSettingsViewStep.h"
 
 #include "CppJob.h"
+#include "GlobalStorage.h"
+#include "JobQueue.h"
 #include "Settings.h"
 #include "utils/Logger.h"
 #include "utils/System.h"
@@ -376,11 +378,6 @@ N0ctOSSettingsViewStep::jobs() const
         return {};
     }
 
-    if (m_pageId == QStringLiteral("drivers"))
-    {
-        return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
-            m_setupExecutable, buildHardwareTemplate(), m_mode == QStringLiteral("install")))};
-    }
     if (m_pageId == QStringLiteral("advanced"))
     {
         return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
@@ -1026,28 +1023,17 @@ N0ctOSSettingsViewStep::setHardwareMode(const QString& mode)
         m_hardwareMode = mode;
         emit settingsChanged();
     }
-}
 
-QJsonObject
-N0ctOSSettingsViewStep::buildHardwareTemplate() const
-{
-    const QJsonObject setup{
-        {QStringLiteral("profile"), m_profile},
-        {QStringLiteral("hardware"), QJsonObject{
-            {QStringLiteral("mode"), m_hardwareMode}
-        }}
-    };
-    const QJsonObject system{
-        {QStringLiteral("add"), QJsonObject{}},
-        {QStringLiteral("remove"), QJsonObject{}},
-        {QStringLiteral("settings"), QJsonObject{
-            {QStringLiteral("setup"), setup}
-        }}
-    };
-    return QJsonObject{
-        {QStringLiteral("schema_version"), 1},
-        {QStringLiteral("system"), system}
-    };
+    // All settings pages are separate Calamares instances. Carry the Drivers
+    // selection through GlobalStorage so the final Advanced apply job writes
+    // it once, alongside the other system settings.
+    if (auto* queue = Calamares::JobQueue::instance())
+    {
+        if (auto* storage = queue->globalStorage())
+        {
+            storage->insert(QStringLiteral("n0ctos.hardwareMode"), mode);
+        }
+    }
 }
 
 QJsonObject
@@ -1114,8 +1100,20 @@ N0ctOSSettingsViewStep::buildTemplate() const
 
     QJsonObject setup;
     setup.insert(QStringLiteral("profile"), m_profile);
+    QString effectiveHardwareMode = m_hardwareMode;
+    if (auto* queue = Calamares::JobQueue::instance())
+    {
+        if (auto* storage = queue->globalStorage())
+        {
+            const QString storedMode = storage->value(QStringLiteral("n0ctos.hardwareMode")).toString();
+            if (storedMode == QStringLiteral("auto") || storedMode == QStringLiteral("manual"))
+            {
+                effectiveHardwareMode = storedMode;
+            }
+        }
+    }
     setup.insert(QStringLiteral("hardware"), QJsonObject{
-        {QStringLiteral("mode"), m_hardwareMode}
+        {QStringLiteral("mode"), effectiveHardwareMode}
     });
     if (!kernels.isEmpty())
     {
