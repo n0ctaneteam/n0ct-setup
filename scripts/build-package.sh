@@ -57,6 +57,8 @@ pkgver="$(sed -n 's/^pkgver=//p' "${PKGBUILD_SOURCE}" | head -n1 | tr -d "\"'[:s
 pkgrel="$(sed -n 's/^pkgrel=//p' "${PKGBUILD_SOURCE}" | head -n1 | tr -d "\"'[:space:]")"
 [[ -n "${pkgver}" && -n "${pkgrel}" ]] || die "could not read pkgver/pkgrel from PKGBUILD"
 
+# Never allow a previous build to masquerade as the current package.
+rm -rf -- "${OUTPUT_DIR}"
 mkdir -p "${OUTPUT_DIR}"
 workdir="$(mktemp -d "${TMPDIR:-/tmp}/n0ct-setup-package.XXXXXX")"
 cleanup() {
