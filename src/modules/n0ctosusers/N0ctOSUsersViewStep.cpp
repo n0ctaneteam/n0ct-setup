@@ -254,7 +254,7 @@ public:
         if (m_installTarget)
         {
             const QString hostName = QStringLiteral("n0ctos-%1").arg(m_username);
-            const QByteArray hostNameData = (hostName + QLatin1Char('\\n')).toUtf8();
+            const QByteArray hostNameData = (hostName + QLatin1Char('\n')).toUtf8();
             const auto hostnameFile = system->createTargetFile(
                 QStringLiteral("/etc/hostname"),
                 hostNameData,
@@ -267,13 +267,13 @@ public:
             }
 
             const QString hostsData = QStringLiteral(
-                "# Standard host addresses\\n"
-                "127.0.0.1  localhost\\n"
-                "::1        localhost ip6-localhost ip6-loopback\\n"
-                "ff02::1    ip6-allnodes\\n"
-                "ff02::2    ip6-allrouters\\n"
-                "# This host address\\n"
-                "127.0.1.1  %1\\n").arg(hostName);
+                "# Standard host addresses\n"
+                "127.0.0.1  localhost\n"
+                "::1        localhost ip6-localhost ip6-loopback\n"
+                "ff02::1    ip6-allnodes\n"
+                "ff02::2    ip6-allrouters\n"
+                "# This host address\n"
+                "127.0.1.1  %1\n").arg(hostName);
             const auto hostsFile = system->createTargetFile(
                 QStringLiteral("/etc/hosts"),
                 hostsData.toUtf8(),
