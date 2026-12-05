@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from n0ct_setup.account_ops import available_shells, create_local_account
+from n0ct_setup.account_ops import available_shells, create_local_account, delete_local_account, update_local_account
 from n0ct_setup.catalog import export_catalog
 from n0ct_setup.engine import apply_template
 from n0ct_setup.resolver import resolve_selections
@@ -378,6 +378,57 @@ class AccountOperationTests(unittest.TestCase):
                         create_local_account(
                             "newuser", "New User", "/bin/bash", password
                         )
+
+    def test_update_account_keeps_password_off_command_line(self):
+        account = SimpleNamespace(
+            pw_uid=2201, pw_name="newuser", pw_gid=2201,
+            pw_gecos="Old Name", pw_shell="/bin/bash",
+        )
+        calls = []
+
+        def fake_runner(command, **kwargs):
+            calls.append((command, kwargs))
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with patch("n0ct_setup.account_ops.os.geteuid", return_value=0), patch(
+            "n0ct_setup.account_ops.resolve_user_context"
+        ), patch("n0ct_setup.account_ops.pwd.getpwuid", return_value=account), patch(
+            "n0ct_setup.account_ops.pwd.getpwnam", return_value=account
+        ), patch("n0ct_setup.account_ops.available_shells", return_value=[
+            {"path": "/bin/bash", "name": "bash"}
+        ]), patch("n0ct_setup.account_ops.shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), patch(
+            "n0ct_setup.account_ops.grp.getgrall", return_value=[]
+        ):
+            result = update_local_account(
+                2201, full_name="New Name", shell="/bin/bash",
+                password="SafePassphrase123!", runner=fake_runner,
+            )
+
+        self.assertTrue(result["updated"])
+        self.assertEqual(calls[0][0][-1], "newuser")
+        self.assertNotIn("SafePassphrase123!", calls[0][0])
+        self.assertEqual(calls[1][0], ["/usr/bin/chpasswd"])
+        self.assertEqual(calls[1][1]["input"], "newuser:SafePassphrase123!\\n")
+        self.assertNotIn("SafePassphrase123!", calls[1][0])
+
+    def test_update_account_refuses_administrator_change_without_admin(self):
+        account = SimpleNamespace(pw_uid=2201, pw_name="newuser", pw_gid=2201)
+        with patch("n0ct_setup.account_ops.os.geteuid", return_value=0), patch(
+            "n0ct_setup.account_ops.resolve_user_context"
+        ), patch("n0ct_setup.account_ops.pwd.getpwuid", return_value=account), patch(
+            "n0ct_setup.account_ops.require_administrator_caller",
+            side_effect=PermissionError("admin required"),
+        ):
+            with self.assertRaisesRegex(PermissionError, "admin required"):
+                update_local_account(2201, administrator=True)
+
+    def test_delete_account_refuses_current_user(self):
+        with patch("n0ct_setup.account_ops.require_administrator_caller"), patch(
+            "n0ct_setup.account_ops.invoking_uid", return_value=2201
+        ):
+            with self.assertRaisesRegex(PermissionError, "currently logged-in"):
+                delete_local_account(2201)
+
 
 
 class UserContextTests(unittest.TestCase):
