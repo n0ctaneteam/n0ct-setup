@@ -1835,10 +1835,10 @@ N0ctOSSettingsViewStep::startBackgroundApply(
 
     const auto updateProgressText = [this]()
     {
-        QString output = QString::fromLocal8Bit(m_applyOutput + '\\n' + m_applyError);
-        output.remove(QRegularExpression(QStringLiteral("\\\\x1B\\\\[[0-9;]*[A-Za-z]")));
+        QString output = QString::fromLocal8Bit(m_applyOutput + '\n' + m_applyError);
+        output.remove(QRegularExpression(QStringLiteral("\\x1B\\[[0-9;]*[A-Za-z]")));
         const QStringList lines = output.split(
-            QRegularExpression(QStringLiteral("[\\\\r\\\\n]+")), Qt::SkipEmptyParts);
+            QRegularExpression(QStringLiteral("[\\r\\n]+")), Qt::SkipEmptyParts);
         if (lines.isEmpty())
         {
             return;
