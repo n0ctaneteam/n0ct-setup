@@ -1066,29 +1066,33 @@ N0ctOSSettingsViewStep::environmentProfiles() const
                 QStringList owners;
                 bool sharedInstalled = false;
 
-                if (!sharedId.isEmpty())
+                const QString componentReference =
+                    QStringLiteral("environments.%1").arg(componentId);
+                for (auto it = optionDefinitions.cbegin(); it != optionDefinitions.cend(); ++it)
                 {
-                    for (auto it = optionDefinitions.cbegin(); it != optionDefinitions.cend(); ++it)
+                    const QVariantMap other = it.value().toMap();
+                    const QString otherId = it.key();
+                    const bool sharedResource = !sharedId.isEmpty()
+                        && other.value(QStringLiteral("sharedId")).toString() == sharedId;
+                    const bool dependency = other.value(QStringLiteral("requires"))
+                        .toStringList().contains(componentReference);
+                    if (!sharedResource && !dependency)
                     {
-                        const QVariantMap other = it.value().toMap();
-                        if (other.value(QStringLiteral("sharedId")).toString() != sharedId)
+                        continue;
+                    }
+
+                    if (installed.contains(otherId))
+                    {
+                        sharedInstalled = true;
+                    }
+                    if (otherId != componentId && selected.contains(otherId))
+                    {
+                        const QString ownerProfile = other.value(QStringLiteral("profileId")).toString();
+                        const QString ownerLabel = profileLabels.value(
+                            ownerProfile, humanize(ownerProfile));
+                        if (!ownerLabel.isEmpty() && !owners.contains(ownerLabel))
                         {
-                            continue;
-                        }
-                        const QString otherId = it.key();
-                        if (installed.contains(otherId))
-                        {
-                            sharedInstalled = true;
-                        }
-                        if (otherId != componentId && selected.contains(otherId))
-                        {
-                            const QString ownerProfile = other.value(QStringLiteral("profileId")).toString();
-                            const QString ownerLabel = profileLabels.value(
-                                ownerProfile, humanize(ownerProfile));
-                            if (!ownerLabel.isEmpty() && !owners.contains(ownerLabel))
-                            {
-                                owners.append(ownerLabel);
-                            }
+                            owners.append(ownerLabel);
                         }
                     }
                 }
@@ -1450,10 +1454,35 @@ N0ctOSSettingsViewStep::applyEnvironmentChanges()
         return false;
     }
 
-    m_originalSelections.insert(
-        QStringLiteral("environments"),
-        m_selectedSelections.value(QStringLiteral("environments")));
-    m_originalEnvironmentSettings = m_environmentSettings;
+    QJsonObject appliedStatus;
+    QString statusError;
+    if (runJsonCommand(
+            {QStringLiteral("status"), QStringLiteral("--json")},
+            &appliedStatus,
+            &statusError))
+    {
+        const QJsonObject systemState = appliedStatus.value(QStringLiteral("system")).toObject();
+        const QJsonObject installedState = systemState.value(QStringLiteral("installed")).toObject();
+        const QStringList appliedSelections =
+            jsonStringList(installedState.value(QStringLiteral("environments")));
+        m_originalSelections.insert(QStringLiteral("environments"), appliedSelections);
+        m_selectedSelections.insert(QStringLiteral("environments"), appliedSelections);
+        const QVariantMap appliedSettings = systemState.value(QStringLiteral("settings")).toObject()
+            .value(QStringLiteral("environments")).toObject().toVariantMap();
+        m_environmentSettings = appliedSettings;
+        m_originalEnvironmentSettings = appliedSettings;
+    }
+    else
+    {
+        // The patch batch and state write succeeded. Keep the page's requested
+        // selection baseline rather than reporting the whole operation as
+        // failed solely because the follow-up status refresh was unavailable.
+        m_originalSelections.insert(
+            QStringLiteral("environments"),
+            m_selectedSelections.value(QStringLiteral("environments")));
+        m_originalEnvironmentSettings = m_environmentSettings;
+        cWarning() << "N0ctOS environment apply succeeded but status refresh failed:" << statusError;
+    }
     emit settingsChanged();
     setStatus(tr("Environment configuration applied successfully."), true);
     return true;
