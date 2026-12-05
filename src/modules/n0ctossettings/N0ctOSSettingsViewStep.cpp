@@ -155,6 +155,29 @@ N0ctOSSettingsViewStep::N0ctOSSettingsViewStep(QObject* parent)
 
 }
 
+void
+N0ctOSSettingsViewStep::onActivate()
+{
+    if (m_pageId == QStringLiteral("advanced"))
+    {
+        if (auto* queue = Calamares::JobQueue::instance())
+        {
+            if (auto* storage = queue->globalStorage())
+            {
+                const QString storedMode = storage->value(QStringLiteral("n0ctos.hardwareMode")).toString();
+                if ((storedMode == QStringLiteral("auto") || storedMode == QStringLiteral("manual"))
+                    && storedMode != m_hardwareMode)
+                {
+                    m_hardwareMode = storedMode;
+                    emit settingsChanged();
+                }
+            }
+        }
+    }
+
+    Calamares::QmlViewStep::onActivate();
+}
+
 QString
 N0ctOSSettingsViewStep::pageTitle() const
 {
