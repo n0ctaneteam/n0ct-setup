@@ -86,6 +86,7 @@ _ENVIRONMENT_COMPONENTS = {
     "gaming-steam": _component(
         "gaming-steam", "Steam", "Steam client and its native Linux integration.",
         "gaming.core", "platforms", ["steam"], recommended=True,
+        warning="The multilib repository must be enabled for Steam's 32-bit runtime dependencies.",
         warning="Requires the multilib repository to be enabled.",
     ),
     "gaming-lutris": _component(
@@ -94,12 +95,12 @@ _ENVIRONMENT_COMPONENTS = {
     ),
     "gaming-heroic": _component(
         "gaming-heroic", "Heroic Games Launcher", "Launcher for supported Epic, GOG and Amazon libraries.",
-        "gaming.core", "platforms", ["com.heroicgameslauncher.hgl"], "flatpak",
+        "gaming.core", "platforms", ["heroic-games-launcher-bin"], "aur",
         upstream_url="https://heroicgameslauncher.com/",
     ),
     "gaming-bottles": _component(
         "gaming-bottles", "Bottles", "Manage isolated Wine environments for Windows applications and games.",
-        "gaming.core", "platforms", ["com.usebottles.bottles"], "flatpak",
+        "gaming.core", "platforms", ["bottles"], "aur",
         upstream_url="https://usebottles.com/",
     ),
     "gaming-wine": _component(
@@ -146,11 +147,11 @@ _ENVIRONMENT_COMPONENTS = {
     ),
     "gaming-discord": _component(
         "gaming-discord", "Discord", "Voice, text and community communication client.",
-        "gaming.core", "capture", ["discord"], "aur",
+        "gaming.core", "capture", ["discord"],
     ),
     "gaming-steam-devices": _component(
         "gaming-steam-devices", "Controller rules", "Additional udev rules for supported game controllers.",
-        "gaming.core", "controllers", ["steam-devices", "game-devices-udev"],
+        "gaming.core", "controllers", ["steam-devices"],
     ),
 
     # ------------------------------------------------------------------
@@ -165,7 +166,7 @@ _ENVIRONMENT_COMPONENTS = {
     ),
     "minecraft-java-8": _component(
         "minecraft-java-8", "Java 8 runtime", "Legacy Java runtime for older modpacks and versions.",
-        "gaming.minecraft", "java", ["jre8-openjdk"],
+        "gaming.minecraft", "java", ["jre8-openjdk"], "aur",
     ),
     "minecraft-java-17": _component(
         "minecraft-java-17", "Java 17 runtime", "Java runtime used by many older modern-era modpacks.",
@@ -228,6 +229,7 @@ _ENVIRONMENT_COMPONENTS = {
         "development-vscode", "Visual Studio Code", "Microsoft-branded VS Code binary; community-packaged for Arch.",
         "development.core", "editors", ["visual-studio-code-bin"], "aur",
         shared_id=_SHARED_VSCODE, recommended=True,
+        patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
     ),
     "development-code-oss": _component(
@@ -239,12 +241,12 @@ _ENVIRONMENT_COMPONENTS = {
     "development-zed": _component(
         "development-zed", "Zed", "Fast native code editor.",
         "development.core", "editors", ["zed"],
-        shared_id=_SHARED_ZED, upstream_url="https://zed.dev/",
+        shared_id=_SHARED_ZED, patch_path="development/shared/zed", upstream_url="https://zed.dev/",
     ),
     "development-jetbrains-toolbox": _component(
         "development-jetbrains-toolbox", "JetBrains Toolbox", "Manage JetBrains IDE installations and updates.",
         "development.core", "editors", ["jetbrains-toolbox"], "aur",
-        recommended=True, upstream_url="https://www.jetbrains.com/toolbox-app/",
+        upstream_url="https://www.jetbrains.com/toolbox-app/",
     ),
 
     # Rust
@@ -291,7 +293,7 @@ _ENVIRONMENT_COMPONENTS = {
     ),
     "development-delve": _component(
         "development-delve", "Delve debugger", "Debugger for Go programs.",
-        "development.go", "toolchain", [" delve".strip()],
+        "development.go", "toolchain", ["delve"],
     ),
     "development-golangci-lint": _component(
         "development-golangci-lint", "golangci-lint", "Aggregated Go linters and static analysis.",
