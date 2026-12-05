@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Ruff + mypy — remove"
+  summary: "Remove Ruff + mypy through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "ruff"
+    - "mypy"

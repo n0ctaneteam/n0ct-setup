@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "pipx — install"
+  summary: "Install or configure pipx through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "python-pipx"

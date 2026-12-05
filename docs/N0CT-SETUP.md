@@ -144,13 +144,58 @@ It does not call `jobs()` while collecting summaries, because jobs may hold
 one-shot state such as a queued account password. Account/default-app changes
 and the selected system configuration are reported before the execution phase.
 
-**Current integration boundary:** the catalogue in this repository currently
-contains the domain definitions but empty option maps. Consequently those
-categories render an explicit "no reviewed options registered" state rather
-than pretending that packages or services will be changed. N0ctOS must supply
-real catalogue option definitions and their existing `n0ct-patch` YAML
-mappings before package, service, power-profile, ZRAM, security or driver
-operations can be applied. Kernel detection and selection are currently
+**Environment catalogue:** Gaming and Development are populated with
+composable profiles. Gaming includes Core and Minecraft; Development includes
+Core, Rust, Go, JavaScript/TypeScript, Python, C/C++, Java and .NET.
+Professional is exposed as a category tab but has no starter profiles yet.
+Roblox is deliberately excluded. All applications, runtimes, launchers and
+tools are optional; recommendation labels do not silently select or install
+anything.
+
+Each profile groups component options by purpose. Shared resources include
+VS Code, Zed, CMake, Ninja and the native GDB/LLDB debugger set. Their
+profile-specific catalogue entries use a common resource identity and one
+add/remove patch pair. The resolver keeps each shared resource installed until
+its last selected profile owner is removed. The UI displays all owning
+profiles and disables a checkbox when the component is required elsewhere.
+Wine and Wine Staging are declared as incompatible selections and surfaced as
+a warning in the card before Apply.
+
+The Environments page uses All, Gaming, Development and Professional tabs.
+Only one profile card can be expanded at a time; cards start collapsed. Pending
+changes are indicated on both their collapsed cards and the corresponding
+category tab. Component selections and profile settings are staged until the
+single Apply button is used. Modify mode applies immediately. During a fresh
+install, Apply snapshots the desired environment state and queues the
+target-aware job for Calamares' execution phase, after the target filesystem
+has been prepared.
+
+The system manifest records desired selections, not package version locks.
+It records profile setting values under `settings.environments`. Package
+versions continue to be resolved by the configured Arch repositories and AUR
+helper at apply time; this is configuration reproducibility, not a byte-for-byte
+or version-pinned Nix closure.
+
+Environment patch files live in `setup/patches/environments` and are installed
+to `/usr/share/N0ctOS/patches/environments`. The 86 catalogue components use
+69 unique add/remove patch pairs after shared resources are deduplicated.
+Package changes are expressed only through the documented `packages`
+field and are delegated to `n0ct-pkg`; official Minecraft loader/server
+installers are fetched from their upstream metadata feeds by explicit
+`commands` blocks. The patch runner's YAML schema and supported operations
+remain owned by N0ctOS. These environment patches set `meta.register: false`
+and are sent through the runner's explicit-file batch, so `system.json` is the
+source of truth for selected profiles rather than the automatic patch-history
+records.
+
+The patch runner has no rollback. A failure stops the batch, but changes
+completed earlier in that batch may remain. The UI reports the apply failure
+and does not update its in-memory baseline or claim that the desired state was
+successfully saved. Users should review the N0ct-patch plan before applying
+major changes.
+
+The other catalogue domains remain unavailable until their reviewed options
+and patch mappings are supplied. Kernel detection and selection are currently
 read-only planning data; installing/removing kernel packages also needs
 N0ctOS-owned patch mappings.
 
@@ -353,9 +398,12 @@ installed or newly selected option still requires it. Removal patches run
 dependents-first; addition patches run dependencies-first. All selected patch
 files are handed to one explicit `n0ct-patch` batch, which owns execution.
 
-Catalog option definitions are being populated separately from this resolver
-contract; empty domains remain unavailable in the frontend until their
-reviewed options and patch mappings are added.
+The `shared_id` field identifies one resource that may be selected by
+multiple options (for example, one editor exposed in the Core and Rust cards).
+The resolver records each selected profile option, but suppresses duplicate
+installation and preserves the shared resource until all owners are removed.
+This ownership is derived from the catalogue and selected system state; it is
+not a second mutable owner database.
 
 ## Patch dispatch
 
@@ -411,12 +459,17 @@ final incomplete-page validation remain enforced.
 - **Updates:** provides a single-choice policy page backed by the
   `automatic_updates` catalogue domain. It does not create a timer or enable
   a background updater when no reviewed policy and patch mapping is published.
-- **Environments:** provides a multi-choice page backed by the
-  `environments` catalogue domain. It resolves selections through the normal
-  backend dependency/conflict resolver and `n0ct-patch` batch path. The
-  catalogue currently has no reviewed environment entries, so package
-  installation remains unavailable until N0ctOS publishes tested options and
-  patch mappings.
+- **Environments:** provides Gaming and Development category tabs,
+  one-at-a-time collapsible profile cards, individual optional component
+  selection, shared-component ownership labels, profile settings, pending
+  warning indicators and a single global Apply action. The resolver deduplicates
+  shared editor patches and retains shared tools until their final profile
+  owner is removed. The starter catalogue includes Gaming Core/Minecraft and
+  Development Core plus Rust, Go, JavaScript/TypeScript, Python, C/C++, Java
+  and .NET. Professional is ready as a category but its profiles are future
+  work. Minecraft downloads use official upstream metadata; no Roblox tools
+  are included. All mutations are handed to explicit `n0ct-patch` add/remove
+  patch batches.
 - **Dropdowns:** account names, login shells, installed applications and
   catalogue options are sorted A–Z by their displayed labels.
 - **Power, Sessions, Swap:** retain separate pages with the shared shell;

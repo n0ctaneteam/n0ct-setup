@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "JetBrains Toolbox — install"
+  summary: "Install or configure JetBrains Toolbox through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "jetbrains-toolbox"

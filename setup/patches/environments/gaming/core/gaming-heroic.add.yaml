@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Heroic Games Launcher — install"
+  summary: "Install or configure Heroic Games Launcher through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "heroic-games-launcher-bin"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Yarn — remove"
+  summary: "Remove Yarn through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "yarn"

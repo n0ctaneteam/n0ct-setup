@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Zed — install"
+  summary: "Install or configure Zed through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "zed"

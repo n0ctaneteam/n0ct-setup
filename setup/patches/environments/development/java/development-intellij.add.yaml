@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "IntelliJ IDEA — install"
+  summary: "Install or configure IntelliJ IDEA through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "intellij-idea-ultimate-edition"

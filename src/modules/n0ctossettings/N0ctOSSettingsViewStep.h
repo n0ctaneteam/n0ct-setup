@@ -11,6 +11,7 @@
 #include "viewpages/QmlViewStep.h"
 
 #include <QMap>
+#include <QJsonObject>
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
@@ -22,6 +23,8 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_OBJECT
 
     Q_PROPERTY(QVariantList domains READ domains NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList environmentProfiles READ environmentProfiles NOTIFY settingsChanged)
+    Q_PROPERTY(int environmentPendingCount READ environmentPendingCount NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList kernels READ kernels NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList hardwareDevices READ hardwareDevices NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantList hardwareRecommendations READ hardwareRecommendations NOTIFY inventoryChanged)
@@ -52,6 +55,8 @@ public:
     void setConfigurationMap(const QVariantMap& configurationMap) override;
 
     QVariantList domains() const;
+    QVariantList environmentProfiles() const;
+    int environmentPendingCount() const;
     QVariantList kernels() const;
     QVariantList hardwareDevices() const { return m_hardwareDevices; }
     QVariantList hardwareRecommendations() const { return m_hardwareRecommendations; }
@@ -68,6 +73,11 @@ public:
     bool ready() const { return m_ready; }
 
     Q_INVOKABLE bool optionSelected(const QString& domain, const QString& option) const;
+    Q_INVOKABLE void setEnvironmentComponentSelected(
+        const QString& profileId, const QString& componentId, bool selected);
+    Q_INVOKABLE void setEnvironmentSetting(
+        const QString& profileId, const QString& settingId, const QVariant& value);
+    Q_INVOKABLE bool applyEnvironmentChanges();
     Q_INVOKABLE void setOptionSelected(const QString& domain, const QString& option, bool selected);
     Q_INVOKABLE void setKernelSelected(const QString& kernel, bool selected);
     Q_INVOKABLE void setKernelHeaders(const QString& kernel, bool enabled);
@@ -106,6 +116,14 @@ private:
     bool m_hasSavedHeaderSelection = false;
 
     QVariantList m_domainRows;
+    QVariantList m_environmentProfileRows;
+    QVariantMap m_environmentSettings;
+    QVariantMap m_originalEnvironmentSettings;
+    QVariantMap m_queuedEnvironmentSettings;
+    QStringList m_environmentQueuedSelections;
+    QJsonObject m_environmentQueuedTemplate;
+    bool m_environmentApplyRequested = false;
+    mutable bool m_environmentJobCreated = false;
     QVariantList m_kernelRows;
     QVariantList m_hardwareDevices;
     QVariantList m_hardwareRecommendations;

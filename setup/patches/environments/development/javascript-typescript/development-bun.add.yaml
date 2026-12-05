@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Bun — install"
+  summary: "Install or configure Bun through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "bun"

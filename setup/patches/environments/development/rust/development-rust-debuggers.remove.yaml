@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Debugging tools — remove"
+  summary: "Remove Debugging tools through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "gdb"
+    - "lldb"

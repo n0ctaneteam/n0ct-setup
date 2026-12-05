@@ -234,13 +234,41 @@ def resolve_selections(
                     f"domain {domain!r} allows one selection, but the resulting configuration contains {count}"
                 )
 
+    # Shared resources (for example VS Code or Zed) may be selected from
+    # several environment profiles. Their package patch is installed once and
+    # remains installed until the final selected owner is removed.
+    def shared_id(reference: str) -> str | None:
+        try:
+            _, _, option = _definition(reference, catalog)
+        except ValueError:
+            return None
+        value = option.get("shared_id")
+        return value if isinstance(value, str) and value else None
+
+    retained_refs = (installed_refs - requested_remove) | set(add_order)
+    retained_shared = {
+        value for reference in retained_refs
+        if (value := shared_id(reference)) is not None
+    }
+    installed_shared = {
+        value for reference in installed_refs
+        if (value := shared_id(reference)) is not None
+    }
+
     # Keep dependency order when adding; reverse it when removing. Each YAML
     # patch is run once per action, in the same batch delegated to n0ct-patch.
+    # Do not re-add an already installed shared resource, and do not remove it
+    # while at least one remaining selection still owns it.
     ordered_patches = []
     for action, references in (("remove", remove_order), ("add", add_order)):
         seen = set()
         for reference in references:
             _, _, option = _definition(reference, catalog)
+            resource = shared_id(reference)
+            if action == "remove" and resource in retained_shared:
+                continue
+            if action == "add" and resource in installed_shared:
+                continue
             for filename in _patch_files(reference, option, action):
                 if filename not in seen:
                     ordered_patches.append(filename)

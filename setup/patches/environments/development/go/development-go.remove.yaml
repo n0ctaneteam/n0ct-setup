@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Go toolchain — remove"
+  summary: "Remove Go toolchain through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "go"

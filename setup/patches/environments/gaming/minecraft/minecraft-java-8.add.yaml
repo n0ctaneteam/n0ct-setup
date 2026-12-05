@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Java 8 runtime — install"
+  summary: "Install or configure Java 8 runtime through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "jre8-openjdk"

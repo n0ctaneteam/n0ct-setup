@@ -1,0 +1,12 @@
+meta:
+  scope: system
+  name: "Official Java server — remove"
+  summary: "Remove Official Java server through the N0ctOS environment manager."
+  register: false
+files:
+  - op: delete
+    path: /opt/n0ctos/minecraft/server/server.jar
+    missing_ok: true
+  - op: delete
+    path: /opt/n0ctos/minecraft/server/version.txt
+    missing_ok: true

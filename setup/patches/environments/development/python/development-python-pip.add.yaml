@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "pip — install"
+  summary: "Install or configure pip through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "python-pip"

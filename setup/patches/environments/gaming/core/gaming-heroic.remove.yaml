@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Heroic Games Launcher — remove"
+  summary: "Remove Heroic Games Launcher through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "heroic-games-launcher-bin"

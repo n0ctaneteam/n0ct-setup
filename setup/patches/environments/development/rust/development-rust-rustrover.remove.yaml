@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "RustRover — remove"
+  summary: "Remove RustRover through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "rustrover"

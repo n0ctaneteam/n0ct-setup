@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Official Minecraft Launcher — install"
+  summary: "Install or configure Official Minecraft Launcher through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "minecraft-launcher"

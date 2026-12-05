@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "TypeScript — remove"
+  summary: "Remove TypeScript through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "typescript"

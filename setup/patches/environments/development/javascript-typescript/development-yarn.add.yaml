@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Yarn — install"
+  summary: "Install or configure Yarn through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "yarn"

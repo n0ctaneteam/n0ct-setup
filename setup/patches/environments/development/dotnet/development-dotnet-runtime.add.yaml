@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: ".NET runtime — install"
+  summary: "Install or configure .NET runtime through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "dotnet-runtime"

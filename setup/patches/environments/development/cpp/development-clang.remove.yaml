@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Clang / LLVM — remove"
+  summary: "Remove Clang / LLVM through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "clang"
+    - "llvm"

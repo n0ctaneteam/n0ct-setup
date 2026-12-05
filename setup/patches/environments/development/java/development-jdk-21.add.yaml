@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "OpenJDK 21 — install"
+  summary: "Install or configure OpenJDK 21 through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "jdk21-openjdk"

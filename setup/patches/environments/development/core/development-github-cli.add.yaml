@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "GitHub CLI — install"
+  summary: "Install or configure GitHub CLI through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "github-cli"

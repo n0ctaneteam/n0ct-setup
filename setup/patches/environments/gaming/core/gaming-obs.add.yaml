@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "OBS Studio — install"
+  summary: "Install or configure OBS Studio through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "obs-studio"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Git — remove"
+  summary: "Remove Git through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "git"

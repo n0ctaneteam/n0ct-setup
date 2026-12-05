@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Go toolchain — install"
+  summary: "Install or configure Go toolchain through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "go"

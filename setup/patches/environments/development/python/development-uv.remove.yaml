@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "uv — remove"
+  summary: "Remove uv through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "uv"

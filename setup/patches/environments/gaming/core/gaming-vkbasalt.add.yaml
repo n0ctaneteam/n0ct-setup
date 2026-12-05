@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "vkBasalt — install"
+  summary: "Install or configure vkBasalt through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "vkbasalt"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Visual Studio Code — install"
+  summary: "Install or configure Visual Studio Code through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "visual-studio-code-bin"

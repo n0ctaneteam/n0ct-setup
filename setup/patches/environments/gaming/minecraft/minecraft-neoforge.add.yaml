@@ -1,0 +1,28 @@
+meta:
+  scope: system
+  name: "NeoForge — install"
+  summary: "Install or configure NeoForge through the N0ctOS environment manager."
+  register: false
+commands:
+  - id: minecraft-neoforge-download
+    timeout: 180
+    run: |
+      python3 - <<'PY'
+      import pathlib
+      import urllib.request
+      import xml.etree.ElementTree as ET
+      
+      metadata_url = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
+      with urllib.request.urlopen(metadata_url, timeout=30) as response:
+          root = ET.parse(response).getroot()
+      version = root.findtext("./versioning/release") or root.findtext("./versioning/latest")
+      if not version:
+          raise RuntimeError("NeoForged did not publish a release version")
+      url = f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{version}/neoforge-{version}-installer.jar"
+      destination = pathlib.Path("/opt/n0ctos/minecraft/installers/neoforge-installer.jar")
+      destination.parent.mkdir(parents=True, exist_ok=True)
+      with urllib.request.urlopen(url, timeout=60) as response, destination.open("wb") as output:
+          while chunk := response.read(1024 * 1024):
+              output.write(chunk)
+      print(f"Downloaded official NeoForge installer {version} to {destination}")
+      PY

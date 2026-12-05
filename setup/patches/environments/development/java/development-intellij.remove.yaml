@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "IntelliJ IDEA — remove"
+  summary: "Remove IntelliJ IDEA through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "intellij-idea-ultimate-edition"

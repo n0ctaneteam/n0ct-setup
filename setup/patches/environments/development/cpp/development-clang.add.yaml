@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Clang / LLVM — install"
+  summary: "Install or configure Clang / LLVM through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "clang"
+    - "llvm"

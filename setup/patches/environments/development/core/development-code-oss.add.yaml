@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Code - OSS — install"
+  summary: "Install or configure Code - OSS through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "code"

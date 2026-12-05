@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Proton-GE — remove"
+  summary: "Remove Proton-GE through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "proton-ge-custom-bin"

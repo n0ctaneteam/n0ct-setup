@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "Debugging tools — install"
+  summary: "Install or configure Debugging tools through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "gdb"
+    - "lldb"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "gopls — remove"
+  summary: "Remove gopls through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "gopls"

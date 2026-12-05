@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Visual Studio Code — remove"
+  summary: "Remove Visual Studio Code through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "visual-studio-code-bin"

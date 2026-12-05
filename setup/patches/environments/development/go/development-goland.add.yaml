@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "GoLand — install"
+  summary: "Install or configure GoLand through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "goland"

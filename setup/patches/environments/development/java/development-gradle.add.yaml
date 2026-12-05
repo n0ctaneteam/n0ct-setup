@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Gradle — install"
+  summary: "Install or configure Gradle through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "gradle"

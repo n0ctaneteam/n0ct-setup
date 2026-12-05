@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Java 17 runtime — remove"
+  summary: "Remove Java 17 runtime through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "jre17-openjdk"

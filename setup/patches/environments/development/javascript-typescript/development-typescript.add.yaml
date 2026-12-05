@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "TypeScript — install"
+  summary: "Install or configure TypeScript through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "typescript"

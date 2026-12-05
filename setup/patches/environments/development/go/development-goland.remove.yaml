@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "GoLand — remove"
+  summary: "Remove GoLand through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "goland"

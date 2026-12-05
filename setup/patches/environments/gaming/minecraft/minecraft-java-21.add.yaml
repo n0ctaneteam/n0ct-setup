@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Java 21 runtime — install"
+  summary: "Install or configure Java 21 runtime through the N0ctOS environment manager."
+  register: false
+packages:
+  add:
+    - "jre21-openjdk"

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "vkBasalt — remove"
+  summary: "Remove vkBasalt through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "vkbasalt"

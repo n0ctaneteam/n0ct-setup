@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "ASP.NET Core runtime — remove"
+  summary: "Remove ASP.NET Core runtime through the N0ctOS environment manager."
+  register: false
+packages:
+  remove:
+    - "aspnet-runtime"
