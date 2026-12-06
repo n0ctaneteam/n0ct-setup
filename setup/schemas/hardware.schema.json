@@ -4,50 +4,220 @@
   "title": "N0ctOS hardware detection result",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "cpu", "pci_devices", "graphics", "virtualization", "summary", "side_effects"],
+  "required": [
+    "schema_version",
+    "cpu",
+    "pci_devices",
+    "graphics",
+    "virtualization",
+    "summary",
+    "side_effects",
+    "displays",
+    "bluetooth"
+  ],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {
+      "const": 1
+    },
     "cpu": {
       "type": "object",
-      "required": ["architecture", "brand", "vendor_id", "logical_cores", "confidence", "microcode_recommendation"],
+      "required": [
+        "architecture",
+        "brand",
+        "vendor_id",
+        "logical_cores",
+        "confidence",
+        "microcode_recommendation"
+      ],
       "properties": {
-        "architecture": {"type": "string"},
-        "brand": {"type": "string"},
-        "vendor_id": {"type": ["string", "null"]},
-        "family": {"type": ["string", "null"]},
-        "model": {"type": ["string", "null"]},
-        "stepping": {"type": ["string", "null"]},
-        "logical_cores": {"type": ["integer", "null"]},
-        "confidence": {"enum": ["high", "low"]},
+        "architecture": {
+          "type": "string"
+        },
+        "brand": {
+          "type": "string"
+        },
+        "vendor_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "family": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stepping": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "logical_cores": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "low"
+          ]
+        },
         "microcode_recommendation": {
           "type": "object",
-          "required": ["package", "confidence"],
+          "required": [
+            "package",
+            "confidence"
+          ],
           "properties": {
-            "package": {"type": ["string", "null"]},
-            "confidence": {"enum": ["high", "unknown"]}
+            "package": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "confidence": {
+              "enum": [
+                "high",
+                "unknown"
+              ]
+            }
+          }
+        },
+        "microcode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "pci_devices": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "graphics": {
+      "type": "object",
+      "required": [
+        "devices",
+        "hybrid_graphics",
+        "recommendations"
+      ],
+      "properties": {
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "hybrid_graphics": {
+          "type": "boolean"
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "type": "object"
           }
         }
       }
     },
-    "pci_devices": {"type": "array", "items": {"type": "object"}},
-    "graphics": {
-      "type": "object",
-      "required": ["devices", "hybrid_graphics", "recommendations"],
-      "properties": {
-        "devices": {"type": "array", "items": {"type": "object"}},
-        "hybrid_graphics": {"type": "boolean"},
-        "recommendations": {"type": "array", "items": {"type": "object"}}
-      }
-    },
     "virtualization": {
       "type": "object",
-      "required": ["type", "confidence"],
+      "required": [
+        "type",
+        "confidence"
+      ],
       "properties": {
-        "type": {"type": "string"},
-        "confidence": {"type": "string"}
+        "type": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "string"
+        }
       }
     },
-    "summary": {"type": "object"},
-    "side_effects": {"const": false}
+    "summary": {
+      "type": "object"
+    },
+    "side_effects": {
+      "const": false
+    },
+    "displays": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "product"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "bluetooth": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "address",
+          "driver",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "driver": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "driver_cards": {
+      "type": "array",
+      "description": "Compatible driver choices derived from the actual referenced N0ctOS patch files.",
+      "items": {
+        "type": "object"
+      }
+    }
   }
 }
