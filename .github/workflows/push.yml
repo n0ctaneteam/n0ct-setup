@@ -54,27 +54,3 @@ jobs:
           set -euo pipefail
           test -x "$BUILDDIR/n0ctossettings_qml_smoke"
           QT_QPA_PLATFORM=offscreen "$BUILDDIR/n0ctossettings_qml_smoke"
-
-          # The CI container mounts /build noexec. Move the test and any
-          # project libraries that ldd resolves from the build tree to /tmp.
-          test_binary=/tmp/n0ctossettings_qml_smoke
-          test_lib_dir=/tmp/n0ct-setup-qml-libs
-          mkdir -p "$test_lib_dir"
-          cp "$source_binary" "$test_binary"
-          chmod 0755 "$test_binary"
-
-          while IFS= read -r library; do
-            case "$library" in
-              "$BUILDDIR"/*)
-                cp -L -- "$library" "$test_lib_dir/"
-                ;;
-            esac
-          done < <(
-            ldd "$source_binary" |
-              awk '/=> \/.*\// { print $3 } /^\// { print $1 }' |
-              sort -u
-          )
-
-          LD_LIBRARY_PATH="$test_lib_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-            QT_QPA_PLATFORM=offscreen "$test_binary"
-
