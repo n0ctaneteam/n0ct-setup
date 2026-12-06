@@ -55,7 +55,9 @@ def _validate_driver_settings(value: Any, name: str) -> dict:
             card_id == "cpu" or re.fullmatch(r"gpu-[A-Fa-f0-9:._-]+", card_id)
         ):
             raise ValueError(f"{name} contains an unsupported hardware card ID: {card_id!r}")
-        if profile_id not in allowed_profiles and profile_id != "disabled":
+        if not isinstance(profile_id, str) or (
+            profile_id not in allowed_profiles and profile_id != "disabled"
+        ):
             raise ValueError(f"{name}.{card_id} contains an unsupported driver profile: {profile_id!r}")
     return drivers
 
