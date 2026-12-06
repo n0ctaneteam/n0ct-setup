@@ -57,7 +57,7 @@ public:
     void setConfigurationMap( const QVariantMap& );
     void finalizeGlobalStorage() const;
     Calamares::JobList createJobs();
-    bool applyCurrentSettingsToSystem();
+    bool applyCurrentSettingsToSystem( bool force = false );
 
     /// locale configuration (LC_* and LANG) based solely on the current location.
     LocaleConfiguration automaticLocaleConfiguration() const;
