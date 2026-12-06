@@ -276,7 +276,7 @@ QmlViewStep::showFailedQml()
     cWarning() << "QmlViewStep" << moduleInstanceKey() << "loading failed.";
     if ( m_qmlComponent )
     {
-        cDebug() << Logger::SubEntry << "QML error:" << m_qmlComponent->errorString();
+        cWarning() << Logger::SubEntry << "QML error:" << m_qmlComponent->errorString();
     }
     m_spinner->setText( prettyName() + ' ' + tr( "Loading failed.", "@info" ) );
 }

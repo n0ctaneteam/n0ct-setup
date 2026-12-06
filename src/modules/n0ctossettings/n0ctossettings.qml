@@ -1602,7 +1602,7 @@ N0ctUI.PageShell {
                 border.color: page.borderColor
 
                 ColumnLayout {
-                    id: cpuLayout
+                    id: powerCpuLayout
                     anchors.fill: parent
                     anchors.margins: 14
                     spacing: 10
