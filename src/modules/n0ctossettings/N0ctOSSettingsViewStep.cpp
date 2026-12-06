@@ -457,10 +457,12 @@ N0ctOSSettingsViewStep::prettyStatus() const
                   .value(QStringLiteral("add")).toObject().value(QStringLiteral("zram")))
             : m_selectedSelections.value(QStringLiteral("zram"));
         appendSelectionDiff(tr("ZRAM"), before, after);
-        const QVariantMap settingsAfter = queuedInstall
-            ? m_zramSettings
-            : m_zramSettings;
-        if (settingsAfter != m_originalZramSettings)
+        if (queuedInstall)
+        {
+            changes.append(tr("Configure ZRAM with the %1 preset.")
+                .arg(humanize(m_zramSettings.value(QStringLiteral("preset")).toString()).toHtmlEscaped()));
+        }
+        else if (m_zramSettings != m_originalZramSettings)
         {
             changes.append(tr("Update ZRAM size, compression or swap-priority settings."));
         }
