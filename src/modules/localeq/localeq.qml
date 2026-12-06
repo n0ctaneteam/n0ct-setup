@@ -32,7 +32,8 @@ Page {
          * lookup or configuration, call the update function
          * here, and disable the one at onCompleted in Map.qml.
          */
-        if (Network.hasInternet) { image.item.getIpOffline() }
+        if (Network.hasInternet && image.item && !image.item.locationDetailsCached)
+            image.item.getIpOffline()
     }
 
     Loader {
