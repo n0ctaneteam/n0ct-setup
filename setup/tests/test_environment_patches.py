@@ -67,6 +67,14 @@ class EnvironmentPatchTests(unittest.TestCase):
                     for operation in patch.get("files", []):
                         self.assertIn(operation.get("op"), {"create", "delete", "append", "replace", "install", "symlink"})
 
+    def test_package_inventory_is_never_duplicated_in_the_catalogue(self):
+        catalog = export_catalog()
+        for domain_id, domain in catalog["domains"].items():
+            for option_id, option in domain.get("options", {}).items():
+                with self.subTest(domain=domain_id, option=option_id):
+                    self.assertNotIn("packages", option)
+                    self.assertNotIn("source", option)
+
     def test_profile_groups_reference_known_components(self):
         catalog = export_catalog()
         options = catalog["domains"]["environments"]["options"]
