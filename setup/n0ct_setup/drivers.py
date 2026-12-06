@@ -3,6 +3,7 @@
 This module intentionally stores compatibility metadata and patch references,
 never duplicated package names. Package operations are read from the YAML files.
 """
+import re
 import subprocess
 from pathlib import Path
 
@@ -96,18 +97,18 @@ def _nvidia_generation(product: str) -> str:
     name = (product or "").casefold()
 
     modern_patterns = (
-        r"\\brtx\\b",
-        r"\\bgtx\\s*16[0-9]{2}\\b",
-        r"\\bquadro\\s*t[0-9]{3,4}\\b",
-        r"\\btesla\\s+t4\\b",
-        r"\\brtx\\s*a[0-9]{3,4}\\b",
-        r"\\b(?:a100|a30|a40|h100|h200|l40|l40s|b200)\\b",
+        r"\brtx\b",
+        r"\bgtx\s*16[0-9]{2}\b",
+        r"\bquadro\s*t[0-9]{3,4}\b",
+        r"\btesla\s+t4\b",
+        r"\brtx\s*a[0-9]{3,4}\b",
+        r"\b(?:a100|a30|a40|h100|h200|l40|l40s|b200)\b",
     )
     legacy_patterns = (
-        r"\\bgtx\\s*(?:[5-9][0-9]{2}|10[0-9]{2})\\b",
-        r"\\b(?:quadro|nvs)\\s*[kmp][0-9]{3,4}\\b",
-        r"\\btesla\\s+[kmp][0-9]{3,4}\\b",
-        r"\\bgeforce\\s+gt\\s*[0-9]{3,4}\\b",
+        r"\bgtx\s*(?:[5-9][0-9]{2}|10[0-9]{2})\b",
+        r"\b(?:quadro|nvs)\s*[kmp][0-9]{3,4}\b",
+        r"\btesla\s+[kmp][0-9]{3,4}\b",
+        r"\bgeforce\s+gt\s*[0-9]{3,4}\b",
     )
 
     if any(re.search(pattern, name) for pattern in modern_patterns):
