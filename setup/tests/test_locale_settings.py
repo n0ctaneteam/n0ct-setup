@@ -22,7 +22,12 @@ class LocaleSettingsTests(unittest.TestCase):
         self.assertEqual(values, {
             "LANG": "en_IN.UTF-8",
             "LC_CTYPE": "en_IN.UTF-8",
+            "LC_ALL": "en_IN.UTF-8",
         })
+        self.assertEqual(
+            normalize_locale_settings({"LANG": "en_IN"})["LANG"],
+            "en_IN.UTF-8",
+        )
         self.assertEqual(normalize_timezone("Asia/Kolkata"), "Asia/Kolkata")
         with self.assertRaisesRegex(ValueError, "timezone"):
             normalize_timezone("../../etc/passwd")
@@ -94,6 +99,7 @@ class LocaleSettingsTests(unittest.TestCase):
             locale_conf = (root / "etc/locale.conf").read_text(encoding="utf-8")
             self.assertIn("LANG=en_IN.UTF-8", locale_conf)
             self.assertIn("LC_CTYPE=en_IN.UTF-8", locale_conf)
+            self.assertIn("LC_ALL=en_IN.UTF-8", locale_conf)
             self.assertEqual((root / "etc/timezone").read_text(encoding="utf-8"), "Asia/Kolkata\n")
             self.assertTrue((root / "etc/localtime").is_symlink())
             saved = json.loads(system_file.read_text(encoding="utf-8"))
