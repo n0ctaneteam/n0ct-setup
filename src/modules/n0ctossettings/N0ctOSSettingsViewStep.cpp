@@ -1070,6 +1070,10 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
             }
         }
         m_selectedSelections.insert(domainId, defaults);
+        if (domainId == QStringLiteral("environments"))
+        {
+            m_initialEnvironmentSelections = defaults;
+        }
     }
 }
 
@@ -1290,10 +1294,9 @@ N0ctOSSettingsViewStep::environmentProfiles() const
     QVariantList result;
     const QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
     const QStringList selected = m_selectedSelections.value(QStringLiteral("environments"));
-    const QStringList selectionBaseline =
-        m_mode == QStringLiteral("install") && m_environmentApplyRequested
-            ? m_environmentQueuedSelections
-            : installed;
+    const QStringList selectionBaseline = m_mode == QStringLiteral("install")
+        ? (m_environmentApplyRequested ? m_environmentQueuedSelections : m_initialEnvironmentSelections)
+        : installed;
     const QVariantMap settingsBaseline =
         m_mode == QStringLiteral("install") && m_environmentApplyRequested
             ? m_queuedEnvironmentSettings
