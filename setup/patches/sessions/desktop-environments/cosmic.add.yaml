@@ -1,14 +1,15 @@
 meta:
   scope: system
-  name: "COSMIC desktop — add"
-  summary: "Install COSMIC desktop through the N0ctOS session manager."
+  name: "COSMIC desktop — install"
+  summary: "Remove COSMIC desktop through the N0ctOS session manager."
   register: false
 packages:
-  add:
+  install:
     - "cosmic-session"
     - "cosmic-comp"
     - "cosmic-panel"
     - "cosmic-settings"
+    - "cosmic-settings-daemon"
     - "cosmic-files"
     - "cosmic-launcher"
     - "cosmic-bg"
