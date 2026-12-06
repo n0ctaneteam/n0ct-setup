@@ -721,8 +721,9 @@ N0ctUI.PageShell {
                     spacing: 6
                     Button {
                         Layout.fillWidth: true
-                        text: modelData.updatesAvailable ? "Update" : "Check / Update"
-                        enabled: config.mode === "modify" && modelData.canUpdate && config.ready
+                        text: modelData.updatesAvailable ? "Update" : "Up to date"
+                        visible: config.mode === "modify"
+                        enabled: modelData.updatesAvailable && modelData.canUpdate && config.ready
                         onClicked: config.updateDriver(modelData.id)
                     }
                     Button {
