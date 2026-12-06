@@ -2,6 +2,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+
+from n0ct_setup.engine import apply_template
+from n0ct_setup.validation import empty_system_config
 
 from n0ct_setup.zram import (
     apply_zram_settings,
@@ -76,6 +80,7 @@ class ZramInventoryTests(unittest.TestCase):
         self.assertEqual(result["swappiness"], 60)
         self.assertTrue(result["hibernation_supported"])
         self.assertEqual(result["devices"][0]["algorithm"], "lz4")
+        self.assertEqual(result["supported_algorithms"], ["lzo", "lz4", "zstd"])
         self.assertEqual(result["devices"][0]["original_mib"], 1024.0)
         self.assertEqual(len(result["swap_devices"]), 2)
 
@@ -96,6 +101,60 @@ class ZramInventoryTests(unittest.TestCase):
         self.assertEqual(result["settings"]["size_mode"], "percent")
         self.assertEqual(result["settings"]["size_percent"], 75)
         self.assertEqual(result["settings"]["swap_priority"], 120)
+
+
+class ZramEnginePersistenceTests(unittest.TestCase):
+    def test_zram_settings_are_saved_without_transient_apply_now_flag(self):
+        class Store:
+            def __init__(self):
+                self.value = empty_system_config()
+
+            def load_system(self):
+                return self.value, True
+
+            def save_system(self, value):
+                self.value = value
+
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {
+                "add": {"zram": ["enabled"]},
+                "settings": {
+                    "zram": {
+                        "preset": "recommended",
+                        "size_mode": "auto",
+                        "size_percent": 50,
+                        "size_mib": 4096,
+                        "compression_algorithm": "auto",
+                        "swap_priority": 100,
+                        "_apply_now": True,
+                    }
+                },
+            },
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.dispatch_explicit_batch"
+        ), patch(
+            "n0ct_setup.engine.apply_zram_settings",
+            return_value={
+                "configured": True,
+                "runtime_applied": False,
+                "reboot_required": True,
+                "reason": "deferred",
+            },
+        ) as apply_runtime:
+            result = apply_template(template, store=store)
+
+        persisted = store.value["settings"]["zram"]
+        self.assertNotIn("_apply_now", persisted)
+        self.assertEqual(persisted["preset"], "recommended")
+        self.assertEqual(store.value["installed"]["zram"], ["enabled"])
+        self.assertTrue(apply_runtime.call_args.kwargs["enabled"])
+        self.assertTrue(apply_runtime.call_args.kwargs["apply_now"])
+        self.assertNotIn("_apply_now", result["system_settings"]["zram"])
+        self.assertEqual(result["zram_runtime"]["reason"], "deferred")
 
 
 class ZramApplyTests(unittest.TestCase):
@@ -153,6 +212,27 @@ class ZramApplyTests(unittest.TestCase):
             ["pacman", "-Qq", "zram-generator"],
             ["systemctl", "daemon-reload"],
             ["systemctl", "start", "dev-zram0.swap"],
+        ])
+
+    def test_disabling_inactive_device_stops_only_the_generated_unit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "proc").mkdir(parents=True)
+            (root / "proc/swaps").write_text("Filename Type Size Used Priority\\n")
+            calls = []
+
+            def runner(command, **kwargs):
+                calls.append(command)
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            result = apply_zram_settings({}, enabled=False, apply_now=True, root=root, runner=runner)
+
+        self.assertTrue(result["runtime_applied"])
+        self.assertEqual(calls, [
+            ["pacman", "-Qq", "zram-generator"],
+            ["systemctl", "is-active", "--quiet", "dev-zram0.swap"],
+            ["systemctl", "stop", "dev-zram0.swap"],
+            ["systemctl", "daemon-reload"],
         ])
 
     def test_disabling_active_device_removes_config_but_does_not_swapoff(self):
