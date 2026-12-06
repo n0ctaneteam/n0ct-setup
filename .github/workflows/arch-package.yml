@@ -6,9 +6,7 @@ permissions:
 on:
   push:
     branches:
-      - main
-      - calamares
-      - "feat/**"
+      - "**"
     # Publishing dist/ must not trigger another build of the just-published package.
     paths-ignore:
       - "dist/**"

@@ -3,9 +3,7 @@ name: Qt/C++ build
 on:
   push:
     branches:
-      - main
-      - calamares
-      - "feat/**"
+      - "**"
     # The Arch package workflow writes only its binary output to dist/.
     paths-ignore:
       - "dist/**"

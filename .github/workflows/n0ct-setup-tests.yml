@@ -3,9 +3,7 @@ name: Python tests
 on:
   push:
     branches:
-      - main
-      - calamares
-      - "feat/**"
+      - "**"
     paths:
       - "setup/**"
       - ".github/workflows/n0ct-setup-tests.yml"
