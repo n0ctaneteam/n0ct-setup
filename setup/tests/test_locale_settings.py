@@ -35,13 +35,7 @@ class LocaleSettingsTests(unittest.TestCase):
             system_file = root / "system.json"
             store = ConfigStore(system_file=system_file)
             system = store.load_system()[0]
-            system["settings"]["zram"] = {
-                "enabled": True,
-                "preset": "recommended",
-                "size": "ram",
-                "compression": "kernel-default",
-                "swap_priority": 100,
-            }
+            system["settings"]["existing_setting"] = "preserve-me"
             store.save_system(system)
 
             saved = save_locale_settings(
@@ -59,7 +53,7 @@ class LocaleSettingsTests(unittest.TestCase):
             self.assertEqual(loaded[0]["LANG"], "en_IN.UTF-8")
             self.assertEqual(loaded[0]["LC_CTYPE"], "en_IN.UTF-8")
             self.assertEqual(loaded[1], "Asia/Kolkata")
-            self.assertIn("zram", store.load_system()[0]["settings"])
+            self.assertEqual(store.load_system()[0]["settings"]["existing_setting"], "preserve-me")
 
     def test_apply_generates_utf8_and_sets_timezone_on_target_root(self):
         with tempfile.TemporaryDirectory() as temporary:
