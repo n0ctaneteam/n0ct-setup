@@ -1476,13 +1476,15 @@ N0ctOSUsersViewStep::applyPreferences()
     QTemporaryFile temporary;
     if (!temporary.open())
     {
-        setStatus(tr("Could not create a temporary preferences file: %1").arg(temporary.errorString()), true);
+        setErrorMessage(temporary.errorString());
+        setStatus(tr("Could not create a temporary preferences file."), true);
         return false;
     }
     const QByteArray payload = QJsonDocument(templateObject).toJson(QJsonDocument::Compact);
     if (temporary.write(payload) != payload.size() || !temporary.flush())
     {
-        setStatus(tr("Could not write the temporary preferences file: %1").arg(temporary.errorString()), true);
+        setErrorMessage(temporary.errorString());
+        setStatus(tr("Could not write the temporary preferences file."), true);
         return false;
     }
     const QString templatePath = temporary.fileName();
@@ -1492,6 +1494,7 @@ N0ctOSUsersViewStep::applyPreferences()
     m_preferencesTemporaryPath = templatePath;
     m_preferencesOutput.clear();
     m_preferencesError.clear();
+    setErrorMessage(QString{});
     m_applying = true;
     emit applyingChanged();
     setStatus(tr("Starting application-default update…"), false);
@@ -1566,6 +1569,7 @@ N0ctOSUsersViewStep::applyPreferences()
             }
             m_changesByUid.remove(selectionKey);
             rebuildPreferenceRows();
+            setErrorMessage(QString{});
             setStatus(tr("Application defaults applied successfully."), true);
         }
         else
@@ -1579,7 +1583,10 @@ N0ctOSUsersViewStep::applyPreferences()
             {
                 detail = tr("n0ct-setup exited with status %1.").arg(exitCode);
             }
-            setStatus(tr("Could not apply application defaults: %1").arg(detail), true);
+            detail.remove(QRegularExpression(QStringLiteral("\\x1B\\[[0-9;]*[A-Za-z]")));
+            detail = detail.trimmed().left(2400);
+            setErrorMessage(detail);
+            setStatus(tr("Could not apply application defaults. Review the error above."), true);
         }
 
         process->deleteLater();
@@ -1597,7 +1604,8 @@ N0ctOSUsersViewStep::applyPreferences()
         m_preferencesTemporaryPath.clear();
         m_applying = false;
         emit applyingChanged();
-        setStatus(tr("Could not start n0ct-setup: %1").arg(detail), true);
+        setErrorMessage(detail);
+        setStatus(tr("Could not start n0ct-setup. Review the error above."), true);
         process->deleteLater();
     });
 
@@ -1785,6 +1793,25 @@ N0ctOSUsersViewStep::jobs() const
     }
     return result;
 }
+
+bool
+N0ctOSUsersViewStep::preferencesHaveChanges() const
+{
+    const int selectionKey = m_installMode ? -1 : m_selectedUid;
+    return !m_changesByUid.value(selectionKey).isEmpty();
+}
+
+
+void
+N0ctOSUsersViewStep::setErrorMessage(const QString& message)
+{
+    if (m_errorMessage != message)
+    {
+        m_errorMessage = message;
+        emit errorMessageChanged();
+    }
+}
+
 
 void
 N0ctOSUsersViewStep::setStatus(const QString& message, bool ready)
