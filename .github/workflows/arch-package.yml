@@ -149,6 +149,8 @@ jobs:
           grep -Fq 'applyPendingChanges()' src/modules/summary/Config.cpp
           grep -Fq 'pendingApplyFinished' "$settings_cpp"
           grep -Fq 'pendingApplyFinished' "$users_cpp"
+          grep -Fq 'summaryApplyAllButton' "$summary_page"
+          grep -Fq 'Config::applyPendingChanges' "$summary_page"
 
           # Unvisited Location and Keyboard pages use their persisted/detected
           # defaults; Welcome, Partition, and fresh-install Accounts remain required.
