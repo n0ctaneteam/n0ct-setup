@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Intel CPU microcode — remove"
+  summary: "Remove the Intel CPU microcode package."
+  register: false
+packages:
+  remove:
+    - intel-ucode
