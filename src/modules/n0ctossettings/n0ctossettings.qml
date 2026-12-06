@@ -1411,6 +1411,37 @@ N0ctUI.PageShell {
             width: powerScroll.availableWidth
             spacing: 16
 
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: powerApplyLayout.implicitHeight + 24
+                radius: 12
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                RowLayout {
+                    id: powerApplyLayout
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 12
+
+                    Button {
+                        text: config.applying ? "Applying…" : "Apply power settings"
+                        highlighted: true
+                        enabled: config.ready && !config.applying && config.powerHasChanges
+                            && (config.powerCapabilities.conflicts || []).length === 0
+                        onClicked: config.applyPowerChanges()
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: config.powerHasChanges ? "Unapplied power changes" : "No pending changes"
+                        color: config.powerHasChanges ? page.primaryColor : page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
@@ -1873,25 +1904,6 @@ N0ctUI.PageShell {
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap
                     }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-                Button {
-                    text: config.applying ? "Applying…"
-                        : (config.powerHasChanges ? "Apply power settings" : "Power settings applied")
-                    highlighted: true
-                    enabled: config.ready && !config.applying && config.powerHasChanges
-                        && (config.powerCapabilities.conflicts || []).length === 0
-                    onClicked: config.applyPowerChanges()
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: config.powerHasChanges ? "Unapplied power changes" : "No pending changes"
-                    color: config.powerHasChanges ? page.primaryColor : page.mutedColor
-                    font.pixelSize: 10
                 }
             }
 
