@@ -9,6 +9,7 @@ Control {
     property string subtitle: ""
     property string iconText: "◈"
     property bool actionVisible: false
+    property bool statusVisible: false
     property string actionText: "Apply"
     property string actionStatus: ""
     property bool actionEnabled: false
@@ -97,7 +98,7 @@ Control {
             }
 
             ColumnLayout {
-                visible: root.actionVisible
+                visible: root.actionVisible || root.statusVisible
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 Layout.minimumWidth: 150
                 Layout.maximumWidth: 230
@@ -105,6 +106,7 @@ Control {
 
                 Button {
                     Layout.fillWidth: true
+                    visible: root.actionVisible
                     text: root.actionText
                     highlighted: true
                     enabled: root.actionEnabled && !root.actionBusy
@@ -113,7 +115,7 @@ Control {
 
                 Label {
                     Layout.fillWidth: true
-                    visible: root.actionStatus.length > 0
+                    visible: (root.actionVisible || root.statusVisible) && root.actionStatus.length > 0
                     text: root.actionStatus
                     color: root.actionEnabled ? root.primaryColor : root.mutedColor
                     font.pixelSize: 9
