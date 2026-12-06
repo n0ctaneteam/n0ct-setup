@@ -18,8 +18,12 @@ from n0ct_setup.inventory import (
 from n0ct_setup.sessions import set_default_greeter
 from n0ct_setup.kernels import detect_kernels, resolve_kernel_selection
 from n0ct_setup.paths import preferences_path
+from n0ct_setup.patches import packages_from_add_patches
 from n0ct_setup.store import ConfigStore
 from n0ct_setup.users import UserContext, list_accessible_accounts, require_administrator_caller, resolve_user_context
+PATCH_ROOT = Path(__file__).resolve().parents[1] / "patches"
+
+
 from n0ct_setup.validation import (
     empty_preferences,
     empty_system_config,
@@ -87,8 +91,12 @@ class SessionCatalogAndServiceTests(unittest.TestCase):
         self.assertEqual(list(domains["window_managers"]["options"]), ["hyprland"])
         self.assertEqual(set(domains["desktop_environments"]["options"]), {"gnome", "cosmic"})
         self.assertEqual(set(domains["greeters"]["options"]), {"sddm", "gdm", "greetd"})
+        self.assertNotIn("packages", domains["greeters"]["options"]["greetd"])
         self.assertEqual(
-            domains["greeters"]["options"]["greetd"]["packages"],
+            packages_from_add_patches(
+                domains["greeters"]["options"]["greetd"]["patches"]["add"],
+                patches_dir=PATCH_ROOT,
+            ),
             ["greetd", "greetd-tuigreet"],
         )
 
@@ -118,6 +126,7 @@ class SessionCatalogAndServiceTests(unittest.TestCase):
             detected = detect_installed_session_components(
                 runner=runner,
                 system_root=root,
+                patches_dir=PATCH_ROOT,
             )
 
         self.assertTrue(detected["available"])
@@ -616,7 +625,8 @@ class InstalledEnvironmentInventoryTests(unittest.TestCase):
         result = detect_installed_environment_components(
             runner=lambda command, **kwargs: SimpleNamespace(
                 returncode=0, stdout="steam\nvisual-studio-code-bin\n", stderr=""
-            )
+            ),
+            patches_dir=PATCH_ROOT,
         )
 
         self.assertTrue(result["available"])
@@ -1276,12 +1286,20 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
             initial["settings"]["unrelated"] = {"keep": True}
             store.save_system(initial)
 
+            patch_root = Path(temporary) / "patches"
+            patch_root.mkdir()
+            (patch_root / "steam.add.yaml").write_text(
+                "packages:\n  add:\n    - steam\n", encoding="utf-8"
+            )
+            (patch_root / "lutris.add.yaml").write_text(
+                "packages:\n  add:\n    - lutris\n", encoding="utf-8"
+            )
             catalog = {
                 "domains": {
                     "environments": {
                         "options": {
-                            "gaming-steam": {"packages": ["steam"]},
-                            "gaming-lutris": {"packages": ["lutris"]},
+                            "gaming-steam": {"patches": {"add": ["steam.add.yaml"]}},
+                            "gaming-lutris": {"patches": {"add": ["lutris.add.yaml"]}},
                         },
                     },
                 },
@@ -1295,6 +1313,7 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
                     store=store,
                     catalog=catalog,
                     runner=runner,
+                    patches_dir=patch_root,
                 )
 
             saved, exists = store.load_system()
