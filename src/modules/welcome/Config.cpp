@@ -25,6 +25,7 @@
 
 #include <QFutureWatcher>
 #include <QDebug>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QFile>
 #include <QMessageBox>
