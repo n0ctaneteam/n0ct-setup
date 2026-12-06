@@ -10,9 +10,109 @@ N0ctUI.PageShell {
     title: config.pageTitle
     subtitle: config.pageSubtitle
     iconText: config.pageIcon
-    // The QML view now appears immediately; backend inventory runs asynchronously.
+    // The shared shell owns page actions, status, errors and progress.
     progressVisible: config.applying || !config.ready
     progressText: config.statusMessage
+    statusVisible: true
+    errorText: config.errorMessage
+    actionVisible: config.pageId === "environments" || config.pageId === "power"
+        || config.pageId === "sessions" || config.pageId === "swap"
+    actionBusy: config.applying
+    actionText: {
+        if (config.applying) return "Applying…"
+        if (config.pageId === "environments")
+            return config.environmentPendingCount > 0 ? "Apply changes" : "Applied"
+        if (config.pageId === "power")
+            return config.powerHasChanges ? "Apply power settings" : "Power settings applied"
+        if (config.pageId === "sessions")
+            return config.sessionHasChanges ? "Apply changes" : "Applied"
+        if (config.pageId === "swap")
+            return config.mode === "install"
+                ? (config.zramHasChanges ? "Queue for install" : "Queued for install")
+                : (config.zramHasChanges ? "Apply changes" : "Applied")
+        return "Apply"
+    }
+    actionStatus: {
+        if (config.pageId === "environments")
+            return config.environmentPendingCount > 0 ? "Unapplied changes" : "Up to date"
+        if (config.pageId === "power") {
+            if ((config.powerCapabilities.conflicts || []).length > 0)
+                return "Conflicting power manager detected"
+            return config.powerHasChanges ? "Unapplied changes" : "Up to date"
+        }
+        if (config.pageId === "sessions")
+            return config.sessionHasChanges ? "Unapplied changes" : "Up to date"
+        if (config.pageId === "swap")
+            return config.zramHasChanges ? "Unapplied changes" : "Up to date"
+        return config.statusMessage
+    }
+    actionEnabled: config.ready && !config.applying && (
+        (config.pageId === "environments" && config.environmentPendingCount > 0)
+        || (config.pageId === "power" && config.powerHasChanges
+            && (config.powerCapabilities.conflicts || []).length === 0)
+        || (config.pageId === "sessions" && config.sessionHasChanges)
+        || (config.pageId === "swap" && config.zramHasChanges)
+    )
+    onApplyRequested: {
+        if (config.pageId === "environments")
+            config.applyEnvironmentChanges()
+        else if (config.pageId === "power")
+            config.applyPowerChanges()
+        else if (config.pageId === "sessions")
+            config.applySessionChanges()
+        else if (config.pageId === "swap") {
+            if (config.mode === "modify")
+                zramApplyDialog.open()
+            else
+                config.applyZramChanges(false)
+        }
+    }
+
+    Dialog {
+        id: zramApplyDialog
+        modal: true
+        title: "Apply ZRAM changes"
+        standardButtons: Dialog.NoButton
+
+        contentItem: ColumnLayout {
+            spacing: 10
+            width: 340
+
+            Label {
+                Layout.fillWidth: true
+                text: "Apply now only attempts setup when no ZRAM block device exists. Any existing device is left untouched, and the new configuration waits for reboot."
+                color: page.mutedColor
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    Layout.fillWidth: true
+                    text: "Apply now"
+                    highlighted: true
+                    onClicked: {
+                        zramApplyDialog.close()
+                        config.applyZramChanges(true)
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: "After reboot"
+                    onClicked: {
+                        zramApplyDialog.close()
+                        config.applyZramChanges(false)
+                    }
+                }
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignRight
+                text: "Cancel"
+                onClicked: zramApplyDialog.close()
+            }
+        }
+    }
 
     property string environmentCategory: "all"
     // Keep independent card expansion state across backend model refreshes.
@@ -57,6 +157,19 @@ N0ctUI.PageShell {
         if (source === "official-download")
             return "Official vendor download"
         return source || "Catalogue source"
+    }
+
+    function zramAlgorithmOptions() {
+        var result = ["auto"]
+        var supported = config.zramInventory.supported_algorithms || []
+        for (var i = 0; i < supported.length; ++i) {
+            if (result.indexOf(supported[i]) < 0)
+                result.push(supported[i])
+        }
+        var selected = config.zramSettings.compression_algorithm || "auto"
+        if (selected !== "auto" && result.indexOf(selected) < 0)
+            result.push(selected)
+        return result
     }
 
     function sessionOptions(domainId) {
@@ -272,23 +385,6 @@ N0ctUI.PageShell {
                 }
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: statusLabel.implicitHeight + 28
-                radius: 12
-                color: "#191E31"
-                border.width: 1
-                border.color: page.secondaryColor
-
-                Label {
-                    id: statusLabel
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    text: config.statusMessage
-                    color: config.ready ? page.accentColor : page.primaryColor
-                    wrapMode: Text.WordWrap
-                }
-            }
         }
     }
 
@@ -595,22 +691,6 @@ N0ctUI.PageShell {
                 }
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: driverStatus.implicitHeight + 28
-                radius: 12
-                color: "#191E31"
-                border.width: 1
-                border.color: page.borderColor
-                Label {
-                    id: driverStatus
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    text: config.statusMessage
-                    color: config.ready ? page.accentColor : page.primaryColor
-                    wrapMode: Text.WordWrap
-                }
-            }
 
             Label {
                 Layout.fillWidth: true
@@ -639,35 +719,6 @@ N0ctUI.PageShell {
             width: updatesScroll.availableWidth
             spacing: 14
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: updateIntro.implicitHeight + 32
-                radius: 14
-                color: page.surfaceColor
-                border.width: 1
-                border.color: page.borderColor
-
-                ColumnLayout {
-                    id: updateIntro
-                    anchors.fill: parent
-                    anchors.margins: 16
-                    spacing: 8
-
-                    Label {
-                        text: "Update policy"
-                        color: page.textColor
-                        font.pixelSize: 17
-                        font.weight: Font.DemiBold
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Choose a reviewed N0ctOS update policy. Available choices are supplied by the system catalogue and applied through N0ctOS-owned patch rules."
-                        color: page.mutedColor
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
-                    }
-                }
-            }
 
             Repeater {
                 model: config.domains
@@ -734,23 +785,6 @@ N0ctUI.PageShell {
                 }
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: updatesStatus.implicitHeight + 28
-                radius: 12
-                color: "#191E31"
-                border.width: 1
-                border.color: page.borderColor
-                Label {
-                    id: updatesStatus
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    text: config.statusMessage
-                    color: config.ready ? page.accentColor : page.primaryColor
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 11
-                }
-            }
         }
     }
 
@@ -772,73 +806,6 @@ N0ctUI.PageShell {
             width: environmentsScroll.availableWidth
             spacing: 14
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: environmentIntro.implicitHeight + 32
-                radius: 14
-                color: page.surfaceColor
-                border.width: 1
-                border.color: page.borderColor
-
-                ColumnLayout {
-                    id: environmentIntro
-                    anchors.fill: parent
-                    anchors.margins: 16
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Label {
-                                text: "Environments"
-                                color: page.textColor
-                                font.pixelSize: 18
-                                font.weight: Font.DemiBold
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: "Compose your system from optional, reusable application and toolchain components. Nothing changes until you apply."
-                                color: page.mutedColor
-                                font.pixelSize: 11
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-
-                        ColumnLayout {
-                            spacing: 3
-                            Button {
-                                text: config.environmentPendingCount > 0
-                                    ? "Apply (" + config.environmentPendingCount + ")"
-                                    : "Apply"
-                                enabled: config.ready && !config.applying && config.environmentPendingCount > 0
-                                highlighted: true
-                                onClicked: config.applyEnvironmentChanges()
-                            }
-                            Label {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: config.environmentPendingCount > 0
-                                    ? "Unapplied changes"
-                                    : "Up to date"
-                                color: config.environmentPendingCount > 0
-                                    ? page.primaryColor : page.mutedColor
-                                font.pixelSize: 9
-                            }
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Applications can be shared between profiles. A shared component stays installed while at least one profile still owns it."
-                        color: page.mutedColor
-                        font.pixelSize: 10
-                        wrapMode: Text.WordWrap
-                    }
-                }
-            }
 
             TabBar {
                 id: environmentTabs
@@ -1396,23 +1363,6 @@ N0ctUI.PageShell {
                 wrapMode: Text.WordWrap
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: environmentsStatus.implicitHeight + 28
-                radius: 12
-                color: "#191E31"
-                border.width: 1
-                border.color: page.borderColor
-                Label {
-                    id: environmentsStatus
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    text: config.statusMessage
-                    color: config.ready ? page.accentColor : page.primaryColor
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 11
-                }
-            }
         }
     }
 
@@ -1433,37 +1383,6 @@ N0ctUI.PageShell {
             width: powerScroll.availableWidth
             spacing: 16
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: powerApplyLayout.implicitHeight + 24
-                radius: 12
-                color: page.surfaceColor
-                border.width: 1
-                border.color: page.borderColor
-
-                RowLayout {
-                    id: powerApplyLayout
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 12
-
-                    Button {
-                        text: config.applying ? "Applying…"
-                            : (config.powerHasChanges ? "Apply power settings" : "Power settings applied")
-                        highlighted: true
-                        enabled: config.ready && !config.applying && config.powerHasChanges
-                            && (config.powerCapabilities.conflicts || []).length === 0
-                        onClicked: config.applyPowerChanges()
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: config.powerHasChanges ? "Unapplied power changes" : "No pending changes"
-                        color: config.powerHasChanges ? page.primaryColor : page.mutedColor
-                        font.pixelSize: 10
-                        wrapMode: Text.WordWrap
-                    }
-                }
-            }
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -1930,14 +1849,416 @@ N0ctUI.PageShell {
                 }
             }
 
-            Label {
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Memory & Swap — ZRAM configuration and live swap inventory
+    // ---------------------------------------------------------------------
+    ScrollView {
+        id: swapScroll
+        anchors.fill: parent
+        clip: true
+        visible: config.pageId === "swap"
+        contentWidth: availableWidth
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        background: Rectangle { color: "transparent" }
+
+        ColumnLayout {
+            width: swapScroll.availableWidth
+            spacing: 14
+
+            Rectangle {
                 Layout.fillWidth: true
-                text: config.statusMessage
-                color: config.ready ? page.accentColor : page.primaryColor
-                font.pixelSize: 10
-                wrapMode: Text.WordWrap
+                implicitHeight: zramEnableLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: zramEnableLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Compressed-memory swap"
+                            color: page.textColor
+                            font.pixelSize: 17
+                            font.weight: Font.DemiBold
+                        }
+                        Switch {
+                            checked: config.zramEnabled
+                            enabled: config.ready && !config.applying
+                            onToggled: config.setZramEnabled(checked)
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: "ZRAM creates a compressed block device in RAM and uses it as swap. It can improve memory headroom without creating a disk swap file."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Label {
+                        visible: config.mode === "install"
+                        Layout.fillWidth: true
+                        text: "Enabled by default for fresh N0ctOS installations. Turn it off here to opt out."
+                        color: page.accentColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                visible: config.zramEnabled
+                implicitHeight: presetLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: presetLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 10
+
+                    Label {
+                        text: "Configuration preset"
+                        color: page.textColor
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Start with a sensible preset. Custom exposes the sizing and compression controls."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    ButtonGroup { id: zramPresetGroup }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 16
+                        rowSpacing: 5
+
+                        RadioButton {
+                            Layout.fillWidth: true
+                            text: "Recommended"
+                            checked: config.zramSettings.preset === "recommended"
+                            ButtonGroup.group: zramPresetGroup
+                            onToggled: if (checked) config.setZramPreset("recommended")
+                        }
+                        RadioButton {
+                            Layout.fillWidth: true
+                            text: "Low CPU"
+                            enabled: page.zramAlgorithmOptions().indexOf("lz4") >= 0
+                            checked: config.zramSettings.preset === "low_cpu"
+                            ButtonGroup.group: zramPresetGroup
+                            onToggled: if (checked) config.setZramPreset("low_cpu")
+                        }
+                        RadioButton {
+                            Layout.fillWidth: true
+                            text: "More compression"
+                            enabled: page.zramAlgorithmOptions().indexOf("zstd") >= 0
+                            checked: config.zramSettings.preset === "more_compression"
+                            ButtonGroup.group: zramPresetGroup
+                            onToggled: if (checked) config.setZramPreset("more_compression")
+                        }
+                        RadioButton {
+                            Layout.fillWidth: true
+                            text: "Custom"
+                            checked: config.zramSettings.preset === "custom"
+                            ButtonGroup.group: zramPresetGroup
+                            onToggled: if (checked) config.setZramPreset("custom")
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.zramSettings.preset === "recommended"
+                        text: "Automatic size: 50% of RAM, capped at 4 GiB. Compression algorithm is left to the kernel."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.zramSettings.preset === "low_cpu"
+                        text: "Uses LZ4 compression to prioritise speed and lower CPU overhead."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.zramSettings.preset === "more_compression"
+                        text: "Uses ZSTD compression to prioritise a stronger compression ratio."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: config.zramSettings.preset === "custom"
+                        spacing: 8
+
+                        Label {
+                            text: "ZRAM capacity"
+                            color: page.textColor
+                            font.weight: Font.DemiBold
+                        }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            model: ["auto", "percent", "fixed"]
+                            currentIndex: config.zramSettings.size_mode === "percent" ? 1
+                                : (config.zramSettings.size_mode === "fixed" ? 2 : 0)
+                            onActivated: config.setZramCustomSize(
+                                currentText,
+                                Number(config.zramSettings.size_percent || 50),
+                                Number(config.zramSettings.size_mib || 4096))
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: config.zramSettings.size_mode === "percent"
+                            Label {
+                                Layout.fillWidth: true
+                                text: "RAM percentage"
+                                color: page.mutedColor
+                            }
+                            Label {
+                                text: Number(config.zramSettings.size_percent || 50) + "%"
+                                color: page.accentColor
+                            }
+                        }
+                        Slider {
+                            Layout.fillWidth: true
+                            visible: config.zramSettings.size_mode === "percent"
+                            from: 10
+                            to: 100
+                            stepSize: 5
+                            value: Number(config.zramSettings.size_percent || 50)
+                            onMoved: config.setZramCustomSize(
+                                "percent", Math.round(value), Number(config.zramSettings.size_mib || 4096))
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: config.zramSettings.size_mode === "fixed"
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Fixed capacity (MiB)"
+                                color: page.mutedColor
+                            }
+                            SpinBox {
+                                from: 256
+                                to: 65536
+                                stepSize: 256
+                                editable: true
+                                value: Number(config.zramSettings.size_mib || 4096)
+                                onValueModified: config.setZramCustomSize(
+                                    "fixed", Number(config.zramSettings.size_percent || 50), value)
+                            }
+                        }
+
+                        Label {
+                            text: "Compression algorithm"
+                            color: page.textColor
+                            font.weight: Font.DemiBold
+                        }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            model: page.zramAlgorithmOptions()
+                            currentIndex: Math.max(0, model.indexOf(
+                                config.zramSettings.compression_algorithm || "auto"))
+                            onActivated: config.setZramAlgorithm(currentText)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Automatic preserves the kernel default. Explicit algorithms must be supported by the installed kernel."
+                            color: page.mutedColor
+                            font.pixelSize: 9
+                            wrapMode: Text.WordWrap
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Swap priority"
+                                color: page.textColor
+                            }
+                            SpinBox {
+                                from: -1
+                                to: 32767
+                                value: config.zramSettings.swap_priority !== undefined
+                                    ? Number(config.zramSettings.swap_priority) : 100
+                                editable: true
+                                onValueModified: config.setZramSwapPriority(value)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: zramStatsLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: zramStatsLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 9
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Live memory statistics"
+                            color: page.textColor
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                        }
+                        Button {
+                            text: "Refresh"
+                            enabled: config.ready && !config.applying
+                            onClicked: config.refreshZramInventory()
+                        }
+                    }
+
+                    Repeater {
+                        model: config.zramInventory.devices || []
+                        delegate: GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 18
+                            rowSpacing: 5
+
+                            Label { text: modelData.path; color: page.accentColor; font.weight: Font.DemiBold }
+                            Label { text: modelData.algorithm + " · " + (modelData.active_swap ? "Active" : "Inactive"); color: page.mutedColor }
+                            Label { text: "Virtual capacity"; color: page.mutedColor; font.pixelSize: 10 }
+                            Label { text: Math.round(modelData.capacity_mib) + " MiB"; color: page.textColor }
+                            Label { text: "Original data"; color: page.mutedColor; font.pixelSize: 10 }
+                            Label { text: Math.round(modelData.original_mib) + " MiB"; color: page.textColor }
+                            Label { text: "Compressed data"; color: page.mutedColor; font.pixelSize: 10 }
+                            Label { text: Math.round(modelData.compressed_mib) + " MiB"; color: page.textColor }
+                            Label { text: "Physical memory used"; color: page.mutedColor; font.pixelSize: 10 }
+                            Label { text: Math.round(modelData.physical_mib) + " MiB"; color: page.textColor }
+                            Label { text: "Memory saved"; color: page.mutedColor; font.pixelSize: 10 }
+                            Label { text: Math.round(modelData.saved_mib) + " MiB"; color: page.accentColor }
+                            Label { text: "Compression ratio"; color: page.mutedColor; font.pixelSize: 10 }
+                            Label { text: modelData.compression_ratio + "×"; color: page.textColor }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: (config.zramInventory.devices || []).length === 0
+                        text: config.zramEnabled
+                            ? "No active ZRAM device was found. The generator configuration will be applied during the next boot, or immediately when safe."
+                            : "ZRAM is disabled. Existing disk swap devices are left untouched."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.zramInventory.zswap_enabled === true
+                        text: "ZSWAP is enabled as well. N0ctOS will not disable it automatically."
+                        color: page.primaryColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: swapDevicesLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: swapDevicesLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 8
+
+                    Label {
+                        text: "Other swap devices"
+                        color: page.textColor
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+                    Repeater {
+                        model: (config.zramInventory.swap_devices || []).filter(function(item) { return !item.zram })
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.path
+                                color: page.textColor
+                            }
+                            Label {
+                                text: Math.round(modelData.used_mib) + " / " + Math.round(modelData.size_mib) + " MiB"
+                                color: page.mutedColor
+                                font.pixelSize: 10
+                            }
+                            Label {
+                                text: "Priority " + modelData.priority
+                                color: page.mutedColor
+                                font.pixelSize: 9
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: (config.zramInventory.swap_devices || []).filter(function(item) { return !item.zram }).length === 0
+                        text: "No persistent disk swap device is currently detected. Disk swap configuration is not changed by this page."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "ZRAM is volatile and cannot store hibernation images. Keep suitable persistent disk swap when hibernation is required."
+                        color: page.primaryColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
             }
         }
+    }
+
+    Timer {
+        interval: 7000
+        repeat: true
+        running: config.pageId === "swap" && config.mode === "modify" && config.ready
+        onTriggered: config.refreshZramInventory()
     }
 
     // ---------------------------------------------------------------------
@@ -1957,61 +2278,6 @@ N0ctUI.PageShell {
             width: sessionsScroll.availableWidth
             spacing: 14
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: sessionsIntro.implicitHeight + 30
-                radius: 14
-                color: page.surfaceColor
-                border.width: 1
-                border.color: page.borderColor
-
-                ColumnLayout {
-                    id: sessionsIntro
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 9
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Label {
-                                text: "Desktop sessions"
-                                color: page.textColor
-                                font.pixelSize: 18
-                                font.weight: Font.DemiBold
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: "Choose any combination of window managers and desktop environments. Login greeters are managed independently."
-                                color: page.mutedColor
-                                font.pixelSize: 11
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-
-                        ColumnLayout {
-                            spacing: 3
-                            Button {
-                                text: config.applying ? "Applying…" :
-                                    (config.sessionHasChanges ? "Apply changes" : "Applied")
-                                highlighted: true
-                                enabled: config.ready && !config.applying && config.sessionHasChanges
-                                onClicked: config.applySessionChanges()
-                            }
-                            Label {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: config.sessionHasChanges ? "Unapplied changes" : "Up to date"
-                                color: config.sessionHasChanges ? page.primaryColor : page.mutedColor
-                                font.pixelSize: 9
-                            }
-                        }
-                    }
-                }
-            }
 
             Rectangle {
                 Layout.fillWidth: true
@@ -2299,13 +2565,6 @@ N0ctUI.PageShell {
                 }
             }
 
-            Label {
-                Layout.fillWidth: true
-                text: config.statusMessage
-                color: config.ready ? page.accentColor : page.primaryColor
-                font.pixelSize: 10
-                wrapMode: Text.WordWrap
-            }
         }
     }
 
@@ -2319,6 +2578,7 @@ N0ctUI.PageShell {
             && config.pageId !== "environments"
             && config.pageId !== "power"
             && config.pageId !== "sessions"
+            && config.pageId !== "swap"
 
         Label {
             Layout.fillWidth: true

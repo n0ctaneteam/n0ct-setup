@@ -123,6 +123,16 @@ def validate_system_config(value: Any) -> dict:
     settings = _require_object(value.get("settings", {}), "system.json.settings")
     if "sessions" in settings:
         _validate_sessions_settings(settings["sessions"], "system.json.settings.sessions")
+    if "zram" in settings:
+        from .zram import normalize_zram_settings
+
+        saved_zram_settings = settings["zram"]
+        if isinstance(saved_zram_settings, dict) and "_apply_now" in saved_zram_settings:
+            raise ValueError("system.json.settings.zram must not contain transient _apply_now")
+        try:
+            normalize_zram_settings(settings["zram"])
+        except ValueError as error:
+            raise ValueError(f"system.json.settings.zram: {error}") from error
     _validate_xdg_defaults(
         settings.get("xdg_defaults", {}),
         "system.json.settings.xdg_defaults",
@@ -175,6 +185,17 @@ def validate_template(value: Any, catalog: dict = CONFIG) -> dict:
     system_settings = _require_object(system.get("settings", {}), "template.system.settings")
     if "sessions" in system_settings:
         _validate_sessions_settings(system_settings["sessions"], "template.system.settings.sessions")
+    if "zram" in system_settings:
+        from .zram import normalize_zram_settings
+
+        zram_settings = _require_object(system_settings["zram"], "template.system.settings.zram")
+        zram_apply_now = zram_settings.get("_apply_now", False)
+        if not isinstance(zram_apply_now, bool):
+            raise ValueError("template.system.settings.zram._apply_now must be a boolean")
+        try:
+            normalize_zram_settings(zram_settings)
+        except ValueError as error:
+            raise ValueError(f"template.system.settings.zram: {error}") from error
     # Resolve the requested set once without installed-state context. This
     # catches dependency cycles, conflicts between newly selected options,
     # and invalid single-selection domains during template validation.

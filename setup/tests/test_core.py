@@ -227,6 +227,47 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "home/runtime paths"):
             validate_system_config(value)
 
+    def test_accepts_zram_configuration_and_transient_apply_flag(self):
+        value = {
+            "schema_version": 1,
+            "system": {
+                "add": {"zram": ["enabled"]},
+                "settings": {
+                    "zram": {
+                        "preset": "recommended",
+                        "size_mode": "auto",
+                        "size_percent": 50,
+                        "size_mib": 4096,
+                        "compression_algorithm": "auto",
+                        "swap_priority": 100,
+                        "_apply_now": True,
+                    },
+                },
+            },
+            "preferences": {},
+        }
+        original = dict(value["system"]["settings"]["zram"])
+        validate_template(value)
+        self.assertEqual(value["system"]["settings"]["zram"], original)
+
+    def test_rejects_invalid_zram_preset(self):
+        value = {
+            "schema_version": 1,
+            "system": {"settings": {"zram": {"preset": "turbo"}}},
+            "preferences": {},
+        }
+        with self.assertRaisesRegex(ValueError, "preset"):
+            validate_template(value)
+
+    def test_saved_zram_settings_reject_transient_apply_flag(self):
+        value = empty_system_config()
+        value["settings"]["zram"] = {
+            "preset": "recommended",
+            "_apply_now": True,
+        }
+        with self.assertRaisesRegex(ValueError, "transient _apply_now"):
+            validate_system_config(value)
+
     def test_accepts_sessions_and_default_greeter_configuration(self):
         value = {
             "schema_version": 1,

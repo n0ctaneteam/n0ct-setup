@@ -18,6 +18,7 @@ from .inventory import (
     reconcile_installed_session_components,
 )
 from .power import apply_power_settings, detect_power
+from .zram import detect_zram
 from .paths import SCHEMA_DIR
 from .startup import run_startup
 from .store import ConfigStore
@@ -114,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
     create_user.add_argument("--json", action="store_true", required=True)
 
     detect = commands.add_parser("detect", help="inspect hardware or installed kernel state")
-    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "environments", "sessions", "power"), default="hardware")
+    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "environments", "sessions", "power", "zram"), default="hardware")
     detect.add_argument("--json", action="store_true", required=True)
 
     reconcile = commands.add_parser("reconcile", help="synchronize detected installed components into system.json")
@@ -210,8 +211,10 @@ def main(argv: list[str] | None = None) -> int:
                 result = detect_installed_environment_components()
             elif args.kind == "sessions":
                 result = detect_installed_session_components()
-            else:
+            elif args.kind == "power":
                 result = detect_power()
+            else:
+                result = detect_zram()
             _emit(result, True)
             return 0
         if args.command == "reconcile":

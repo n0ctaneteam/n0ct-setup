@@ -10,8 +10,26 @@ N0ctUI.PageShell {
     iconText: config.pageIcon
     progressVisible: config.applying || !config.ready
     progressText: config.statusMessage
+    statusVisible: true
+    actionVisible: config.pageId === "apps"
+    actionBusy: config.applying
+    actionText: config.applying
+        ? "Applying…"
+        : (config.preferencesHaveChanges ? "Apply changes" : "Applied")
+    actionEnabled: config.ready && !config.applying && config.preferencesHaveChanges
+    actionStatus: config.applying
+        ? config.statusMessage
+        : (config.pageId === "apps" && config.preferencesHaveChanges
+            ? "Unapplied changes"
+            : (localStatusMessage.length > 0 ? localStatusMessage : config.statusMessage))
+    errorText: config.errorMessage
+    onApplyRequested: {
+        if (config.pageId === "apps")
+            config.applyPreferences()
+    }
 
     property bool loadingAccountFields: false
+    property string localStatusMessage: ""
 
     function loadAccountFields() {
         loadingAccountFields = true
@@ -31,7 +49,7 @@ N0ctUI.PageShell {
 
     function queueNewAccount() {
         if (newPasswordField.text !== confirmPasswordField.text) {
-            pageStatus.text = "The passwords do not match."
+            page.localStatusMessage = "The passwords do not match."
             return
         }
         const queued = config.queueAccountCreation(
@@ -44,9 +62,9 @@ N0ctUI.PageShell {
         if (queued) {
             newPasswordField.text = ""
             confirmPasswordField.text = ""
-            pageStatus.text = config.statusMessage
+            page.localStatusMessage = config.statusMessage
         } else {
-            pageStatus.text = config.statusMessage
+            page.localStatusMessage = config.statusMessage
         }
     }
 
@@ -385,7 +403,7 @@ N0ctUI.PageShell {
                             enabled: !config.accountCreationPending && config.availableShells.length > 0
                             onClicked: {
                                 if (addPasswordField.text !== addConfirmPasswordField.text) {
-                                    pageStatus.text = "The passwords do not match."
+                                    page.localStatusMessage = "The passwords do not match."
                                     return
                                 }
                                 config.queueAccountCreation(
@@ -397,7 +415,7 @@ N0ctUI.PageShell {
                                 )
                                 addPasswordField.text = ""
                                 addConfirmPasswordField.text = ""
-                                pageStatus.text = config.statusMessage
+                                page.localStatusMessage = config.statusMessage
                             }
                         }
                     }
@@ -494,11 +512,6 @@ N0ctUI.PageShell {
                             font.pixelSize: 16
                             font.weight: Font.DemiBold
                         }
-                        Button {
-                            text: config.applying ? "Applying…" : "Apply"
-                            enabled: config.ready && !config.applying
-                            onClicked: config.applyPreferences()
-                        }
                     }
 
                     Label {
@@ -583,23 +596,6 @@ N0ctUI.PageShell {
                 }
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: pageStatus.implicitHeight + 26
-                radius: 11
-                color: "#191E31"
-                border.width: 1
-                border.color: page.borderColor
-                Label {
-                    id: pageStatus
-                    anchors.fill: parent
-                    anchors.margins: 13
-                    text: config.statusMessage
-                    color: config.ready ? page.accentColor : page.primaryColor
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 11
-                }
-            }
         }
     }
 
@@ -623,6 +619,7 @@ N0ctUI.PageShell {
     Connections {
         target: config
         function onSelectedAccountChanged() {
+            page.localStatusMessage = ""
             page.loadAccountFields()
         }
     }

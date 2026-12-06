@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "ZRAM generator — remove"
+  summary: "Remove systemd-zram-generator when ZRAM is disabled."
+  register: false
+packages:
+  remove:
+    - "zram-generator"

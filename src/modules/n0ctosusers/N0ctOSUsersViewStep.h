@@ -41,7 +41,9 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(bool canManageOthers READ canManageOthers NOTIFY accountsChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(bool applying READ applying NOTIFY applyingChanged)
+    Q_PROPERTY(bool preferencesHaveChanges READ preferencesHaveChanges NOTIFY preferenceRowsChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
+    Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
 
 public:
     explicit N0ctOSUsersViewStep(QObject* parent = nullptr);
@@ -76,7 +78,9 @@ public:
     QString installUsername() const { return m_installUsername; }
     bool ready() const { return m_ready; }
     bool applying() const { return m_applying; }
+    bool preferencesHaveChanges() const;
     QString statusMessage() const { return m_statusMessage; }
+    QString errorMessage() const { return m_errorMessage; }
 
     Q_INVOKABLE void selectAccount(int uid);
     Q_INVOKABLE void setDefaultApplication(const QString& mimeType, const QString& desktopId);
@@ -109,6 +113,7 @@ Q_SIGNALS:
     void readyChanged();
     void applyingChanged();
     void statusMessageChanged();
+    void errorMessageChanged();
 
 private:
     bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
@@ -117,6 +122,7 @@ private:
     void scanAvailableApplications();
     void rebuildPreferenceRows();
     void setStatus(const QString& message, bool ready);
+    void setErrorMessage(const QString& message);
 
     QString m_setupExecutable;
     QString m_appManagerCommand = QStringLiteral("shelly");
@@ -147,6 +153,7 @@ private:
     QByteArray m_preferencesOutput;
     QByteArray m_preferencesError;
     QString m_statusMessage;
+    QString m_errorMessage;
 };
 
 CALAMARES_PLUGIN_FACTORY_DECLARATION(N0ctOSUsersViewStepFactory)
