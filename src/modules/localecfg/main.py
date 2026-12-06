@@ -171,7 +171,7 @@ def _persist_locale_configuration(install_path, locale_conf):
     """Persist locale and timezone in the target N0ctOS system.json."""
     candidates = [
         Path("/usr/lib/n0ct-setup/python"),
-        Path(__file__).resolve().parents[2] / "setup",
+        Path(__file__).resolve().parents[3] / "setup",
     ]
     for candidate in candidates:
         if candidate.is_dir() and str(candidate) not in sys.path:
