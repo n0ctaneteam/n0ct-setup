@@ -1423,8 +1423,6 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
                 {QStringLiteral("profileId"), option.value(QStringLiteral("profile")).toString()},
                 {QStringLiteral("category"), option.value(QStringLiteral("category")).toString()},
                 {QStringLiteral("group"), option.value(QStringLiteral("group")).toString()},
-                {QStringLiteral("packages"), jsonStringList(option.value(QStringLiteral("packages")))},
-                {QStringLiteral("source"), option.value(QStringLiteral("source")).toString()},
                 {QStringLiteral("serviceUnit"), option.value(QStringLiteral("service_unit")).toString()},
                 {QStringLiteral("sharedId"), option.value(QStringLiteral("shared_id")).toString()},
                 {QStringLiteral("requires"), jsonStringList(option.value(QStringLiteral("requires")))},
