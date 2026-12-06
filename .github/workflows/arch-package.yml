@@ -102,8 +102,8 @@ jobs:
 
           # Attached scrollbars must be instantiated explicitly. Setting a
           # sub-property on a null ScrollBar attached object aborts QML creation.
-          if grep -Eq 'ScrollBar\\.(vertical|horizontal)\\.policy' "$settings_qml"; then
-            printf '%s\\n' 'Settings QML configures a nullable attached ScrollBar object.' >&2
+          if grep -Eq 'ScrollBar[.](vertical|horizontal)[.]policy' "$settings_qml"; then
+            printf '%s\n' 'Settings QML configures a nullable attached ScrollBar object.' >&2
             exit 1
           fi
           test "$(grep -Fc 'ScrollBar.vertical: ScrollBar {' "$settings_qml")" -eq 7
