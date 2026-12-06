@@ -159,6 +159,8 @@ N0ctUI.PageShell {
     function zramAlgorithmOptions() {
         var result = ["auto"]
         var supported = config.zramInventory.supported_algorithms || []
+        if (supported.length === 0)
+            supported = ["lz4", "zstd", "lzo", "lzo-rle"]
         for (var i = 0; i < supported.length; ++i) {
             if (result.indexOf(supported[i]) < 0)
                 result.push(supported[i])
@@ -1962,7 +1964,8 @@ N0ctUI.PageShell {
                         RadioButton {
                             Layout.fillWidth: true
                             text: "Low CPU"
-                            enabled: page.zramAlgorithmOptions().indexOf("lz4") >= 0
+                            enabled: (config.zramInventory.supported_algorithms || []).length === 0
+                                || page.zramAlgorithmOptions().indexOf("lz4") >= 0
                             checked: config.zramSettings.preset === "low_cpu"
                             ButtonGroup.group: zramPresetGroup
                             onToggled: if (checked) config.setZramPreset("low_cpu")
@@ -1970,7 +1973,8 @@ N0ctUI.PageShell {
                         RadioButton {
                             Layout.fillWidth: true
                             text: "More compression"
-                            enabled: page.zramAlgorithmOptions().indexOf("zstd") >= 0
+                            enabled: (config.zramInventory.supported_algorithms || []).length === 0
+                                || page.zramAlgorithmOptions().indexOf("zstd") >= 0
                             checked: config.zramSettings.preset === "more_compression"
                             ButtonGroup.group: zramPresetGroup
                             onToggled: if (checked) config.setZramPreset("more_compression")
