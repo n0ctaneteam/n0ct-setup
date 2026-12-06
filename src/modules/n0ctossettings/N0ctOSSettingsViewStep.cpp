@@ -283,183 +283,184 @@ N0ctOSSettingsViewStep::prettyName() const
 QString
 N0ctOSSettingsViewStep::prettyStatus() const
 {
-    if (m_pageId == QStringLiteral("drivers"))
-    {
-        if (!m_ready)
-        {
-            return tr("Hardware inventory could not be loaded.");
-        }
-        return tr("Hardware inventory loaded. Driver policy: %1. Driver packages still require reviewed N0ctOS patch mappings.")
-            .arg(m_hardwareMode == QStringLiteral("auto") ? tr("automatic recommendations") : tr("manual review"));
-    }
-    if (m_pageId == QStringLiteral("environments"))
-    {
-        if (!m_ready)
-        {
-            return tr("The N0ctOS environment catalogue could not be loaded.");
-        }
-        const int pending = environmentPendingCount();
-        return pending > 0
-            ? tr("%1 environment changes are waiting to be applied.")
-                  .arg(pending)
-            : tr("%1 curated environment profiles are available.")
-                  .arg(m_environmentProfileRows.size());
-    }
-    if (m_pageId == QStringLiteral("updates"))
-    {
-        if (!m_ready)
-        {
-            return tr("The N0ctOS catalogue could not be loaded.");
-        }
-        int optionCount = 0;
-        for (const QVariant& domainValue : m_domainRows)
-        {
-            const QVariantMap domain = domainValue.toMap();
-            if (domain.value(QStringLiteral("id")).toString() == QStringLiteral("automatic_updates"))
-            {
-                optionCount = domain.value(QStringLiteral("options")).toList().size();
-                break;
-            }
-        }
-        if (optionCount == 0)
-        {
-            return tr("No reviewed update policies are published in the current N0ctOS catalogue.");
-        }
-        return tr("%1 reviewed update policies are available.")
-            .arg(optionCount);
-    }
-    if (m_pageId != QStringLiteral("advanced"))
-    {
-        return tr("This settings page is not available yet.");
-    }
     if (!m_ready)
     {
-        return tr("N0ctOS system settings could not be loaded.");
+        return {};
     }
 
-    QStringList descriptions;
-    bool hasCatalogueChanges = false;
+    QStringList changes;
+    const auto appendSelectionDiff = [&changes](
+        const QString& label,
+        const QStringList& before,
+        const QStringList& after)
+    {
+        for (const QString& item : after)
+        {
+            if (!before.contains(item))
+            {
+                changes.append(QObject::tr("%1: add %2.")
+                    .arg(label.toHtmlEscaped(), humanize(item).toHtmlEscaped()));
+            }
+        }
+        for (const QString& item : before)
+        {
+            if (!after.contains(item))
+            {
+                changes.append(QObject::tr("%1: remove %2.")
+                    .arg(label.toHtmlEscaped(), humanize(item).toHtmlEscaped()));
+            }
+        }
+    };
+
+    if (m_pageId == QStringLiteral("drivers"))
+    {
+        // Hardware detection by itself is not a system change.
+        return {};
+    }
+
+    if (m_pageId == QStringLiteral("environments"))
+    {
+        const QStringList before = m_mode == QStringLiteral("install") && m_environmentApplyRequested
+            ? m_initialEnvironmentSelections
+            : m_originalSelections.value(QStringLiteral("environments"));
+        const QStringList after = m_mode == QStringLiteral("install") && m_environmentApplyRequested
+            ? m_environmentQueuedSelections
+            : m_selectedSelections.value(QStringLiteral("environments"));
+        appendSelectionDiff(tr("Environments"), before, after);
+        if (m_mode == QStringLiteral("install") && m_environmentApplyRequested
+            && m_environmentQueuedSettings != m_originalEnvironmentSettings)
+        {
+            changes.append(tr("Apply the selected environment configuration."));
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("updates"))
+    {
+        appendSelectionDiff(
+            tr("Automatic updates"),
+            m_originalSelections.value(QStringLiteral("automatic_updates")),
+            m_selectedSelections.value(QStringLiteral("automatic_updates")));
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("power"))
+    {
+        if (m_mode == QStringLiteral("install") && m_powerApplyRequested)
+        {
+            const QJsonObject system = m_powerQueuedTemplate.value(QStringLiteral("system")).toObject();
+            const QJsonObject power = system.value(QStringLiteral("settings")).toObject()
+                .value(QStringLiteral("power")).toObject();
+            const QString profile = power.value(QStringLiteral("profile")).toString();
+            if (!profile.isEmpty())
+            {
+                changes.append(tr("Set power profile to %1.").arg(humanize(profile).toHtmlEscaped()));
+            }
+            if (power.contains(QStringLiteral("battery_ranges"))
+                || power.contains(QStringLiteral("battery_conservation"))
+                || power.contains(QStringLiteral("cpu")))
+            {
+                changes.append(tr("Apply the selected battery and CPU power settings."));
+            }
+        }
+        else if (powerHasChanges())
+        {
+            const QString before = m_originalPowerSettings.value(QStringLiteral("profile")).toString();
+            const QString after = m_powerSettings.value(QStringLiteral("profile")).toString();
+            if (before != after && !after.isEmpty())
+            {
+                changes.append(tr("Change power profile from %1 to %2.")
+                    .arg(humanize(before).toHtmlEscaped(), humanize(after).toHtmlEscaped()));
+            }
+            if (m_originalPowerSettings.value(QStringLiteral("battery_ranges"))
+                    != m_powerSettings.value(QStringLiteral("battery_ranges"))
+                || m_originalPowerSettings.value(QStringLiteral("battery_conservation"))
+                    != m_powerSettings.value(QStringLiteral("battery_conservation"))
+                || m_originalPowerSettings.value(QStringLiteral("cpu"))
+                    != m_powerSettings.value(QStringLiteral("cpu")))
+            {
+                changes.append(tr("Update battery and CPU power settings."));
+            }
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("sessions"))
+    {
+        const QStringList domains{
+            QStringLiteral("window_managers"),
+            QStringLiteral("desktop_environments"),
+            QStringLiteral("greeters")
+        };
+        for (const QString& domain : domains)
+        {
+            const QStringList before = m_mode == QStringLiteral("install") && m_sessionsApplyRequested
+                ? m_originalSelections.value(domain)
+                : m_originalSelections.value(domain);
+            const QStringList after = m_mode == QStringLiteral("install") && m_sessionsApplyRequested
+                ? m_sessionsQueuedSelections.value(domain)
+                : m_selectedSelections.value(domain);
+            appendSelectionDiff(humanize(domain), before, after);
+        }
+
+        const QString queuedGreeter = m_mode == QStringLiteral("install") && m_sessionsApplyRequested
+            ? m_queuedDefaultGreeter
+            : m_defaultGreeter;
+        if (queuedGreeter != m_originalDefaultGreeter)
+        {
+            changes.append(queuedGreeter.isEmpty()
+                ? tr("Clear the default login greeter.")
+                : tr("Set %1 as the default login greeter.")
+                    .arg(humanize(queuedGreeter).toHtmlEscaped()));
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("swap"))
+    {
+        const bool queuedInstall = m_mode == QStringLiteral("install") && m_zramApplyRequested;
+        if (queuedInstall || zramHasChanges())
+        {
+            const bool enabled = queuedInstall
+                ? m_zramQueuedTemplate.value(QStringLiteral("system")).toObject()
+                    .value(QStringLiteral("add")).toObject()
+                    .value(QStringLiteral("zram")).toArray().contains(QStringLiteral("enabled"))
+                : zramEnabled();
+            changes.append(enabled ? tr("Enable ZRAM.") : tr("Disable ZRAM."));
+            const QString preset = m_zramSettings.value(QStringLiteral("preset")).toString();
+            if (!preset.isEmpty())
+            {
+                changes.append(tr("Use the %1 ZRAM preset.").arg(humanize(preset).toHtmlEscaped()));
+            }
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId != QStringLiteral("advanced"))
+    {
+        return {};
+    }
 
     for (const QVariant& domainValue : m_domainRows)
     {
         const QVariantMap domain = domainValue.toMap();
         const QString domainId = domain.value(QStringLiteral("id")).toString();
-        const QString domainLabel = domain.value(QStringLiteral("label")).toString();
-        const QStringList original = m_originalSelections.value(domainId);
-        const QStringList selected = m_selectedSelections.value(domainId);
-        for (const QString& option : selected)
+        if (domainId == QStringLiteral("environments")
+            || domainId == QStringLiteral("automatic_updates")
+            || domainId == QStringLiteral("zram")
+            || domainId == QStringLiteral("window_managers")
+            || domainId == QStringLiteral("desktop_environments")
+            || domainId == QStringLiteral("greeters"))
         {
-            if (!original.contains(option))
-            {
-                descriptions.append(tr("%1: enable %2.")
-                                        .arg(domainLabel.toHtmlEscaped(),
-                                             humanize(option).toHtmlEscaped()));
-                hasCatalogueChanges = true;
-            }
+            continue;
         }
-        for (const QString& option : original)
-        {
-            if (!selected.contains(option))
-            {
-                descriptions.append(tr("%1: disable %2.")
-                                        .arg(domainLabel.toHtmlEscaped(),
-                                             humanize(option).toHtmlEscaped()));
-                hasCatalogueChanges = true;
-            }
-        }
+        appendSelectionDiff(
+            domain.value(QStringLiteral("label")).toString(),
+            m_originalSelections.value(domainId),
+            m_selectedSelections.value(domainId));
     }
 
-    if (!hasCatalogueChanges)
-    {
-        descriptions.append(tr("No catalogue-backed component changes are selected."));
-    }
-
-    descriptions.append(tr("Configuration profile: %1.").arg(humanize(m_profile).toHtmlEscaped()));
-    descriptions.append(tr("Hardware driver mode: %1.").arg(humanize(m_hardwareMode).toHtmlEscaped()));
-
-    QStringList kernelAdds;
-    QStringList kernelRemoves;
-    for (const QString& kernel : m_selectedKernels)
-    {
-        if (!m_installedKernels.contains(kernel))
-        {
-            kernelAdds.append(humanize(kernel));
-        }
-    }
-    for (const QString& kernel : m_installedKernels)
-    {
-        if (!m_selectedKernels.contains(kernel))
-        {
-            kernelRemoves.append(humanize(kernel));
-        }
-    }
-    if (m_mode == QStringLiteral("install"))
-    {
-        descriptions.append(tr("Requested kernel profiles for the new system: %1.")
-                                .arg([&]() {
-                                    QStringList names;
-                                    for (const QString& kernel : m_selectedKernels)
-                                    {
-                                        names.append(humanize(kernel));
-                                    }
-                                    return names.join(QStringLiteral(", ")).toHtmlEscaped();
-                                }()));
-    }
-    else if (m_kernelInventoryLoaded)
-    {
-        if (!kernelAdds.isEmpty())
-        {
-            descriptions.append(tr("Add kernel profiles: %1.")
-                                    .arg(kernelAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
-        }
-        if (!kernelRemoves.isEmpty())
-        {
-            descriptions.append(tr("Remove kernel profiles: %1.")
-                                    .arg(kernelRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
-        }
-        if (kernelAdds.isEmpty() && kernelRemoves.isEmpty())
-        {
-            descriptions.append(tr("Keep the currently installed kernel selection."));
-        }
-    }
-    else
-    {
-        descriptions.append(tr(
-            "Installed kernel inventory is unavailable; no kernel package changes are inferred."));
-    }
-    QStringList headerAdds;
-    QStringList headerRemoves;
-    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded)
-    {
-        for (const QString& kernel : m_selectedHeaders)
-        {
-            if (!m_installedHeaders.contains(kernel))
-            {
-                headerAdds.append(humanize(kernel));
-            }
-        }
-        for (const QString& kernel : m_installedHeaders)
-        {
-            if (!m_selectedHeaders.contains(kernel))
-            {
-                headerRemoves.append(humanize(kernel));
-            }
-        }
-    }
-    if (!headerAdds.isEmpty())
-    {
-        descriptions.append(tr("Request kernel headers: %1.")
-                                .arg(headerAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
-    }
-    if (!headerRemoves.isEmpty())
-    {
-        descriptions.append(tr("Remove kernel headers: %1.")
-                                .arg(headerRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
-    }
-    descriptions.append(tr(
-        "Kernel package and header changes are saved as intent only until N0ctOS publishes matching kernel patch mappings."));
-
-    return descriptions.join(QStringLiteral("<br/>"));
+    return changes.join(QStringLiteral("<br/>"));
 }
 
 bool
