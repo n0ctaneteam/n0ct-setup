@@ -1437,9 +1437,14 @@ N0ctOSUsersViewStep::applyPendingChanges()
         emit pendingApplyFinished(true, tr("No application-default changes to apply."));
         return;
     }
-    if (!m_ready || m_applying)
+    if (m_applying)
     {
-        emit pendingApplyFinished(false, tr("The Apps page is not ready to apply changes."));
+        emit pendingApplyFinished(false, tr("The Apps page is already applying changes."));
+        return;
+    }
+    if (!m_ready)
+    {
+        emit pendingApplyFinished(true, tr("No application-default changes have been loaded."));
         return;
     }
 
