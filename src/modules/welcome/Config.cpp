@@ -56,6 +56,7 @@ Config::Config( QObject* parent )
                 continue;
             }
 
+            bool foundId = false;
             while ( !productRelease.atEnd() )
             {
                 const QByteArray line = productRelease.readLine().trimmed();
@@ -84,11 +85,13 @@ Config::Config( QObject* parent )
                 }
 
                 m_installAgainAvailable = value.toLower() == "n0ctos";
+                foundId = true;
                 break;
             }
 
-            // A product release file has priority over the generic base ID.
-            if ( !productRelease.atEnd() || m_installAgainAvailable )
+            // The first readable release file that declares ID wins, even
+            // when its ID is not n0ctos (for example, the live ISO).
+            if ( foundId )
             {
                 break;
             }
