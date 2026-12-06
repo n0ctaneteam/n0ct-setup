@@ -24,6 +24,7 @@
 #include "utils/Variant.h"
 
 #include <QFutureWatcher>
+#include <QDebug>
 #include <QCoreApplication>
 #include <QFile>
 #include <QProcess>
@@ -51,9 +52,12 @@ Config::Config( QObject* parent )
                 if ( line.startsWith( "ID=" ) )
                 {
                     QByteArray value = line.mid( 3 ).trimmed();
-                    if ( value.size() >= 2
-                         && ( ( value.startsWith( '"' ) && value.endsWith( '"' ) )
-                              || ( value.startsWith( '\\'' ) && value.endsWith( '\\'' ) ) ) )
+                    const bool doubleQuoted = value.size() >= 2
+                        && value.startsWith( '"' ) && value.endsWith( '"' );
+                    const bool singleQuoted = value.size() >= 2
+                        && value.startsWith( QLatin1Char( 0x27 ) )
+                        && value.endsWith( QLatin1Char( 0x27 ) );
+                    if ( doubleQuoted || singleQuoted )
                     {
                         value = value.mid( 1, value.size() - 2 );
                     }
