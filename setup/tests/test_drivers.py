@@ -85,10 +85,10 @@ class DriverProfileTests(unittest.TestCase):
         nvidia = by_id["gpu-0000:01:00.0"]
         self.assertEqual(
             [item["id"] for item in nvidia["options"]],
-            ["nvidia-open", "nvidia-proprietary"],
+            ["nvidia-open"],
         )
         self.assertEqual(nvidia["selectedId"], "nvidia-open")
-        self.assertEqual(nvidia["recommendedId"], "")
+        self.assertEqual(nvidia["recommendedId"], "nvidia-open")
         self.assertTrue(nvidia["updatesAvailable"])
         self.assertEqual(nvidia["updatePackages"], ["nvidia-utils"])
 
@@ -97,25 +97,39 @@ class DriverProfileTests(unittest.TestCase):
         self.assertIn("display-card0-eDP-1", by_id)
         self.assertIn("bluetooth-hci0", by_id)
 
-    def test_switching_nvidia_profiles_resolves_patch_files_not_package_lists(self):
+    def test_installed_driver_selection_is_persisted_without_reinstalling(self):
         card_id = "gpu-0000:01:00.0"
-        hardware = _hardware()
         patches, final = driver_patch_changes(
-            {card_id: "nvidia-proprietary"},
-            {"drivers": {card_id: "nvidia-open"}},
-            hardware,
+            {card_id: "nvidia-open"},
+            {},
+            _hardware(),
             {"nvidia-open-dkms", "nvidia-utils"},
             PATCH_ROOT,
         )
+        self.assertEqual(patches, [])
+        self.assertEqual(final[card_id], "nvidia-open")
 
-        self.assertEqual(
-            patches,
-            [
-                "drivers/gpu/nvidia-open.remove.yaml",
-                "drivers/gpu/nvidia-proprietary.add.yaml",
-            ],
+    def test_legacy_nvidia_gpu_gets_no_incompatible_open_driver_option(self):
+        cards = detect_driver_cards(
+            _hardware("GeForce GTX 1060"),
+            runner=_package_runner,
+            patches_dir=PATCH_ROOT,
         )
-        self.assertEqual(final[card_id], "nvidia-proprietary")
+        nvidia = next(card for card in cards if card["id"] == "gpu-0000:01:00.0")
+        self.assertEqual(nvidia["nvidiaGeneration"], "legacy")
+        self.assertEqual(nvidia["options"], [])
+        self.assertTrue(nvidia["issue"])
+        self.assertIn("Legacy NVIDIA GPU", nvidia["issueText"])
+
+    def test_nvidia_open_profile_is_rejected_for_legacy_gpu(self):
+        with self.assertRaisesRegex(ValueError, "not compatible"):
+            driver_patch_changes(
+                {"gpu-0000:01:00.0": "nvidia-open"},
+                {},
+                _hardware("GeForce GTX 1060"),
+                set(),
+                PATCH_ROOT,
+            )
 
     def test_incompatible_driver_profile_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "not compatible"):
