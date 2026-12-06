@@ -907,7 +907,28 @@ CONFIG = {
         "applications": {"scope": "system", "selection": "multiple", "advanced": False, "options": {}},
         "power_profiles": {"scope": "system", "selection": "single", "advanced": False, "options": {}},
         "automatic_updates": {"scope": "system", "selection": "single", "advanced": False, "options": {}},
-        "zram": {"scope": "system", "selection": "single", "advanced": False, "options": {}},
+        "zram": {
+            "scope": "system",
+            "selection": "single",
+            "advanced": False,
+            "default": "enabled",
+            "label": "ZRAM",
+            "description": "Compressed-memory swap backed by systemd-zram-generator.",
+            "options": {
+                "enabled": {
+                    "label": "Enable ZRAM",
+                    "description": "Install systemd-zram-generator and configure a compressed-memory swap device.",
+                    "packages": ["zram-generator"],
+                    "source": "pacman",
+                    "requires": [],
+                    "conflicts": [],
+                    "patches": {
+                        "add": ["zram/zram-generator.add.yaml"],
+                        "remove": ["zram/zram-generator.remove.yaml"],
+                    },
+                },
+            },
+        },
         "hardware": {
             "scope": "system", "selection": "automatic-or-manual",
             "advanced": True, "default": "auto", "options": {},
