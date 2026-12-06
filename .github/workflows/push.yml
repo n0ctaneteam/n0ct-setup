@@ -48,3 +48,13 @@ jobs:
       - name: "build"
         shell: bash
         run: ./ci/build.sh
+      - name: "run settings QML runtime smoke test"
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_binary="$BUILDDIR/n0ctossettings_qml_smoke"
+          test -f "$source_binary"
+          cp "$source_binary" /tmp/n0ctossettings_qml_smoke
+          chmod 0755 /tmp/n0ctossettings_qml_smoke
+          QT_QPA_PLATFORM=offscreen /tmp/n0ctossettings_qml_smoke
+
