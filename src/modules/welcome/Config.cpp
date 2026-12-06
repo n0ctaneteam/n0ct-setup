@@ -24,6 +24,11 @@
 #include "utils/Variant.h"
 
 #include <QFutureWatcher>
+#include <QCoreApplication>
+#include <QFile>
+#include <QProcess>
+
+#include <unistd.h>
 
 Config::Config( QObject* parent )
     : QObject( parent )
@@ -33,9 +38,56 @@ Config::Config( QObject* parent )
 {
     initLanguages();
 
+    // The privileged UI is used for administrator Modify mode on an installed
+    // N0ctOS system. Only that session can offer the fresh-install relaunch.
+    if ( ::geteuid() == 0 )
+    {
+        QFile productRelease( QStringLiteral( "/usr/share/N0ctOS/os-release" ) );
+        if ( productRelease.open( QIODevice::ReadOnly | QIODevice::Text ) )
+        {
+            while ( !productRelease.atEnd() )
+            {
+                const QByteArray line = productRelease.readLine().trimmed();
+                if ( line.startsWith( "ID=" ) )
+                {
+                    QByteArray value = line.mid( 3 ).trimmed();
+                    if ( value.size() >= 2
+                         && ( ( value.startsWith( '"' ) && value.endsWith( '"' ) )
+                              || ( value.startsWith( '\\'' ) && value.endsWith( '\\'' ) ) ) )
+                    {
+                        value = value.mid( 1, value.size() - 2 );
+                    }
+                    m_installAgainAvailable = value.toLower() == "n0ctos";
+                    break;
+                }
+            }
+        }
+    }
+
     CALAMARES_RETRANSLATE_SLOT( &Config::retranslate );
     // But also when the requirements model changes, update the messages
     connect( requirementsModel(), &Calamares::RequirementsModel::progressMessageChanged, this, &Config::retranslate );
+}
+
+void
+Config::launchInstallAgain()
+{
+    if ( !m_installAgainAvailable )
+    {
+        return;
+    }
+
+    const bool started = QProcess::startDetached(
+        QCoreApplication::applicationFilePath(),
+        { QStringLiteral( "--install-again" ) } );
+    if ( started )
+    {
+        QCoreApplication::quit();
+    }
+    else
+    {
+        qWarning() << "Could not launch the N0ctOS fresh-install profile.";
+    }
 }
 
 void
