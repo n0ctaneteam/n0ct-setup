@@ -157,6 +157,60 @@ class ZramEnginePersistenceTests(unittest.TestCase):
         self.assertEqual(result["zram_runtime"]["reason"], "deferred")
 
 
+class ZramEnginePersistenceTests(unittest.TestCase):
+    def test_addition_persists_zram_settings_and_consumes_runtime_flag(self):
+        class Store:
+            def __init__(self):
+                self.value = empty_system_config()
+
+            def load_system(self):
+                return self.value, True
+
+            def save_system(self, value):
+                self.value = value
+
+        store = Store()
+        template = {
+            "schema_version": 1,
+            "system": {
+                "add": {"zram": ["enabled"]},
+                "settings": {
+                    "zram": {
+                        "preset": "recommended",
+                        "size_mode": "auto",
+                        "size_percent": 50,
+                        "size_mib": 4096,
+                        "compression_algorithm": "auto",
+                        "swap_priority": 100,
+                        "_apply_now": True,
+                    }
+                },
+            },
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.dispatch_explicit_batch"
+        ), patch(
+            "n0ct_setup.engine.apply_zram_settings",
+            return_value={
+                "configured": True,
+                "runtime_applied": False,
+                "reboot_required": True,
+                "reason": "deferred",
+            },
+        ) as apply_runtime:
+            result = apply_template(template, store=store)
+
+        persisted = store.value["settings"]["zram"]
+        self.assertNotIn("_apply_now", persisted)
+        self.assertEqual(persisted["preset"], "recommended")
+        self.assertEqual(store.value["installed"]["zram"], ["enabled"])
+        self.assertTrue(apply_runtime.call_args.kwargs["enabled"])
+        self.assertTrue(apply_runtime.call_args.kwargs["apply_now"])
+        self.assertNotIn("_apply_now", result["system_settings"]["zram"])
+        self.assertEqual(result["zram_runtime"]["reason"], "deferred")
+
+
 class ZramApplyTests(unittest.TestCase):
     def test_deferred_apply_writes_config_without_touching_systemd(self):
         with tempfile.TemporaryDirectory() as temporary:
