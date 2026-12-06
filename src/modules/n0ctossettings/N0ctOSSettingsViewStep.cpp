@@ -682,7 +682,8 @@ N0ctOSSettingsViewStep::loadPageData()
 
     if (m_pageId == QStringLiteral("advanced")
         || m_pageId == QStringLiteral("updates")
-        || m_pageId == QStringLiteral("environments"))
+        || m_pageId == QStringLiteral("environments")
+        || m_pageId == QStringLiteral("sessions"))
     {
         loadBackendData();
     }
@@ -912,7 +913,9 @@ N0ctOSSettingsViewStep::loadBackendData()
 
         const QString domainId = m_pageId == QStringLiteral("updates")
             ? QStringLiteral("automatic_updates")
-            : QStringLiteral("environments");
+            : (m_pageId == QStringLiteral("environments")
+                ? QStringLiteral("environments")
+                : QStringLiteral("sessions"));
         int optionCount = 0;
         for (const QVariant& domainValue : m_domainRows)
         {
@@ -929,6 +932,24 @@ N0ctOSSettingsViewStep::loadBackendData()
             setStatus(
                 tr("Loaded %1 environment profiles. Select components and settings, then use Apply to reconcile the system.")
                     .arg(m_environmentProfileRows.size()),
+                true);
+        }
+        else if (m_pageId == QStringLiteral("sessions"))
+        {
+            int sessionOptions = 0;
+            for (const QVariant& value : m_domainRows)
+            {
+                const QString id = value.toMap().value(QStringLiteral("id")).toString();
+                if (id == QStringLiteral("window_managers")
+                    || id == QStringLiteral("desktop_environments")
+                    || id == QStringLiteral("greeters"))
+                {
+                    sessionOptions += value.toMap().value(QStringLiteral("options")).toList().size();
+                }
+            }
+            setStatus(
+                tr("Loaded %1 session and greeter options. Select the components you want and apply changes.")
+                    .arg(sessionOptions),
                 true);
         }
         else if (optionCount == 0)
@@ -969,7 +990,9 @@ N0ctOSSettingsViewStep::loadBackendData()
                     }
 
                     loadInstalledState(status);
-                    if (m_pageId != QStringLiteral("environments") || environmentReconciled)
+                    if ((m_pageId != QStringLiteral("environments")
+                         && m_pageId != QStringLiteral("sessions"))
+                        || environmentReconciled)
                     {
                         finishPage();
                         return;
@@ -977,33 +1000,69 @@ N0ctOSSettingsViewStep::loadBackendData()
 
                     if (!reconcileError.isEmpty())
                     {
-                        cWarning() << "Could not reconcile installed environment ownership:" << reconcileError;
+                        cWarning() << "Could not reconcile installed component ownership:" << reconcileError;
                     }
 
-                    // Read-only fallback keeps the current UI useful when the
-                    // package database is unavailable or reconciliation is denied.
+                    // Read-only fallback keeps the model useful when persistent
+                    // reconciliation is unavailable or denied.
+                    const QString inventoryKind = m_pageId == QStringLiteral("sessions")
+                        ? QStringLiteral("sessions")
+                        : QStringLiteral("environments");
                     runJsonCommandAsync(
-                        {QStringLiteral("detect"), QStringLiteral("environments"), QStringLiteral("--json")},
-                        [this, finishPage](bool inventoryOk, QJsonObject physicalInventory, const QString& inventoryError)
+                        {QStringLiteral("detect"), inventoryKind, QStringLiteral("--json")},
+                        [this, finishPage, inventoryKind](
+                            bool inventoryOk, QJsonObject physicalInventory, const QString& inventoryError)
                         {
                             if (inventoryOk && physicalInventory.value(QStringLiteral("available")).toBool())
                             {
-                                QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
-                                for (const QString& component : jsonStringList(
-                                         physicalInventory.value(QStringLiteral("components"))))
+                                if (inventoryKind == QStringLiteral("environments"))
                                 {
-                                    if (!installed.contains(component))
+                                    QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
+                                    for (const QString& component : jsonStringList(
+                                             physicalInventory.value(QStringLiteral("components"))))
                                     {
-                                        installed.append(component);
+                                        if (!installed.contains(component))
+                                        {
+                                            installed.append(component);
+                                        }
+                                    }
+                                    m_originalSelections.insert(QStringLiteral("environments"), installed);
+                                    m_selectedSelections.insert(QStringLiteral("environments"), installed);
+                                }
+                                else
+                                {
+                                    const QJsonObject components = physicalInventory.value(
+                                        QStringLiteral("components")).toObject();
+                                    for (const QString& domain : {
+                                             QStringLiteral("window_managers"),
+                                             QStringLiteral("desktop_environments"),
+                                             QStringLiteral("greeters")})
+                                    {
+                                        QStringList installed = m_originalSelections.value(domain);
+                                        for (const QString& component : jsonStringList(components.value(domain)))
+                                        {
+                                            if (!installed.contains(component))
+                                            {
+                                                installed.append(component);
+                                            }
+                                        }
+                                        m_originalSelections.insert(domain, installed);
+                                        m_selectedSelections.insert(domain, installed);
+                                    }
+                                    const QString detectedDefault = physicalInventory.value(
+                                        QStringLiteral("default_greeter")).toString();
+                                    if (!detectedDefault.isEmpty())
+                                    {
+                                        m_defaultGreeter = detectedDefault;
+                                        m_originalDefaultGreeter = detectedDefault;
                                     }
                                 }
-                                m_originalSelections.insert(QStringLiteral("environments"), installed);
-                                m_selectedSelections.insert(QStringLiteral("environments"), installed);
                                 emit settingsChanged();
                             }
                             else if (!inventoryError.isEmpty())
                             {
-                                cWarning() << "Could not detect installed environment packages:" << inventoryError;
+                                cWarning() << "Could not detect installed session/environment packages:"
+                                           << inventoryError;
                             }
 
                             finishPage();
@@ -1011,20 +1070,24 @@ N0ctOSSettingsViewStep::loadBackendData()
                 });
         };
 
-        if (m_pageId != QStringLiteral("environments"))
+        if (m_pageId != QStringLiteral("environments")
+            && m_pageId != QStringLiteral("sessions"))
         {
             loadStoredState(false, QString{});
             return;
         }
 
+        const QString inventoryKind = m_pageId == QStringLiteral("sessions")
+            ? QStringLiteral("sessions")
+            : QStringLiteral("environments");
         runJsonCommandAsync(
-            {QStringLiteral("reconcile"), QStringLiteral("environments"), QStringLiteral("--json")},
+            {QStringLiteral("reconcile"), inventoryKind, QStringLiteral("--json")},
             [loadStoredState](bool success, QJsonObject result, const QString& error)
             {
                 const bool reconciled = success && result.value(QStringLiteral("available")).toBool();
                 loadStoredState(
                     reconciled,
-                    success ? QStringLiteral("environment package inventory was unavailable") : error);
+                    success ? QStringLiteral("package inventory was unavailable") : error);
             });
     };
 
