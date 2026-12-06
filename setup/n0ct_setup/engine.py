@@ -92,7 +92,7 @@ def apply_template(
     }
 
     if requested_environment_removes:
-        inventory = detect_installed_environment_components()
+        inventory = detect_installed_environment_components(**({"patches_dir": patches_dir} if patches_dir is not None else {}))
         if inventory.get("available"):
             # Include manually installed packages only as a removal baseline.
             # Additions remain explicit so their ownership is recorded even if
@@ -103,7 +103,7 @@ def apply_template(
             installed_for_plan["environments"] = sorted(current)
 
     if has_session_state_changes:
-        session_inventory = detect_installed_session_components()
+        session_inventory = detect_installed_session_components(**({"patches_dir": patches_dir} if patches_dir is not None else {}))
         if session_inventory.get("available"):
             for domain in session_domains:
                 # Treat physically installed sessions as a removal baseline,
