@@ -137,6 +137,14 @@ class ZramEnginePersistenceTests(unittest.TestCase):
                 self.value = value
 
         store = Store()
+        operations = []
+        original_save_system = store.save_system
+
+        def save_system(value):
+            operations.append("save_system")
+            original_save_system(value)
+
+        store.save_system = save_system
         template = {
             "schema_version": 1,
             "system": {
@@ -159,15 +167,19 @@ class ZramEnginePersistenceTests(unittest.TestCase):
             "n0ct_setup.engine.dispatch_explicit_batch"
         ), patch(
             "n0ct_setup.engine.apply_zram_settings",
-            return_value={
-                "configured": True,
-                "runtime_applied": False,
-                "reboot_required": True,
-                "reason": "deferred",
-            },
+            side_effect=lambda *args, **kwargs: (
+                operations.append("apply_zram"),
+                {
+                    "configured": True,
+                    "runtime_applied": False,
+                    "reboot_required": True,
+                    "reason": "deferred",
+                },
+            )[1],
         ) as apply_runtime:
             result = apply_template(template, store=store)
 
+        self.assertLess(operations.index("apply_zram"), operations.index("save_system"))
         persisted = store.value["settings"]["zram"]
         self.assertNotIn("_apply_now", persisted)
         self.assertEqual(persisted["preset"], "recommended")
