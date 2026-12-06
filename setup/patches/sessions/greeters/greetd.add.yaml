@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "greetd with tuigreet — add"
+  summary: "Install greetd with tuigreet through the N0ctOS session manager."
+  register: false
+packages:
+  add:
+    - "greetd"
+    - "greetd-tuigreet"
