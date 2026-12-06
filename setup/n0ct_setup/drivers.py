@@ -164,11 +164,12 @@ def detect_driver_cards(
             state = f"Running · {driver}" if driver else "No kernel driver bound"
 
         issue = (
-            category == "gpu" and bool(vendor_id == "0x10de" and not active)
-        ) or (category == "gpu" and not driver)
+            (category == "gpu" and vendor_id == "0x10de" and not active)
+            or (category in {"gpu", "network", "audio"} and not driver)
+        )
         issue_text = (
-            "NVIDIA driver choice needs review" if vendor_id == "0x10de" and not active
-            else "No kernel driver is currently bound" if category == "gpu" and not driver
+            "NVIDIA driver choice needs review" if category == "gpu" and vendor_id == "0x10de" and not active
+            else "No kernel driver is currently bound" if category in {"gpu", "network", "audio"} and not driver
             else ""
         )
         return {
