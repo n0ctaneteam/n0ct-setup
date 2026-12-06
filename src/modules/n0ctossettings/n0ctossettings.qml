@@ -691,6 +691,14 @@ N0ctUI.PageShell {
                     elide: Text.ElideRight
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    visible: modelData.canChoose && driverChoice.currentIndex < 0
+                    text: "Choose a compatible driver"
+                    color: page.mutedColor
+                    font.pixelSize: 10
+                }
+
                 ComboBox {
                     id: driverChoice
                     Layout.fillWidth: true
@@ -702,7 +710,6 @@ N0ctUI.PageShell {
                         modelData.options || [],
                         modelData.selectedId || "",
                         modelData.recommendedId || "")
-                    displayText: currentIndex < 0 ? "Choose compatible driver" : currentText
                     enabled: modelData.canChoose && (modelData.options || []).length > 1
                         && !config.applying
                 }
@@ -721,8 +728,8 @@ N0ctUI.PageShell {
                     Button {
                         Layout.fillWidth: true
                         text: "Disable"
-                        visible: modelData.canDisable
-                        enabled: config.mode === "modify" && config.ready
+                        visible: modelData.canDisable && config.mode === "modify"
+                        enabled: config.ready
                         onClicked: page.requestDriverChange(modelData, "disabled")
                     }
                     Button {
