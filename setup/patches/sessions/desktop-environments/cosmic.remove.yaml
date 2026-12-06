@@ -1,0 +1,19 @@
+meta:
+  scope: system
+  name: "COSMIC desktop — remove"
+  summary: "Remove COSMIC desktop through the N0ctOS session manager."
+  register: false
+packages:
+  remove:
+    - "cosmic-session"
+    - "cosmic-comp"
+    - "cosmic-panel"
+    - "cosmic-settings"
+    - "cosmic-files"
+    - "cosmic-launcher"
+    - "cosmic-bg"
+    - "cosmic-applets"
+    - "cosmic-idle"
+    - "cosmic-workspaces"
+    - "cosmic-icon-theme"
+    - "xdg-desktop-portal-cosmic"
