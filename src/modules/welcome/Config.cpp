@@ -99,6 +99,10 @@ Config::Config( QObject* parent )
         }
     }
 
+    qInfo().noquote() << "Welcome module: Install Again action"
+                      << ( m_installAgainAvailable ? "available" : "hidden" )
+                      << "(requires product ID=n0ctos).";
+
     CALAMARES_RETRANSLATE_SLOT( &Config::retranslate );
     // But also when the requirements model changes, update the messages
     connect( requirementsModel(), &Calamares::RequirementsModel::progressMessageChanged, this, &Config::retranslate );

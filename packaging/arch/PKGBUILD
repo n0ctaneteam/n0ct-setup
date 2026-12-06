@@ -1,7 +1,7 @@
 # Maintainer: N0ctane._.Dev <n0ctanedev@gmail.com>
 pkgname=n0ct-setup
 pkgver=0.2.0
-pkgrel=1
+pkgrel=2
 pkgdesc="N0ctOS graphical installer/configurator and configuration backend"
 arch=('x86_64')
 url="https://github.com/n0ctaneteam/n0ct-setup"
