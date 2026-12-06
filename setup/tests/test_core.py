@@ -1086,7 +1086,7 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
             }
 
             def runner(command, **kwargs):
-                return SimpleNamespace(returncode=0, stdout="steam\\nlutris\\n", stderr="")
+                return SimpleNamespace(returncode=0, stdout="steam\nlutris\n", stderr="")
 
             with patch("n0ct_setup.inventory.require_administrator_caller"):
                 result = reconcile_installed_environment_components(
