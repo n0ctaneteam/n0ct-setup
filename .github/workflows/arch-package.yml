@@ -89,7 +89,7 @@ jobs:
 
           # No custom page may configure a nullable attached scrollbar sub-property.
           if grep -REn --include='*.qml' 'ScrollBar[.](vertical|horizontal)[.]policy' src/modules src/calamares; then
-            printf '%s\\n' 'A custom QML page still configures a nullable attached ScrollBar object.' >&2
+            printf '%s\n' 'A custom QML page still configures a nullable attached ScrollBar object.' >&2
             exit 1
           fi
           grep -Fq 'ScrollBar.vertical: ScrollBar {' "$sidebar_qml"
