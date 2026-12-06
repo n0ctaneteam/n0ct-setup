@@ -10,7 +10,12 @@ from n0ct_setup.engine import apply_template
 from n0ct_setup.resolver import resolve_selections
 from n0ct_setup.startup import run_startup
 from n0ct_setup.hardware import detect_hardware
-from n0ct_setup.inventory import reconcile_installed_environment_components
+from n0ct_setup.inventory import (
+    detect_installed_session_components,
+    reconcile_installed_environment_components,
+    reconcile_installed_session_components,
+)
+from n0ct_setup.sessions import set_default_greeter
 from n0ct_setup.kernels import detect_kernels, resolve_kernel_selection
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
@@ -76,6 +81,83 @@ class CatalogTests(unittest.TestCase):
             self.assertNotIn(excluded, domains)
 
 
+class SessionCatalogAndServiceTests(unittest.TestCase):
+    def test_catalog_contains_only_the_requested_starter_session_choices(self):
+        domains = export_catalog()["domains"]
+        self.assertEqual(list(domains["window_managers"]["options"]), ["hyprland"])
+        self.assertEqual(set(domains["desktop_environments"]["options"]), {"gnome", "cosmic"})
+        self.assertEqual(set(domains["greeters"]["options"]), {"sddm", "gdm", "greetd"})
+        self.assertEqual(
+            domains["greeters"]["options"]["greetd"]["packages"],
+            ["greetd", "greetd-tuigreet"],
+        )
+
+    def test_detects_installed_sessions_and_default_greeter(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            unit_dir = root / "usr/lib/systemd/system"
+            unit_dir.mkdir(parents=True)
+            (unit_dir / "sddm.service").write_text("[Unit]\\n")
+            alias = root / "etc/systemd/system/display-manager.service"
+            alias.parent.mkdir(parents=True)
+            alias.symlink_to("/usr/lib/systemd/system/sddm.service")
+
+            packages = [
+                "hyprland",
+                "gnome-shell",
+                "gnome-session",
+                "gnome-settings-daemon",
+                "gnome-control-center",
+                "nautilus",
+                "gnome-keyring",
+                "sddm",
+            ]
+            runner = lambda *args, **kwargs: SimpleNamespace(
+                returncode=0, stdout="\\n".join(packages) + "\\n", stderr=""
+            )
+            detected = detect_installed_session_components(
+                runner=runner,
+                system_root=root,
+            )
+
+        self.assertTrue(detected["available"])
+        self.assertEqual(detected["components"]["window_managers"], ["hyprland"])
+        self.assertEqual(detected["components"]["desktop_environments"], ["gnome"])
+        self.assertEqual(detected["components"]["greeters"], ["sddm"])
+        self.assertEqual(detected["default_greeter"], "sddm")
+
+    def test_default_greeter_updates_alias_without_starting_display_manager(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            units = root / "usr/lib/systemd/system"
+            units.mkdir(parents=True)
+            (units / "gdm.service").write_text("[Unit]\\n")
+            runner = unittest.mock.Mock(
+                return_value=SimpleNamespace(returncode=0, stdout="", stderr="")
+            )
+
+            changed = set_default_greeter("gdm", system_root=root, runner=runner)
+            alias = root / "etc/systemd/system/display-manager.service"
+
+            self.assertTrue(changed)
+            self.assertEqual(alias.readlink().as_posix(), "/usr/lib/systemd/system/gdm.service")
+            runner.assert_called_once()
+            self.assertEqual(runner.call_args.args[0], ["systemctl", "daemon-reload"])
+
+            set_default_greeter("", system_root=root, runner=runner)
+            self.assertFalse(alias.is_symlink())
+            self.assertEqual(runner.call_count, 2)
+
+    def test_default_greeter_rejects_missing_unit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(RuntimeError, "is not installed"):
+                set_default_greeter("sddm", system_root=Path(temporary), target_system=True)
+
+    def test_default_greeter_rejects_unknown_id(self):
+        with self.assertRaisesRegex(ValueError, "unsupported default greeter"):
+            set_default_greeter("lightdm", target_system=True)
+
+
 class ValidationTests(unittest.TestCase):
     def test_empty_system_configuration_is_valid(self):
         self.assertEqual(validate_system_config(empty_system_config())["schema_version"], 1)
@@ -116,6 +198,27 @@ class ValidationTests(unittest.TestCase):
         value = empty_system_config()
         value["settings"]["cache_path"] = "/home/someone/.cache"
         with self.assertRaisesRegex(ValueError, "home/runtime paths"):
+            validate_system_config(value)
+
+    def test_accepts_sessions_and_default_greeter_configuration(self):
+        value = {
+            "schema_version": 1,
+            "system": {
+                "add": {
+                    "window_managers": ["hyprland"],
+                    "desktop_environments": ["gnome"],
+                    "greeters": ["greetd"],
+                },
+                "settings": {"sessions": {"default_greeter": "greetd"}},
+            },
+            "preferences": {},
+        }
+        self.assertEqual(validate_template(value)["system"]["settings"]["sessions"]["default_greeter"], "greetd")
+
+    def test_rejects_unknown_default_greeter(self):
+        value = empty_system_config()
+        value["settings"]["sessions"] = {"default_greeter": "lightdm"}
+        with self.assertRaisesRegex(ValueError, "default_greeter"):
             validate_system_config(value)
 
     def test_rejects_unknown_domain_selection(self):
