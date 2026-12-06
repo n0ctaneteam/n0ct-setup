@@ -381,6 +381,8 @@ def driver_patch_changes(
                         break
 
         if previous_id == profile_id:
+            if profile_id != "disabled":
+                final[card_id] = profile_id
             continue
 
         previous = profile_map.get(previous_id)
