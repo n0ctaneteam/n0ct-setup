@@ -303,9 +303,37 @@ def apply_zram_settings(
         }
 
     if not enabled:
-        # There is no active ZRAM swap device to disturb.
-        command = ["systemctl", "daemon-reload"]
-        result = runner(command, check=False, capture_output=True, text=True, timeout=30)
+        # Do not stop a unit while it is still backed by an active swap entry.
+        # When /proc/swaps is clear, stop the generated unit only if systemd
+        # reports it active, then reload the generator configuration.
+        try:
+            active = runner(
+                ["systemctl", "is-active", "--quiet", "dev-zram0.swap"],
+                check=False, capture_output=True, text=True, timeout=15,
+            )
+            if active.returncode == 0:
+                stopped = runner(
+                    ["systemctl", "stop", "dev-zram0.swap"],
+                    check=False, capture_output=True, text=True, timeout=30,
+                )
+                if stopped.returncode != 0:
+                    return {
+                        "configured": True,
+                        "runtime_applied": False,
+                        "reboot_required": True,
+                        "reason": (stopped.stderr or "systemd could not stop the inactive ZRAM swap unit").strip(),
+                    }
+            result = runner(
+                ["systemctl", "daemon-reload"],
+                check=False, capture_output=True, text=True, timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            return {
+                "configured": True,
+                "runtime_applied": False,
+                "reboot_required": True,
+                "reason": str(error),
+            }
         if result.returncode != 0:
             return {
                 "configured": True,
@@ -317,13 +345,21 @@ def apply_zram_settings(
             "configured": True,
             "runtime_applied": True,
             "reboot_required": False,
-            "reason": "ZRAM is disabled; no active ZRAM device needed to be stopped.",
+            "reason": "ZRAM was disabled without interrupting active swap data.",
         }
 
-    reload_result = runner(
-        ["systemctl", "daemon-reload"],
-        check=False, capture_output=True, text=True, timeout=30,
-    )
+    try:
+        reload_result = runner(
+            ["systemctl", "daemon-reload"],
+            check=False, capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return {
+            "configured": True,
+            "runtime_applied": False,
+            "reboot_required": True,
+            "reason": str(error),
+        }
     if reload_result.returncode != 0:
         return {
             "configured": True,
@@ -331,10 +367,18 @@ def apply_zram_settings(
             "reboot_required": True,
             "reason": (reload_result.stderr or "systemd could not reload generators").strip(),
         }
-    start_result = runner(
-        ["systemctl", "start", "dev-zram0.swap"],
-        check=False, capture_output=True, text=True, timeout=60,
-    )
+    try:
+        start_result = runner(
+            ["systemctl", "start", "dev-zram0.swap"],
+            check=False, capture_output=True, text=True, timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return {
+            "configured": True,
+            "runtime_applied": False,
+            "reboot_required": True,
+            "reason": str(error),
+        }
     if start_result.returncode != 0:
         return {
             "configured": True,
