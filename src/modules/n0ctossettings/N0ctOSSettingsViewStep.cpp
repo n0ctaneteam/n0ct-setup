@@ -1341,7 +1341,8 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     const QJsonObject sessions = settings.value(QStringLiteral("sessions")).toObject();
     m_defaultGreeter = sessions.value(QStringLiteral("default_greeter")).toString();
     m_originalDefaultGreeter = m_defaultGreeter;
-    if (settings.value(QStringLiteral("zram")).isObject())
+    if (settings.value(QStringLiteral("zram")).isObject()
+        && !settings.value(QStringLiteral("zram")).toObject().isEmpty())
     {
         m_zramSettings = settings.value(QStringLiteral("zram")).toObject().toVariantMap();
         m_originalZramSettings = m_zramSettings;
