@@ -618,7 +618,7 @@ Config::loadSavedSystemLocaleSettings()
     m_originalSystemTimezone = timezone;
     m_originalSystemLocale = locale.toVariantMap();
     m_hasPersistedLocaleSettings = true;
-    cInfo() << "Loaded persisted N0ctOS locale and timezone:" << lang << timezone;
+    cDebug() << "Loaded persisted N0ctOS locale and timezone:" << lang << timezone;
     return true;
 }
 
@@ -692,7 +692,7 @@ Config::applyCurrentSettingsToSystem( bool force )
     m_originalSystemTimezone = timezone;
     m_originalSystemLocale = localeMap;
     m_hasPersistedLocaleSettings = true;
-    cInfo() << "Applied and persisted N0ctOS locale/timezone settings.";
+    cDebug() << "Applied and persisted N0ctOS locale/timezone settings.";
     return true;
 }
 
@@ -793,7 +793,7 @@ Config::completeGeoIP()
 
     if ( result.isValid() && !m_userSelectedLocation && !m_hasPersistedLocaleSettings )
     {
-        cInfo() << "GeoIP selected timezone" << result.asString();
+        cDebug() << "GeoIP selected timezone" << result.asString();
         m_startingTimezone = result;
         setCurrentLocation( result );
     }
