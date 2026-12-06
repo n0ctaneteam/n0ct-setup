@@ -150,6 +150,7 @@ private:
     QString m_hardwareMode = QStringLiteral("auto");
     QString m_defaultGreeter;
     QString m_originalDefaultGreeter;
+    QString m_queuedDefaultGreeter;
     QString m_statusMessage;
     bool m_ready = false;
     bool m_applying = false;
@@ -183,6 +184,7 @@ private:
     QByteArray m_applyError;
     QString m_applySuccessMessage;
     QStringList m_environmentQueuedSelections;
+    QMap<QString, QStringList> m_sessionsQueuedSelections;
     QStringList m_initialEnvironmentSelections;
     QJsonObject m_environmentQueuedTemplate;
     bool m_environmentApplyRequested = false;
