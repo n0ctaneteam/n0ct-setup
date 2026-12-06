@@ -73,7 +73,12 @@ N0ctUI.PageShell {
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
