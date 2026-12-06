@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "SDDM login greeter — add"
+  summary: "Install SDDM login greeter through the N0ctOS session manager."
+  register: false
+packages:
+  add:
+    - "sddm"
