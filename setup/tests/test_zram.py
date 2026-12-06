@@ -282,6 +282,30 @@ class ZramApplyTests(unittest.TestCase):
         self.assertIn("left untouched", result["reason"])
         self.assertFalse(any(command[0] == "systemctl" for command in calls))
 
+    def test_apply_now_defers_when_an_unused_zram_device_already_exists(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            device = root / "sys/block/zram0"
+            device.mkdir(parents=True)
+            (device / "disksize").write_text("0")
+            (device / "comp_algorithm").write_text("lzo [lz4] zstd")
+            (root / "proc").mkdir(parents=True)
+            (root / "proc/swaps").write_text("Filename Type Size Used Priority\\n")
+            calls = []
+
+            def runner(command, **kwargs):
+                calls.append(command)
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            result = apply_zram_settings(
+                {}, enabled=True, apply_now=True, root=root, runner=runner,
+            )
+
+        self.assertFalse(result["runtime_applied"])
+        self.assertTrue(result["reboot_required"])
+        self.assertIn("block device already exists", result["reason"])
+        self.assertFalse(any(command[0] == "systemctl" for command in calls))
+
     def test_apply_now_starts_device_only_when_no_zram_swap_is_active(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
