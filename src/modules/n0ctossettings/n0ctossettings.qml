@@ -13,6 +13,7 @@ N0ctUI.PageShell {
     // The shared shell owns page actions, status, errors and progress.
     progressVisible: config.applying || !config.ready
     progressText: config.statusMessage
+    statusVisible: true
     errorText: config.errorMessage
     actionVisible: config.pageId === "environments" || config.pageId === "power"
         || config.pageId === "sessions" || config.pageId === "swap"
