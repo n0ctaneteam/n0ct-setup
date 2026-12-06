@@ -20,6 +20,8 @@
 #include "utils/Retranslator.h"
 #include "viewpages/ExecutionViewStep.h"
 
+#include <QMetaObject>
+
 Config::Config( QObject* parent )
     : QObject( parent )
     , m_summary( new SummaryModel( this ) )
@@ -89,4 +91,119 @@ void
 Config::clearSummaries()
 {
     m_summary->setSummaryList( {}, false );
+}
+
+void
+Config::setApplyStatus( const QString& message )
+{
+    if ( m_applyStatus != message )
+    {
+        m_applyStatus = message;
+        Q_EMIT applyStatusChanged( m_applyStatus );
+    }
+}
+
+void
+Config::applyPendingChanges()
+{
+    if ( m_applying )
+    {
+        return;
+    }
+
+    m_pendingApplyTargets.clear();
+    m_pendingApplyIndex = 0;
+    for ( Calamares::ViewStep* step : Calamares::ViewManager::instance()->viewSteps() )
+    {
+        if ( step && step->metaObject()->indexOfMethod( "applyPendingChanges()" ) >= 0 )
+        {
+            m_pendingApplyTargets.append( step );
+        }
+    }
+
+    if ( m_pendingApplyTargets.isEmpty() )
+    {
+        setApplyStatus( tr( "No bulk-apply actions are available. Remaining setup selections will be processed when you continue." ) );
+        return;
+    }
+
+    m_applying = true;
+    Q_EMIT applyingChanged( true );
+    setApplyStatus( tr( "Applying pending changes…" ) );
+    runNextPendingApply();
+}
+
+void
+Config::runNextPendingApply()
+{
+    if ( m_pendingApplyIndex >= m_pendingApplyTargets.size() )
+    {
+        m_currentApplyTarget.clear();
+        m_applying = false;
+        Q_EMIT applyingChanged( false );
+        setApplyStatus( tr( "All available pending changes have been applied or queued for Setup." ) );
+        return;
+    }
+
+    QObject* target = m_pendingApplyTargets.at( m_pendingApplyIndex );
+    if ( !target )
+    {
+        ++m_pendingApplyIndex;
+        runNextPendingApply();
+        return;
+    }
+
+    m_currentApplyTarget = target;
+    if ( m_pendingApplyConnection )
+    {
+        QObject::disconnect( m_pendingApplyConnection );
+    }
+    m_pendingApplyConnection = QObject::connect(
+        target,
+        SIGNAL( pendingApplyFinished( bool, QString ) ),
+        this,
+        SLOT( onPendingTargetApplyFinished( bool, QString ) ) );
+
+    const bool invoked = QMetaObject::invokeMethod(
+        target, "applyPendingChanges", Qt::DirectConnection );
+    if ( !invoked )
+    {
+        setApplyStatus( tr( "A setup page did not expose its bulk-apply action. Continuing with the remaining pages." ) );
+        ++m_pendingApplyIndex;
+        runNextPendingApply();
+    }
+    else
+    {
+        setApplyStatus( tr( "Applying %1…" )
+                            .arg( qobject_cast< Calamares::ViewStep* >( target )
+                                      ? qobject_cast< Calamares::ViewStep* >( target )->prettyName()
+                                      : tr( "setup changes" ) ) );
+    }
+}
+
+void
+Config::onPendingTargetApplyFinished( bool success, const QString& message )
+{
+    if ( m_pendingApplyConnection )
+    {
+        QObject::disconnect( m_pendingApplyConnection );
+    }
+    m_currentApplyTarget.clear();
+
+    if ( !success )
+    {
+        m_applying = false;
+        Q_EMIT applyingChanged( false );
+        setApplyStatus( message.isEmpty()
+                            ? tr( "A pending change could not be applied. Review the affected page." )
+                            : message );
+        return;
+    }
+
+    if ( !message.isEmpty() )
+    {
+        setApplyStatus( message );
+    }
+    ++m_pendingApplyIndex;
+    runNextPendingApply();
 }
