@@ -195,7 +195,13 @@ QmlViewStep::loadComplete()
         m_qmlObject = qobject_cast< QQuickItem* >( o );
         if ( !m_qmlObject )
         {
-            cError() << Logger::SubEntry << "Could not create QML from" << m_qmlFileName;
+            const QString rootType = o
+                ? QString::fromLatin1( o->metaObject()->className() )
+                : QStringLiteral( "<null>" );
+            cError() << Logger::SubEntry
+                     << "Could not create a QQuickItem from QML" << m_qmlFileName
+                     << "root object type:" << rootType
+                     << "component errors:" << m_qmlComponent->errorString();
             delete o;
         }
         else

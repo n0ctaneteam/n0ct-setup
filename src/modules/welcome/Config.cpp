@@ -28,6 +28,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QProcess>
+#include <QStandardPaths>
 
 #include <unistd.h>
 
@@ -39,9 +40,9 @@ Config::Config( QObject* parent )
 {
     initLanguages();
 
-    // The privileged UI is used for administrator Modify mode on an installed
-    // N0ctOS system. Match the product-ID lookup used by the application entrypoint.
-    if ( ::geteuid() == 0 )
+    // Detect the installed product independently of the current privilege level.
+    // The button is also shown in a normal desktop session, where pkexec performs
+    // the administrator hand-off when the user requests Install Again.
     {
         const QStringList releaseFiles{
             QStringLiteral( "/usr/share/N0ctOS/os-release" ),
@@ -111,9 +112,23 @@ Config::launchInstallAgain()
         return;
     }
 
-    const bool started = QProcess::startDetached(
-        QCoreApplication::applicationFilePath(),
-        { QStringLiteral( "--install-again" ) } );
+    QString program = QCoreApplication::applicationFilePath();
+    QStringList arguments{ QStringLiteral( "--install-again" ) };
+
+    if ( ::geteuid() != 0 )
+    {
+        const QString pkexec = QStandardPaths::findExecutable( QStringLiteral( "pkexec" ) );
+        if ( pkexec.isEmpty() )
+        {
+            qWarning() << "Cannot launch Install Again: pkexec is not available.";
+            return;
+        }
+
+        arguments.prepend( program );
+        program = pkexec;
+    }
+
+    const bool started = QProcess::startDetached( program, arguments );
     if ( started )
     {
         QCoreApplication::quit();

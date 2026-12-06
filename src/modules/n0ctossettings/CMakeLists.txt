@@ -18,3 +18,19 @@ calamares_add_plugin(n0ctossettings
         ${qtname}::Core
     SHARED_LIB
 )
+
+# Instantiate the actual page QML in an offscreen Qt engine. Static formatting
+# does not catch errors raised while creating controls or the root QQuickItem.
+if(BUILD_TESTING AND WITH_QML AND WITH_QT6)
+    calamares_add_test(
+        n0ctossettings_qml_smoke
+        GUI
+        SOURCES tests/qml-smoke.cpp
+        RESOURCES tests/qml-smoke.qrc
+        LIBRARIES ${qtname}::Qml ${qtname}::Quick ${qtname}::QuickControls2
+    )
+    set_tests_properties(
+        n0ctossettings_qml_smoke
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endif()

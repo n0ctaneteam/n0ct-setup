@@ -88,6 +88,14 @@ WelcomePage::WelcomePage( Config* config, QWidget* parent )
 void
 WelcomePage::init()
 {
+    // The active N0ctOS profiles use the QWidget welcome module. Keep the
+    // fresh-install action here as well as in welcomeq.qml.
+    ui->installAgainButton->setVisible( m_conf->installAgainAvailable() );
+    if ( m_conf->installAgainAvailable() )
+    {
+        connect( ui->installAgainButton, &QPushButton::clicked, m_conf, &Config::launchInstallAgain );
+    }
+
     //setup the url buttons
     setupButton( WelcomePage::Button::Support, m_conf->supportUrl() );
     setupButton( WelcomePage::Button::KnownIssues, m_conf->knownIssuesUrl() );
