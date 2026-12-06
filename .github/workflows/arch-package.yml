@@ -32,7 +32,7 @@ jobs:
             qt6-svg qt6-tools xcb-util-cursor xorg-xhost os-prober \
             kcoreaddons yaml-cpp kpmcore polkit polkit-qt6 \
             libpwquality icu parted python python-jsonschema python-pyyaml \
-            python-toml boost
+            python-toml boost pciutils
 
       - name: Check out the pushed commit
         uses: actions/checkout@v4
