@@ -642,7 +642,12 @@ Config::applyCurrentSettingsToSystem()
         return false;
     }
 
-    const QVariantMap localeMap = localeConfiguration().toMap();
+    QVariantMap localeMap;
+    const auto localeValues = localeConfiguration().toMap();
+    for ( auto it = localeValues.cbegin(); it != localeValues.cend(); ++it )
+    {
+        localeMap.insert( it.key(), it.value() );
+    }
     const QJsonObject locale = QJsonObject::fromVariantMap( localeMap );
     const QString timezone = currentTimezoneCode();
     if ( timezone.isEmpty() )
