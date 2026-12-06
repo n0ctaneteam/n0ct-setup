@@ -42,7 +42,7 @@ N0ctUI.PageShell {
             return config.sessionHasChanges ? "Unapplied changes" : "Up to date"
         if (config.pageId === "swap")
             return config.zramHasChanges ? "Unapplied changes" : "Up to date"
-        return ""
+        return config.statusMessage
     }
     actionEnabled: config.ready && !config.applying && (
         (config.pageId === "environments" && config.environmentPendingCount > 0)
