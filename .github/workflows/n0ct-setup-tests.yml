@@ -52,6 +52,7 @@ jobs:
           python setup/n0ct-setup detect hardware --json | python -m json.tool >/dev/null
           python setup/n0ct-setup detect kernels --json | python -m json.tool >/dev/null
           python setup/n0ct-setup detect environments --json | python -m json.tool >/dev/null
+          python setup/n0ct-setup detect sessions --json | python -m json.tool >/dev/null
           python setup/n0ct-setup detect power --json | python -m json.tool >/dev/null
           python setup/n0ct-setup reconcile --help >/dev/null
           python setup/n0ct-setup power --help >/dev/null
