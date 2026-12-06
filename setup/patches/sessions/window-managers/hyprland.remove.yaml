@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Hyprland — remove"
+  summary: "Remove Hyprland through the N0ctOS session manager."
+  register: false
+packages:
+  remove:
+    - "hyprland"
