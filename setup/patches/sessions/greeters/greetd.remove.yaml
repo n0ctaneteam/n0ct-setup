@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "greetd with tuigreet — remove"
+  summary: "Remove greetd with tuigreet through the N0ctOS session manager."
+  register: false
+packages:
+  remove:
+    - "greetd"
+    - "greetd-tuigreet"
