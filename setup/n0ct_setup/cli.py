@@ -117,6 +117,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     detect = commands.add_parser("detect", help="inspect hardware or installed kernel state")
     detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "environments", "sessions", "power", "zram"), default="hardware")
+    detect.add_argument("--mode", choices=("install", "modify"), default="modify",
+                        help="interpret hardware/package state for a fresh target or the running system")
     detect.add_argument("--json", action="store_true", required=True)
 
     reconcile = commands.add_parser("reconcile", help="synchronize detected installed components into system.json")
@@ -217,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
                 result["driver_cards"] = detect_driver_cards(
                     result,
                     system_config=system,
+                    mode=args.mode,
                 )
             elif args.kind == "kernels":
                 result = detect_kernels()
