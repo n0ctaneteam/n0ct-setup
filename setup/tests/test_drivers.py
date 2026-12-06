@@ -89,6 +89,7 @@ class DriverProfileTests(unittest.TestCase):
         )
         self.assertEqual(nvidia["selectedId"], "nvidia-open")
         self.assertEqual(nvidia["recommendedId"], "nvidia-open")
+        self.assertEqual(nvidia["nvidiaGeneration"], "turing-or-newer")
         self.assertTrue(nvidia["updatesAvailable"])
         self.assertEqual(nvidia["updatePackages"], ["nvidia-utils"])
 
@@ -96,6 +97,20 @@ class DriverProfileTests(unittest.TestCase):
         self.assertEqual(by_id["audio-0000:00:1f.3"]["options"], [])
         self.assertIn("display-card0-eDP-1", by_id)
         self.assertIn("bluetooth-hci0", by_id)
+
+    def test_fresh_install_does_not_reuse_live_iso_package_inventory(self):
+        cards = detect_driver_cards(
+            _hardware(),
+            runner=_package_runner,
+            patches_dir=PATCH_ROOT,
+            mode="install",
+        )
+        nvidia = next(card for card in cards if card["id"] == "gpu-0000:01:00.0")
+        self.assertEqual(nvidia["selectedId"], "")
+        self.assertEqual(nvidia["recommendedId"], "nvidia-open")
+        self.assertEqual(nvidia["updatePackages"], [])
+        self.assertFalse(nvidia["canUpdate"])
+        self.assertFalse(nvidia["canDisable"])
 
     def test_installed_driver_selection_is_persisted_without_reinstalling(self):
         card_id = "gpu-0000:01:00.0"
