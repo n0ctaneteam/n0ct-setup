@@ -129,6 +129,7 @@ void
 LocaleViewStep::onLeave()
 {
     m_config->finalizeGlobalStorage();
+    m_config->applyCurrentSettingsToSystem();
 }
 
 void
