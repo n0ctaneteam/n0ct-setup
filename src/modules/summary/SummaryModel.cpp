@@ -75,7 +75,7 @@ SummaryModel::setSummaryList( const Calamares::ViewStepList& steps, bool withWid
         static const QRegularExpression noChangePattern(
             QStringLiteral("^(?:no\\s+(?:pending\\s+)?changes?\\b|nothing\\s+to\\s+(?:apply|change)\\b|up\\s+to\\s+date\\b|already\\s+(?:applied|up\\s+to\\s+date)\\b|no\\s+.*\\s+selected\\b)"),
             QRegularExpression::CaseInsensitiveOption);
-        if ( !widget && ( normalized.isEmpty() || noChangePattern.match( normalized ).hasMatch() ) )
+        if ( normalized.isEmpty() || noChangePattern.match( normalized ).hasMatch() )
         {
             continue;
         }
