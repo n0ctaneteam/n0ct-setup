@@ -56,6 +56,7 @@ public:
     void setConfigurationMap( const QVariantMap& );
     void finalizeGlobalStorage() const;
     Calamares::JobList createJobs();
+    bool applyCurrentSettingsToSystem();
 
     /// locale configuration (LC_* and LANG) based solely on the current location.
     LocaleConfiguration automaticLocaleConfiguration() const;
@@ -125,6 +126,9 @@ public Q_SLOTS:
      *
      */
     void setCurrentLocation( const Calamares::Locale::TimeZoneData* tz );
+    void setCurrentLocationExplicitly( const QString& regionzone );
+    void setCurrentLocationExplicitly( const QString& region, const QString& zone );
+    void setCurrentLocationExplicitly( const Calamares::Locale::TimeZoneData* tz );
 
     QString currentLanguageCode() const { return localeConfiguration().language(); }
     QString currentLCCode() const { return localeConfiguration().lc_numeric; }
@@ -191,7 +195,10 @@ private:
     // Implementation details for doing GeoIP lookup
     void startGeoIP();
     void completeGeoIP();
+    bool loadSavedSystemLocaleSettings();
     std::unique_ptr< QFutureWatcher< Calamares::GeoIP::RegionZonePair > > m_geoipWatcher;
+    bool m_hasPersistedLocaleSettings = false;
+    bool m_userSelectedLocation = false;
 };
 
 
