@@ -14,6 +14,7 @@
 #include "GlobalStorage.h"
 #include "JobQueue.h"
 #include "Settings.h"
+#include "ViewManager.h"
 #include "compat/Variant.h"
 #include "geoip/Handler.h"
 #include "locale/Global.h"
@@ -25,10 +26,8 @@
 
 #include <QFutureWatcher>
 #include <QDebug>
-#include <QApplication>
 #include <QCoreApplication>
 #include <QFile>
-#include <QMessageBox>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -118,15 +117,10 @@ Config::launchInstallAgain()
         return;
     }
 
-    QMessageBox confirmation(
-        QMessageBox::Warning,
-        tr("Start a fresh installation?"),
-        tr("N0ctOS Setup will close the current session and open the fresh-install workflow. Any unapplied changes in this setup session will be lost."),
-        QMessageBox::Yes | QMessageBox::No,
-        QApplication::activeWindow());
-    confirmation.setDefaultButton(QMessageBox::No);
-    confirmation.setWindowModality(Qt::ApplicationModal);
-    if (confirmation.exec() != QMessageBox::Yes)
+    auto* viewManager = Calamares::ViewManager::instance();
+    if ( !viewManager
+        || viewManager->confirmCancelInstallation()
+            != Calamares::ViewManager::Confirmation::CancelInstallation )
     {
         return;
     }
@@ -150,7 +144,7 @@ Config::launchInstallAgain()
     const bool started = QProcess::startDetached( program, arguments );
     if ( started )
     {
-        QCoreApplication::quit();
+        viewManager->quitConfirmed();
     }
     else
     {
