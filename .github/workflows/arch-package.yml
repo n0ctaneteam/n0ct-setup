@@ -62,6 +62,7 @@ jobs:
           locale_qml6=src/modules/localeq/localeq-qt6.qml
           locale_map_qml=src/modules/localeq/Map.qml
           summary_qml=src/modules/summaryq/summaryq.qml
+          summary_page=src/modules/summary/SummaryPage.cpp
           sidebar_qml=src/calamares/calamares-sidebar.qml
           shared_shell=src/calamares/N0ctOSPageShell.qml
           welcome_config=src/modules/welcome/Config.cpp
