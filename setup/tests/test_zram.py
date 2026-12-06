@@ -147,7 +147,7 @@ class ZramApplyTests(unittest.TestCase):
                 calls.append(command)
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-            result = apply_zram_settings({}, enabled=True, apply_now=True, runner=runner)
+            result = apply_zram_settings({}, enabled=True, apply_now=True, root=root, runner=runner)
         self.assertTrue(result["runtime_applied"])
         self.assertEqual(calls, [
             ["pacman", "-Qq", "zram-generator"],
