@@ -286,7 +286,7 @@ def apply_zram_settings(
     else:
         config_path.unlink(missing_ok=True)
 
-    if not apply_now or root != Path("/"):
+    if not apply_now:
         return {
             "configured": True,
             "runtime_applied": False,
