@@ -103,7 +103,7 @@ def _bluez_batteries(runner=subprocess.run) -> list[dict]:
         ], runner, timeout=3)
         if percentage_result is None or percentage_result.returncode != 0:
             continue
-        match = re.search(r"\\by\\s+(\\d+)\\b", percentage_result.stdout or "")
+        match = re.search(r"\by\s+(\d+)\b", percentage_result.stdout or "")
         if not match:
             continue
 
@@ -112,7 +112,7 @@ def _bluez_batteries(runner=subprocess.run) -> list[dict]:
             object_path, "org.bluez.Device1", "Alias",
         ], runner, timeout=3)
         alias_text = alias_result.stdout or "" if alias_result else ""
-        alias_match = re.search(r\'\\bs\\s+"(.*)"\\s*$\', alias_text)
+        alias_match = re.search(r'\bs\s+"(.*)"\s*$', alias_text)
         name = alias_match.group(1) if alias_match else object_path.rsplit("/", 1)[-1].replace("_", ":")
         devices.append({
             "id": object_path,
@@ -136,6 +136,7 @@ def _bluez_batteries(runner=subprocess.run) -> list[dict]:
             "conservation_control": "",
         })
     return devices
+
 
 def _sysfs_attribute_writable(path: Path) -> bool:
     # Check the sysfs mode bits instead of os.access(): the installer usually
