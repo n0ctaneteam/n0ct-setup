@@ -1244,6 +1244,58 @@ class EnvironmentCatalogConflictTests(unittest.TestCase):
         })
         self.assertEqual(result["patches"], [])
 
+class EnvironmentRemovalApplyTests(unittest.TestCase):
+    @staticmethod
+    def _store_with_environment(identifier):
+        class Store:
+            def __init__(self):
+                self.value = empty_system_config()
+                self.value["installed"]["environments"] = [identifier]
+
+            def load_system(self):
+                return self.value, True
+
+            def save_system(self, value):
+                self.value = value
+
+        return Store()
+
+    def test_successful_environment_removal_clears_persisted_ownership(self):
+        store = self._store_with_environment("minecraft-launcher")
+        template = {
+            "schema_version": 1,
+            "system": {"remove": {"environments": ["minecraft-launcher"]}},
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.detect_installed_environment_components",
+            return_value={"available": True, "components": []},
+        ), patch("n0ct_setup.engine.dispatch_explicit_batch") as dispatch:
+            apply_template(template, store=store)
+
+        dispatch.assert_called_once()
+        self.assertNotIn("minecraft-launcher", store.value["installed"]["environments"])
+
+    def test_failed_environment_removal_keeps_persisted_ownership(self):
+        store = self._store_with_environment("minecraft-launcher")
+        template = {
+            "schema_version": 1,
+            "system": {"remove": {"environments": ["minecraft-launcher"]}},
+            "preferences": {},
+        }
+        with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.detect_installed_environment_components",
+            return_value={"available": True, "components": []},
+        ), patch(
+            "n0ct_setup.engine.dispatch_explicit_batch",
+            side_effect=RuntimeError("package removal failed"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "package removal failed"):
+                apply_template(template, store=store)
+
+        self.assertIn("minecraft-launcher", store.value["installed"]["environments"])
+
+
 class EnvironmentSettingsPersistenceTests(unittest.TestCase):
     def test_environment_settings_replace_snapshot_and_preserve_other_settings(self):
         initial = empty_system_config()
