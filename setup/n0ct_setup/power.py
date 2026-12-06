@@ -85,6 +85,59 @@ def _upower_batteries(runner=subprocess.run) -> list[dict]:
     return devices
 
 
+def _bluez_batteries(runner=subprocess.run) -> list[dict]:
+    """Read Bluetooth accessory battery percentages exposed by BlueZ Battery1."""
+    tree = _run(["busctl", "--system", "tree", "org.bluez"], runner, timeout=5)
+    if tree is None or tree.returncode != 0:
+        return []
+
+    object_paths = sorted(set(re.findall(
+        r"/org/bluez/hci[0-9]+/dev_[A-Fa-f0-9_]+",
+        tree.stdout or "",
+    )))
+    devices = []
+    for object_path in object_paths:
+        percentage_result = _run([
+            "busctl", "--system", "get-property", "org.bluez",
+            object_path, "org.bluez.Battery1", "Percentage",
+        ], runner, timeout=3)
+        if percentage_result is None or percentage_result.returncode != 0:
+            continue
+        match = re.search(r"\by\s+(\d+)\b", percentage_result.stdout or "")
+        if not match:
+            continue
+
+        alias_result = _run([
+            "busctl", "--system", "get-property", "org.bluez",
+            object_path, "org.bluez.Device1", "Alias",
+        ], runner, timeout=3)
+        alias_text = alias_result.stdout or "" if alias_result else ""
+        alias_match = re.search(r'\bs\s+"(.*)"\s*$', alias_text)
+        name = alias_match.group(1) if alias_match else object_path.rsplit("/", 1)[-1].replace("_", ":")
+        devices.append({
+            "id": object_path,
+            "name": name,
+            "native_path": object_path,
+            "kind": "accessory",
+            "source": "bluez",
+            "internal": False,
+            "percentage": int(match.group(1)),
+            "status": "unknown",
+            "time_to_empty": "",
+            "time_to_full": "",
+            "energy_full": "",
+            "energy_rate": "",
+            "technology": "Bluetooth",
+            "threshold_supported": False,
+            "threshold_start": None,
+            "threshold_end": None,
+            "conservation_supported": False,
+            "conservation_enabled": False,
+            "conservation_control": "",
+        })
+    return devices
+
+
 def _sysfs_attribute_writable(path: Path) -> bool:
     # Check the sysfs mode bits instead of os.access(): the installer usually
     # runs as root, and access(2) can report writable even for an interface
@@ -271,6 +324,14 @@ def detect_power(sys_root: Path = SYSFS_ROOT, runner=subprocess.run) -> dict:
     sys_root = Path(sys_root)
     sysfs_batteries = _sysfs_batteries(sys_root)
     upower_batteries = _upower_batteries(runner)
+    # UPower handles most peripherals; BlueZ Battery1 covers earbuds/headsets
+    # that are connected over Bluetooth but are not exported by UPower.
+    bluetooth_batteries = _bluez_batteries(runner)
+    known_paths = {item.get("native_path") for item in upower_batteries}
+    upower_batteries.extend(
+        item for item in bluetooth_batteries
+        if item.get("native_path") not in known_paths
+    )
     by_native = {item["native_path"]: item for item in upower_batteries if item.get("native_path")}
     batteries, used_upower = [], set()
     for item in sysfs_batteries:

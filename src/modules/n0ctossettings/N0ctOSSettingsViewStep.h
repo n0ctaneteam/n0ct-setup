@@ -21,6 +21,7 @@
 
 class QJsonObject;
 class QProcess;
+class QTimer;
 
 class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
 {
@@ -160,12 +161,14 @@ private:
     mutable bool m_powerJobCreated = false;
     QProcess* m_applyProcess = nullptr;
     QProcess* m_loadProcess = nullptr;
+    QTimer* m_powerRefreshTimer = nullptr;
     quint64 m_loadGeneration = 0;
     QString m_applyTemporaryPath;
     QByteArray m_applyOutput;
     QByteArray m_applyError;
     QString m_applySuccessMessage;
     QStringList m_environmentQueuedSelections;
+    QStringList m_initialEnvironmentSelections;
     QJsonObject m_environmentQueuedTemplate;
     bool m_environmentApplyRequested = false;
     mutable bool m_environmentJobCreated = false;
