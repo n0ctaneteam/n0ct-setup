@@ -259,19 +259,22 @@ def apply_template(
             merged_settings["sessions"] = deepcopy(plan["system_settings"]["sessions"])
         if "zram" in plan["system_settings"]:
             merged_settings["zram"] = deepcopy(plan["system_settings"]["zram"])
+        # Write the generator configuration before committing system.json.
+        # If the drop-in cannot be written, the settings state remains unchanged.
+        zram_runtime = None
+        if zram_changes_requested:
+            zram_runtime = apply_zram_settings(
+                plan["system_settings"].get("zram", {}),
+                enabled="enabled" in system_config.get("installed", {}).get("zram", []),
+                apply_now=zram_apply_now and not target_system,
+                root=Path("/"),
+            )
+
         system_config["settings"] = merged_settings
         store.save_system(system_config)
 
-    if zram_changes_requested:
-        # Persisted config is written after package and system state succeed.
-        # A live ZRAM swap is never stopped or reset; an unsafe immediate
-        # change is reported as pending reboot instead.
-        plan["zram_runtime"] = apply_zram_settings(
-            plan["system_settings"].get("zram", {}),
-            enabled="enabled" in system_config.get("installed", {}).get("zram", []),
-            apply_now=zram_apply_now and not target_system,
-            root=Path("/"),
-        )
+        if zram_runtime is not None:
+            plan["zram_runtime"] = zram_runtime
 
     if context is not None:
         current_defaults = dict(preferences.get("xdg_defaults", {}))
