@@ -257,6 +257,8 @@ def apply_template(
             merged_settings["power"] = deepcopy(plan["system_settings"]["power"])
         if "sessions" in plan["system_settings"]:
             merged_settings["sessions"] = deepcopy(plan["system_settings"]["sessions"])
+        if "zram" in plan["system_settings"]:
+            merged_settings["zram"] = deepcopy(plan["system_settings"]["zram"])
         system_config["settings"] = merged_settings
         store.save_system(system_config)
 
