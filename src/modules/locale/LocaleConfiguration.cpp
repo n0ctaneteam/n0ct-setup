@@ -346,7 +346,7 @@ add_lc( QMap< QString, QString >& map, const char* key, const QString& value )
 {
     if ( !value.isEmpty() )
     {
-        map.insert( key, value );
+        map.insert( key, utf8LocaleName( value ) );
     }
 }
 
