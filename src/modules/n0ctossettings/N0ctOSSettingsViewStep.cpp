@@ -3053,6 +3053,7 @@ N0ctOSSettingsViewStep::buildTemplate() const
             || (m_pageId == QStringLiteral("advanced")
                 && (domain == QStringLiteral("automatic_updates")
                     || domain == QStringLiteral("environments")
+                    || domain == QStringLiteral("zram")
                     || sessionDomain)))
         {
             continue;
