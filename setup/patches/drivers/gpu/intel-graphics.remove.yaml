@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Intel graphics stack — remove"
+  summary: "Remove the Intel Vulkan userspace driver."
+  register: false
+packages:
+  remove:
+    - vulkan-intel
