@@ -480,7 +480,16 @@ getStartingTimezone( const QVariantMap& configurationMap, Calamares::GeoIP::Regi
             = Calamares::GeoIP::RegionZonePair( QStringLiteral( "America" ), QStringLiteral( "New_York" ) );
     }
 
-    if ( Calamares::getBool( configurationMap, "useSystemTimezone", false ) )
+    // Modify/OEM setup runs against the currently installed system
+    // (dont-chroot: true). Preserve its existing timezone instead of resetting
+    // it to the installer's initial default every time the configurator opens.
+    // Fresh installation still uses the explicit distribution default unless
+    // useSystemTimezone is deliberately enabled in the module configuration.
+    const bool useSystemTimezone =
+        Calamares::getBool( configurationMap, "useSystemTimezone", false )
+        || ( Calamares::Settings::instance()
+             && !Calamares::Settings::instance()->doChroot() );
+    if ( useSystemTimezone )
     {
         auto systemtz = Calamares::GeoIP::splitTZString( QTimeZone::systemTimeZoneId() );
         if ( systemtz.isValid() )
