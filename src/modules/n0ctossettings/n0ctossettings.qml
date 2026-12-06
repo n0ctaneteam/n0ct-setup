@@ -10,7 +10,8 @@ N0ctUI.PageShell {
     title: config.pageTitle
     subtitle: config.pageSubtitle
     iconText: config.pageIcon
-    progressVisible: config.applying
+    // The QML view now appears immediately; backend inventory runs asynchronously.
+    progressVisible: config.applying || !config.ready
     progressText: config.statusMessage
 
     property string environmentCategory: "all"

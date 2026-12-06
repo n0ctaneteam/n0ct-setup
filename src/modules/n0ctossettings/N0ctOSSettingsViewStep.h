@@ -17,6 +17,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <functional>
+
 class QJsonObject;
 class QProcess;
 
@@ -117,7 +119,10 @@ Q_SIGNALS:
     void statusChanged();
 
 private:
-    bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
+    using JsonCallback = std::function<void(bool, QJsonObject, QString)>;
+
+    void runJsonCommandAsync(const QStringList& arguments, JsonCallback callback);
+    void loadPageData();
     void loadBackendData();
     void loadHardwareData();
     void loadPowerData();
@@ -154,6 +159,8 @@ private:
     bool m_powerApplyRequested = false;
     mutable bool m_powerJobCreated = false;
     QProcess* m_applyProcess = nullptr;
+    QProcess* m_loadProcess = nullptr;
+    quint64 m_loadGeneration = 0;
     QString m_applyTemporaryPath;
     QByteArray m_applyOutput;
     QByteArray m_applyError;

@@ -1,15 +1,16 @@
-name: ci-push
+name: Qt/C++ build
 
 on:
   push:
     branches:
-      - calamares
-  pull_request:
-    types:
-      - opened
-      - reopened
-      - synchronize
-  workflow_dispatch:
+      - "**"
+    # The Arch package workflow writes only its binary output to dist/.
+    paths-ignore:
+      - "dist/**"
+
+concurrency:
+  group: qt-build-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   BUILDDIR: /build
