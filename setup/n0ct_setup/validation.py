@@ -44,6 +44,17 @@ def _reject_identity_fields(value: Any, location: str = "$") -> None:
         raise ValueError(f"{location}: account-specific home/runtime paths are not allowed in configuration")
 
 
+def _validate_sessions_settings(value: Any, name: str) -> dict:
+    sessions = _require_object(value, name)
+    _check_keys(sessions, {"default_greeter"}, name)
+    if "default_greeter" in sessions:
+        greeter = sessions["default_greeter"]
+        allowed = set(CONFIG["domains"].get("greeters", {}).get("options", {}))
+        if greeter not in ("", None, *allowed):
+            raise ValueError(f"{name}.default_greeter must be one of {sorted(allowed)} or empty")
+    return sessions
+
+
 def _require_object(value: Any, name: str) -> dict:
     if not isinstance(value, dict):
         raise ValueError(f"{name} must be a JSON object")
@@ -110,6 +121,8 @@ def validate_system_config(value: Any) -> dict:
         installed.setdefault(domain, [])
         _check_string_list(installed[domain], f"system.json.installed.{domain}")
     settings = _require_object(value.get("settings", {}), "system.json.settings")
+    if "sessions" in settings:
+        _validate_sessions_settings(settings["sessions"], "system.json.settings.sessions")
     _validate_xdg_defaults(
         settings.get("xdg_defaults", {}),
         "system.json.settings.xdg_defaults",
@@ -159,7 +172,9 @@ def validate_template(value: Any, catalog: dict = CONFIG) -> dict:
                     "the domain catalog has not registered these identifiers"
                 )
         selections_by_action[action] = selections
-    _require_object(system.get("settings", {}), "template.system.settings")
+    system_settings = _require_object(system.get("settings", {}), "template.system.settings")
+    if "sessions" in system_settings:
+        _validate_sessions_settings(system_settings["sessions"], "template.system.settings.sessions")
     # Resolve the requested set once without installed-state context. This
     # catches dependency cycles, conflicts between newly selected options,
     # and invalid single-selection domains during template validation.
