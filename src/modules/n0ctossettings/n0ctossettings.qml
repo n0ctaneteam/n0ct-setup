@@ -147,17 +147,6 @@ N0ctUI.PageShell {
         return false
     }
 
-    function environmentSourceLabel(source) {
-        if (source === "pacman")
-            return "Arch repository"
-        if (source === "aur")
-            return "AUR package"
-        if (source === "official-upstream")
-            return "Official upstream installer"
-        if (source === "official-download")
-            return "Official vendor download"
-        return source || "Catalogue source"
-    }
 
     function zramAlgorithmOptions() {
         var result = ["auto"]
@@ -659,7 +648,7 @@ N0ctUI.PageShell {
                     Label {
                         text: modelData.issue ? "ISSUE" : (modelData.updatesAvailable ? "UPDATE AVAILABLE" : "OK")
                         color: modelData.issue ? page.primaryColor
-                            : (modelData.updatesAvailable ? page.accentColor : page.successColor)
+                            : (modelData.updatesAvailable ? page.accentColor : page.accentColor)
                         font.pixelSize: 9
                         font.weight: Font.Bold
                     }
@@ -1269,21 +1258,11 @@ N0ctUI.PageShell {
 
                                             Label {
                                                 Layout.fillWidth: true
-                                                text: componentInfo.packages.length > 0
-                                                    ? "Packages: " + componentInfo.packages.join(", ")
-                                                    : "Downloads an installer from the official upstream source"
+                                                text: "Applied through the N0ctOS patch runner"
                                                 color: page.mutedColor
                                                 font.pixelSize: 9
                                                 leftPadding: 32
                                                 wrapMode: Text.WordWrap
-                                            }
-
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: "Source: " + page.environmentSourceLabel(componentInfo.source)
-                                                color: page.mutedColor
-                                                font.pixelSize: 9
-                                                leftPadding: 32
                                             }
 
                                             Label {
