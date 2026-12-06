@@ -103,7 +103,7 @@ Column {
         var lonC = map.center.longitude
         var tz = config.zonesModel.lookup(latC, lonC)
         console.log("Offline lookup", latC, lonC)
-        config.setCurrentLocation(tz.region, tz.zone)
+        config.setCurrentLocationExplicitly(tz.region, tz.zone)
     }
 
     Rectangle {
