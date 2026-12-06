@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "AMD CPU microcode — install"
+  summary: "Install the AMD CPU microcode update."
+  register: false
+packages:
+  add:
+    - amd-ucode
