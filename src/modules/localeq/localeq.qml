@@ -43,6 +43,10 @@ Page {
         height: parent.height / 1.28
         // Network is in io.n0ctos.setup.core
         source: Network.hasInternet ? "Map.qml" : "Offline.qml"
+        onLoaded: {
+            if (Network.hasInternet && item && !item.locationDetailsCached)
+                item.getIpOffline()
+        }
     }
 
     RowLayout {
