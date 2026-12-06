@@ -43,13 +43,13 @@ class PowerInventoryTests(unittest.TestCase):
             if command[:3] == ["busctl", "--system", "tree"]:
                 return SimpleNamespace(
                     returncode=0,
-                    stdout="└─ /org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF\\n",
+                    stdout="└─ /org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF\n",
                     stderr="",
                 )
             if command[-2:] == ["org.bluez.Battery1", "Percentage"]:
-                return SimpleNamespace(returncode=0, stdout="y 83\\n", stderr="")
+                return SimpleNamespace(returncode=0, stdout="y 83\n", stderr="")
             if command[-2:] == ["org.bluez.Device1", "Alias"]:
-                return SimpleNamespace(returncode=0, stdout='s "Wireless Earbuds"\\n', stderr="")
+                return SimpleNamespace(returncode=0, stdout='s "Wireless Earbuds"\n', stderr="")
             return SimpleNamespace(returncode=1, stdout="", stderr="not available")
 
         with tempfile.TemporaryDirectory() as temporary:
