@@ -82,7 +82,7 @@ class ZramInventoryTests(unittest.TestCase):
     def test_detect_reads_generator_config(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            config = root / "etc/systemd/zram-generator.conf"
+            config = root / "etc/systemd/zram-generator.conf.d/90-n0ctos.conf"
             config.parent.mkdir(parents=True)
             config.write_text(
                 "[zram0]\n"
@@ -109,7 +109,7 @@ class ZramApplyTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
 
             result = apply_zram_settings({}, enabled=True, root=root, runner=runner)
-            config = root / "etc/systemd/zram-generator.conf"
+            config = root / "etc/systemd/zram-generator.conf.d/90-n0ctos.conf"
             self.assertTrue(config.is_file())
             self.assertFalse(any(command[0] == "systemctl" for command in calls))
         self.assertTrue(result["reboot_required"])
@@ -158,7 +158,7 @@ class ZramApplyTests(unittest.TestCase):
     def test_disabling_active_device_removes_config_but_does_not_swapoff(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            config = root / "etc/systemd/zram-generator.conf"
+            config = root / "etc/systemd/zram-generator.conf.d/90-n0ctos.conf"
             config.parent.mkdir(parents=True)
             config.write_text("[zram0]\n")
             (root / "proc").mkdir(parents=True)
