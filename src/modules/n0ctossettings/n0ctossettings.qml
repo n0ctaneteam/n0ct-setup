@@ -156,6 +156,19 @@ N0ctUI.PageShell {
         return source || "Catalogue source"
     }
 
+    function zramAlgorithmOptions() {
+        var result = ["auto"]
+        var supported = config.zramInventory.supported_algorithms || []
+        for (var i = 0; i < supported.length; ++i) {
+            if (result.indexOf(supported[i]) < 0)
+                result.push(supported[i])
+        }
+        var selected = config.zramSettings.compression_algorithm || "auto"
+        if (selected !== "auto" && result.indexOf(selected) < 0)
+            result.push(selected)
+        return result
+    }
+
     function sessionOptions(domainId) {
         var domains = config.domains || []
         for (var i = 0; i < domains.length; ++i) {
@@ -1949,6 +1962,7 @@ N0ctUI.PageShell {
                         RadioButton {
                             Layout.fillWidth: true
                             text: "Low CPU"
+                            enabled: page.zramAlgorithmOptions().indexOf("lz4") >= 0
                             checked: config.zramSettings.preset === "low_cpu"
                             ButtonGroup.group: zramPresetGroup
                             onToggled: if (checked) config.setZramPreset("low_cpu")
@@ -1956,6 +1970,7 @@ N0ctUI.PageShell {
                         RadioButton {
                             Layout.fillWidth: true
                             text: "More compression"
+                            enabled: page.zramAlgorithmOptions().indexOf("zstd") >= 0
                             checked: config.zramSettings.preset === "more_compression"
                             ButtonGroup.group: zramPresetGroup
                             onToggled: if (checked) config.setZramPreset("more_compression")
@@ -2065,7 +2080,7 @@ N0ctUI.PageShell {
                         }
                         ComboBox {
                             Layout.fillWidth: true
-                            model: ["auto", "lz4", "zstd", "lzo", "lzo-rle"]
+                            model: page.zramAlgorithmOptions()
                             currentIndex: Math.max(0, model.indexOf(
                                 config.zramSettings.compression_algorithm || "auto"))
                             onActivated: config.setZramAlgorithm(currentText)
