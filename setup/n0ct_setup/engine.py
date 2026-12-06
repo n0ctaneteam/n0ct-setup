@@ -1,5 +1,6 @@
 """Template planning and application."""
 from copy import deepcopy
+from pathlib import Path
 
 from .catalog import CONFIG
 from .patches import dispatch_explicit_batch
@@ -10,6 +11,7 @@ from .inventory import (
 )
 from .sessions import set_default_greeter
 from .power import apply_power_settings, enable_power_restore
+from .zram import apply_zram_settings, normalize_zram_settings
 from .store import ConfigStore
 from .users import require_administrator_caller, resolve_user_context
 from .validation import SYSTEM_DOMAINS, validate_template
@@ -115,6 +117,21 @@ def apply_template(
                 installed_for_plan[domain] = sorted(current)
 
     plan = build_plan(template, installed=installed_for_plan)
+
+    # ZRAM settings are kept separate from package ownership. The one-shot
+    # apply flag is consumed here and never written into system.json.
+    zram_changes_requested = bool(
+        plan["system_changes"].get("zram", {}).get("add")
+        or plan["system_changes"].get("zram", {}).get("remove")
+        or "zram" in plan["system_settings"]
+    )
+    zram_apply_now = False
+    if zram_changes_requested:
+        raw_zram_settings = deepcopy(plan["system_settings"].get("zram", {}))
+        zram_apply_now = raw_zram_settings.pop("_apply_now", False)
+        if not isinstance(zram_apply_now, bool):
+            raise ValueError("system.settings.zram.apply_now must be a boolean")
+        plan["system_settings"]["zram"] = normalize_zram_settings(raw_zram_settings)
 
     # Explicit environment removals are also state removals. Do not rely solely
     # on resolver output here: stale ownership can survive a previous apply even
@@ -242,6 +259,17 @@ def apply_template(
             merged_settings["sessions"] = deepcopy(plan["system_settings"]["sessions"])
         system_config["settings"] = merged_settings
         store.save_system(system_config)
+
+    if zram_changes_requested:
+        # Persisted config is written after package and system state succeed.
+        # A live ZRAM swap is never stopped or reset; an unsafe immediate
+        # change is reported as pending reboot instead.
+        plan["zram_runtime"] = apply_zram_settings(
+            plan["system_settings"].get("zram", {}),
+            enabled="enabled" in system_config.get("installed", {}).get("zram", []),
+            apply_now=zram_apply_now and not target_system,
+            root=Path("/"),
+        )
 
     if context is not None:
         current_defaults = dict(preferences.get("xdg_defaults", {}))
