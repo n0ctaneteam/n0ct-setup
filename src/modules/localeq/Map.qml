@@ -83,7 +83,7 @@ Column {
                 var responseJSON = JSON.parse(xhr.responseText)
                 var tz2 = responseJSON.timezoneId
 
-                config.setCurrentLocation(tz2)
+                config.setCurrentLocationExplicitly(tz2)
             }
         }
 
