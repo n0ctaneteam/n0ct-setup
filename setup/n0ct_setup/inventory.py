@@ -9,6 +9,14 @@ from .store import ConfigStore
 from .users import require_administrator_caller
 
 
+def _inventory_patch_root(patches_dir: Path) -> Path:
+    """Use the installed N0ctOS patch tree, or the source tree in development."""
+    root = Path(patches_dir)
+    if root.is_dir():
+        return root
+    source_root = Path(__file__).resolve().parent.parent / "patches"
+    return source_root if source_root.is_dir() else root
+
 def detect_installed_environment_components(
     catalog: dict = CONFIG,
     runner=subprocess.run,
@@ -19,6 +27,7 @@ def detect_installed_environment_components(
     Package state is separate from system.json ownership. Packages installed
     manually are still reported as installed in the setup UI.
     """
+    patches_dir = _inventory_patch_root(patches_dir)
     options = catalog.get("domains", {}).get("environments", {}).get("options", {})
     try:
         result = runner(
@@ -122,6 +131,7 @@ def detect_installed_session_components(
     patches_dir: Path = DEFAULT_PATCHES_DIR,
 ) -> dict:
     """Match supported sessions and greeters against pacman's local database."""
+    patches_dir = _inventory_patch_root(patches_dir)
     try:
         result = runner(
             ["pacman", "-Qq"],
