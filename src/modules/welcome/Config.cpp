@@ -40,30 +40,57 @@ Config::Config( QObject* parent )
     initLanguages();
 
     // The privileged UI is used for administrator Modify mode on an installed
-    // N0ctOS system. Only that session can offer the fresh-install relaunch.
+    // N0ctOS system. Match the product-ID lookup used by the application entrypoint.
     if ( ::geteuid() == 0 )
     {
-        QFile productRelease( QStringLiteral( "/usr/share/N0ctOS/os-release" ) );
-        if ( productRelease.open( QIODevice::ReadOnly | QIODevice::Text ) )
+        const QStringList releaseFiles{
+            QStringLiteral( "/usr/share/N0ctOS/os-release" ),
+            QStringLiteral( "/etc/os-release" ),
+            QStringLiteral( "/usr/lib/os-release" )
+        };
+        for ( const QString& releasePath : releaseFiles )
         {
+            QFile productRelease( releasePath );
+            if ( !productRelease.open( QIODevice::ReadOnly | QIODevice::Text ) )
+            {
+                continue;
+            }
+
             while ( !productRelease.atEnd() )
             {
                 const QByteArray line = productRelease.readLine().trimmed();
-                if ( line.startsWith( "ID=" ) )
+                if ( !line.startsWith( "ID=" ) )
                 {
-                    QByteArray value = line.mid( 3 ).trimmed();
-                    const bool doubleQuoted = value.size() >= 2
-                        && value.startsWith( '"' ) && value.endsWith( '"' );
-                    const bool singleQuoted = value.size() >= 2
-                        && value.startsWith( QLatin1Char( 0x27 ) )
-                        && value.endsWith( QLatin1Char( 0x27 ) );
-                    if ( doubleQuoted || singleQuoted )
-                    {
-                        value = value.mid( 1, value.size() - 2 );
-                    }
-                    m_installAgainAvailable = value.toLower() == "n0ctos";
-                    break;
+                    continue;
                 }
+
+                QByteArray value = line.mid( 3 ).trimmed();
+                const bool doubleQuoted = value.size() >= 2
+                    && value.startsWith( '"' ) && value.endsWith( '"' );
+                const bool singleQuoted = value.size() >= 2
+                    && value.startsWith( QLatin1Char( 0x27 ) )
+                    && value.endsWith( QLatin1Char( 0x27 ) );
+                if ( doubleQuoted || singleQuoted )
+                {
+                    value = value.mid( 1, value.size() - 2 );
+                }
+                else
+                {
+                    const qsizetype comment = value.indexOf( '#' );
+                    if ( comment >= 0 )
+                    {
+                        value = value.left( comment ).trimmed();
+                    }
+                }
+
+                m_installAgainAvailable = value.toLower() == "n0ctos";
+                break;
+            }
+
+            // A product release file has priority over the generic base ID.
+            if ( !productRelease.atEnd() || m_installAgainAvailable )
+            {
+                break;
             }
         }
     }
