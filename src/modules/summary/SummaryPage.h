@@ -56,6 +56,8 @@ private:
     QVBoxLayout* m_layout = nullptr;
     QWidget* m_contentWidget = nullptr;
     QScrollArea* m_scrollArea = nullptr;
+    Config* m_config = nullptr;
+    SummaryViewStep* m_viewStep = nullptr;
 };
 
 #endif  // SUMMARYPAGE_H
