@@ -642,7 +642,7 @@ ViewManager::quit()
 #endif
 }
 
-ViewManager::Confirmation
+void
 ViewManager::quitConfirmed()
 {
     // The caller has already obtained user consent. Run the same cleanup as
