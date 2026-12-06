@@ -168,6 +168,7 @@ private:
     QByteArray m_applyError;
     QString m_applySuccessMessage;
     QStringList m_environmentQueuedSelections;
+    QStringList m_initialEnvironmentSelections;
     QJsonObject m_environmentQueuedTemplate;
     bool m_environmentApplyRequested = false;
     mutable bool m_environmentJobCreated = false;
