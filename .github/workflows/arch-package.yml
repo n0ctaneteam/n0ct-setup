@@ -171,6 +171,19 @@ jobs:
             'usr/share/N0ctOS/patches/sessions/greeters/greetd.add.yaml'
             'usr/share/N0ctOS/patches/zram/zram-generator.add.yaml'
             'usr/share/N0ctOS/patches/zram/zram-generator.remove.yaml'
+            'usr/lib/n0ct-setup/python/n0ct_setup/drivers.py'
+            'usr/share/N0ctOS/patches/drivers/cpu/intel-microcode.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/cpu/intel-microcode.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/cpu/amd-microcode.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/cpu/amd-microcode.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/intel-graphics.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/intel-graphics.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/amd-graphics.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/amd-graphics.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/nvidia-open.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/nvidia-open.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/nvidia-proprietary.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/nvidia-proprietary.remove.yaml'
           )
 
           for path in "${required[@]}"; do
