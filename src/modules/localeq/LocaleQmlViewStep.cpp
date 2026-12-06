@@ -64,6 +64,12 @@ LocaleQmlViewStep::isAtEnd() const
     return true;
 }
 
+bool
+LocaleQmlViewStep::shouldValidateBeforeExecution() const
+{
+    return false;
+}
+
 Calamares::JobList
 LocaleQmlViewStep::jobs() const
 {
@@ -81,6 +87,7 @@ LocaleQmlViewStep::onActivate()
 void
 LocaleQmlViewStep::onLeave()
 {
+    m_config->setCurrentLocation();
     m_config->finalizeGlobalStorage();
     m_config->applyCurrentSettingsToSystem();
 }
