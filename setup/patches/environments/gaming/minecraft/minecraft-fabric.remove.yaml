@@ -3,7 +3,7 @@ meta:
   name: "Fabric — remove"
   summary: "Remove Fabric through the N0ctOS environment manager."
   register: false
-files:
-  - op: delete
-    path: /opt/n0ctos/minecraft/installers/fabric-installer.jar
-    missing_ok: true
+commands:
+  - id: remove-fabric
+    run: |
+      rm -f /opt/n0ctos/minecraft/installers/fabric-installer.jar
