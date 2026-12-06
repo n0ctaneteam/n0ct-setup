@@ -1430,9 +1430,9 @@ QVariantList
 N0ctOSSettingsViewStep::availableGreeters() const
 {
     QVariantList result;
-    const QStringList available = m_mode == QStringLiteral("install")
-        ? m_selectedSelections.value(QStringLiteral("greeters"))
-        : m_originalSelections.value(QStringLiteral("greeters"));
+    // Include newly selected greeters as well as already-installed ones.
+    // This lets users install a new manager and make it the default in one apply.
+    const QStringList available = m_selectedSelections.value(QStringLiteral("greeters"));
 
     for (const QVariant& domainValue : m_domainRows)
     {
