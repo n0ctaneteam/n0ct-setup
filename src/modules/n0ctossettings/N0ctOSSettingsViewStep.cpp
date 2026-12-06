@@ -1470,6 +1470,28 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     emit settingsChanged();
 }
 
+QVariantList
+N0ctOSSettingsViewStep::hardwareCards() const
+{
+    QVariantList result = m_hardwareCards;
+    if (m_mode != QStringLiteral("install") || m_driverSelections.isEmpty())
+    {
+        return result;
+    }
+
+    for (QVariant& value : result)
+    {
+        QVariantMap card = value.toMap();
+        const QString id = card.value(QStringLiteral("id")).toString();
+        if (m_driverSelections.contains(id))
+        {
+            card.insert(QStringLiteral("selectedId"), m_driverSelections.value(id));
+            value = card;
+        }
+    }
+    return result;
+}
+
 void
 N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)
 {
@@ -1482,6 +1504,19 @@ N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)
         {QStringLiteral("microcodeRecommendation"), cpu.value(QStringLiteral("microcode_recommendation")).toObject().toVariantMap()}
     };
     m_hardwareRecommendations = graphics.value(QStringLiteral("recommendations")).toArray().toVariantList();
+    m_hardwareCards = hardware.value(QStringLiteral("driver_cards")).toArray().toVariantList();
+
+    if (m_mode == QStringLiteral("install"))
+    {
+        if (auto* queue = Calamares::JobQueue::instance())
+        {
+            if (auto* storage = queue->globalStorage())
+            {
+                m_driverSelections = storage->value(
+                    QStringLiteral("n0ctos.driverProfiles")).toMap();
+            }
+        }
+    }
 
     m_hardwareDevices.clear();
     const QJsonArray devices = hardware.value(QStringLiteral("pci_devices")).toArray();
@@ -3009,6 +3044,199 @@ N0ctOSSettingsViewStep::setProfile(const QString& profile)
     }
 }
 
+bool
+N0ctOSSettingsViewStep::applyDriverChoice(const QString& cardId, const QString& profileId)
+{
+    if (m_pageId != QStringLiteral("drivers") || !m_ready || m_applying
+        || cardId.isEmpty() || profileId.isEmpty())
+    {
+        return false;
+    }
+
+    QVariantMap selectedCard;
+    for (const QVariant& value : hardwareCards())
+    {
+        const QVariantMap card = value.toMap();
+        if (card.value(QStringLiteral("id")).toString() == cardId)
+        {
+            selectedCard = card;
+            break;
+        }
+    }
+    if (selectedCard.isEmpty())
+    {
+        setErrorMessage(tr("The selected hardware device is no longer available."));
+        return false;
+    }
+
+    bool validChoice = profileId == QStringLiteral("disabled")
+        && selectedCard.value(QStringLiteral("canDisable")).toBool();
+    for (const QVariant& optionValue : selectedCard.value(QStringLiteral("options")).toList())
+    {
+        if (optionValue.toMap().value(QStringLiteral("id")).toString() == profileId)
+        {
+            validChoice = true;
+            break;
+        }
+    }
+    if (!validChoice)
+    {
+        setErrorMessage(tr("That driver profile is not compatible with the detected hardware."));
+        return false;
+    }
+
+    if (m_mode == QStringLiteral("install"))
+    {
+        auto* queue = Calamares::JobQueue::instance();
+        auto* storage = queue ? queue->globalStorage() : nullptr;
+        if (!storage)
+        {
+            setErrorMessage(tr("Could not stage the driver selection for installation."));
+            return false;
+        }
+        if (m_driverSelections.value(cardId).toString() == profileId)
+        {
+            setStatus(tr("That driver choice is already selected."), true);
+            return true;
+        }
+        m_driverSelections.insert(cardId, profileId);
+        storage->insert(QStringLiteral("n0ctos.driverProfiles"), m_driverSelections);
+        emit inventoryChanged();
+        emit settingsChanged();
+        setStatus(tr("Driver choice queued for the target system."), true);
+        return true;
+    }
+
+    setErrorMessage(QString{});
+    setStatus(tr("Applying the selected driver profile…"), false);
+    runJsonCommandAsync(
+        {QStringLiteral("driver"), QStringLiteral("set"), cardId, profileId, QStringLiteral("--json")},
+        [this, cardId, profileId](bool success, QJsonObject result, const QString& error)
+        {
+            if (!success)
+            {
+                setErrorMessage(error);
+                setStatus(tr("Driver change failed."), true);
+                return;
+            }
+            const bool changed = result.value(QStringLiteral("changed")).toBool();
+            setStatus(
+                changed
+                    ? tr("Driver profile applied successfully.")
+                    : tr("The selected driver profile is already active."),
+                true);
+            loadHardwareData();
+        });
+    return true;
+}
+
+bool
+N0ctOSSettingsViewStep::updateDriver(const QString& cardId)
+{
+    if (m_pageId != QStringLiteral("drivers") || m_mode != QStringLiteral("modify")
+        || !m_ready || m_driverUpdateProcess)
+    {
+        return false;
+    }
+
+    QStringList packages;
+    for (const QVariant& value : hardwareCards())
+    {
+        const QVariantMap card = value.toMap();
+        if (card.value(QStringLiteral("id")).toString() != cardId)
+        {
+            continue;
+        }
+        for (const QVariant& package : card.value(QStringLiteral("updatePackages")).toList())
+        {
+            const QString name = package.toString();
+            static const QRegularExpression safePackage(
+                QStringLiteral("^[A-Za-z0-9@._+-]+$"));
+            if (safePackage.match(name).hasMatch() && !packages.contains(name))
+            {
+                packages.append(name);
+            }
+        }
+        break;
+    }
+
+    if (packages.isEmpty())
+    {
+        setStatus(tr("No installed driver packages are available to update for this device."), true);
+        return false;
+    }
+
+    m_driverUpdateQueue = packages;
+    setErrorMessage(QString{});
+    setStatus(tr("Updating driver packages in the background…"), false);
+    runNextDriverUpdate();
+    return true;
+}
+
+void
+N0ctOSSettingsViewStep::runNextDriverUpdate()
+{
+    if (m_driverUpdateProcess)
+    {
+        return;
+    }
+    if (m_driverUpdateQueue.isEmpty())
+    {
+        setStatus(tr("Driver package updates completed."), true);
+        loadHardwareData();
+        return;
+    }
+
+    const QString package = m_driverUpdateQueue.takeFirst();
+    auto* process = new QProcess(this);
+    m_driverUpdateProcess = process;
+    process->setProgram(QStringLiteral("n0ct-pkg"));
+    process->setArguments({QStringLiteral("update"), package});
+
+    connect(process, &QProcess::finished, this,
+            [this, process, package](int exitCode, QProcess::ExitStatus exitStatus)
+    {
+        if (m_driverUpdateProcess != process)
+        {
+            process->deleteLater();
+            return;
+        }
+
+        const QString error = QString::fromLocal8Bit(
+            process->readAllStandardError()).trimmed();
+        m_driverUpdateProcess = nullptr;
+        process->deleteLater();
+
+        if (exitStatus != QProcess::NormalExit || exitCode != 0)
+        {
+            m_driverUpdateQueue.clear();
+            setErrorMessage(error.isEmpty()
+                ? tr("n0ct-pkg could not update %1.").arg(package)
+                : error);
+            setStatus(tr("Driver package update failed."), true);
+            return;
+        }
+
+        runNextDriverUpdate();
+    });
+
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process, package](QProcess::ProcessError error)
+    {
+        if (error != QProcess::FailedToStart || m_driverUpdateProcess != process)
+        {
+            return;
+        }
+        m_driverUpdateProcess = nullptr;
+        m_driverUpdateQueue.clear();
+        setErrorMessage(tr("Could not start n0ct-pkg: %1").arg(process->errorString()));
+        setStatus(tr("Driver package update failed."), true);
+        process->deleteLater();
+    });
+
+    process->start();
+}
+
 void
 N0ctOSSettingsViewStep::setHardwareMode(const QString& mode)
 {
@@ -3159,6 +3387,21 @@ N0ctOSSettingsViewStep::buildTemplate() const
             setup.insert(QStringLiteral("kernels"), kernels);
         }
         settings.insert(QStringLiteral("setup"), setup);
+
+        if (m_mode == QStringLiteral("install"))
+        {
+            auto* queue = Calamares::JobQueue::instance();
+            auto* storage = queue ? queue->globalStorage() : nullptr;
+            const QVariantMap queuedDrivers = storage
+                ? storage->value(QStringLiteral("n0ctos.driverProfiles")).toMap()
+                : QVariantMap{};
+            if (!queuedDrivers.isEmpty())
+            {
+                settings.insert(
+                    QStringLiteral("drivers"),
+                    QJsonObject::fromVariantMap(queuedDrivers));
+            }
+        }
     }
 
     QJsonObject system;
