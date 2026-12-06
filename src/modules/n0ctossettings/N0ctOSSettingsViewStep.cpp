@@ -1082,6 +1082,7 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
                 {QStringLiteral("group"), option.value(QStringLiteral("group")).toString()},
                 {QStringLiteral("packages"), jsonStringList(option.value(QStringLiteral("packages")))},
                 {QStringLiteral("source"), option.value(QStringLiteral("source")).toString()},
+                {QStringLiteral("serviceUnit"), option.value(QStringLiteral("service_unit")).toString()},
                 {QStringLiteral("sharedId"), option.value(QStringLiteral("shared_id")).toString()},
                 {QStringLiteral("requires"), jsonStringList(option.value(QStringLiteral("requires")))},
                 {QStringLiteral("conflicts"), jsonStringList(option.value(QStringLiteral("conflicts")))},
@@ -1149,6 +1150,9 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     const QJsonObject settings = system.value(QStringLiteral("settings")).toObject();
     m_environmentSettings = settings.value(QStringLiteral("environments")).toObject().toVariantMap();
     m_originalEnvironmentSettings = m_environmentSettings;
+    const QJsonObject sessions = settings.value(QStringLiteral("sessions")).toObject();
+    m_defaultGreeter = sessions.value(QStringLiteral("default_greeter")).toString();
+    m_originalDefaultGreeter = m_defaultGreeter;
     m_powerSettings = settings.value(QStringLiteral("power")).toObject().toVariantMap();
     m_originalPowerSettings = m_powerSettings;
     m_savedSettings = settings.value(QStringLiteral("setup")).toObject().toVariantMap();
@@ -1339,6 +1343,7 @@ N0ctOSSettingsViewStep::domains() const
             QVariantMap option = optionValue.toMap();
             const QString optionId = option.value(QStringLiteral("id")).toString();
             option.insert(QStringLiteral("selected"), m_selectedSelections.value(domainId).contains(optionId));
+            option.insert(QStringLiteral("installed"), m_originalSelections.value(domainId).contains(optionId));
             options.append(option);
         }
         domain.insert(QStringLiteral("options"), options);
