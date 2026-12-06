@@ -165,6 +165,7 @@ def detect_zram(root: Path = Path("/"), runner=subprocess.run) -> dict:
     swaps = _parse_swaps(proc_root / "swaps")
     active_zram = {item["path"] for item in swaps if item["zram"]}
     devices = []
+    supported_algorithms: list[str] = []
     block_root = sys_root / "block"
     try:
         entries = sorted(block_root.glob("zram[0-9]*"), key=lambda item: item.name)
@@ -184,6 +185,9 @@ def detect_zram(root: Path = Path("/"), runner=subprocess.run) -> dict:
         except ValueError:
             pass
         raw_algorithm = _read(entry / "comp_algorithm")
+        for candidate in re.sub(r"[\[\]]", "", raw_algorithm).split():
+            if candidate not in supported_algorithms:
+                supported_algorithms.append(candidate)
         selected = re.search(r"\[([^\]]+)\]", raw_algorithm)
         algorithm = selected.group(1) if selected else (raw_algorithm.split()[0] if raw_algorithm else "unknown")
         device = f"/dev/{entry.name}"
@@ -231,6 +235,7 @@ def detect_zram(root: Path = Path("/"), runner=subprocess.run) -> dict:
         "configured": config_exists,
         "settings": settings,
         "devices": devices,
+        "supported_algorithms": supported_algorithms,
         "swap_devices": swaps,
         "active_zram": bool(active_zram),
         "zswap_enabled": zswap,
