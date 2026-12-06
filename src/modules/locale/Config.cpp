@@ -461,8 +461,27 @@ Config::currentLCStatus() const
 QString
 Config::prettyStatus() const
 {
-    QStringList l { currentLocationStatus(), currentLanguageStatus(), currentLCStatus() };
-    return l.join( QStringLiteral( "<br/>" ) );
+    QStringList changes;
+
+    if ( !m_hasPersistedLocaleSettings || currentTimezoneCode() != m_originalSystemTimezone )
+    {
+        if ( !currentLocationStatus().isEmpty() )
+        {
+            changes.append( currentLocationStatus() );
+        }
+    }
+
+    const auto currentLocale = localeConfiguration().toMap();
+    for ( auto it = currentLocale.cbegin(); it != currentLocale.cend(); ++it )
+    {
+        const QString previous = m_originalSystemLocale.value( it.key() ).toString();
+        if ( !m_hasPersistedLocaleSettings || previous != it.value() )
+        {
+            changes.append( QStringLiteral( "%1: %2" ).arg( it.key(), it.value() ) );
+        }
+    }
+
+    return changes.join( QStringLiteral( "<br/>" ) );
 }
 
 static inline void
@@ -590,6 +609,8 @@ Config::loadSavedSystemLocaleSettings()
     m_selectedLocaleConfiguration.lc_identification = locale.value( QStringLiteral( "LC_IDENTIFICATION" ) ).toString( formats );
 
     m_startingTimezone = timezoneParts;
+    m_originalSystemTimezone = timezone;
+    m_originalSystemLocale = locale.toVariantMap();
     m_hasPersistedLocaleSettings = true;
     cInfo() << "Loaded persisted N0ctOS locale and timezone:" << lang << timezone;
     return true;
