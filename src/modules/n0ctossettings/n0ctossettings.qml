@@ -15,6 +15,8 @@ N0ctUI.PageShell {
     progressText: config.statusMessage
 
     property string environmentCategory: "all"
+    // Keep independent card expansion state across backend model refreshes.
+    property var expandedEnvironmentProfileIds: []
 
     function visibleEnvironmentProfiles() {
         var profiles = config.environmentProfiles || []
@@ -942,8 +944,9 @@ N0ctUI.PageShell {
                     Rectangle {
                     id: environmentCard
                     property var profileInfo: environmentProfileEntry.profileInfo
-                    // Each card owns its own expansion state and starts collapsed.
-                    property bool isExpanded: false
+                    // Expansion is keyed per profile so delegates can be safely rebuilt.
+                    property string profileKey: String(profileInfo.id || (profileInfo.category + "-" + profileInfo.label))
+                    property bool isExpanded: page.expandedEnvironmentProfileIds.indexOf(profileKey) >= 0
 
                     Layout.fillWidth: true
                     clip: true
@@ -1011,7 +1014,15 @@ N0ctUI.PageShell {
 
                             ToolButton {
                                 text: environmentCard.isExpanded ? "⌃" : "⌄"
-                                onClicked: environmentCard.isExpanded = !environmentCard.isExpanded
+                                onClicked: {
+                                    var expandedProfiles = page.expandedEnvironmentProfileIds.slice(0)
+                                    var expandedIndex = expandedProfiles.indexOf(environmentCard.profileKey)
+                                    if (expandedIndex >= 0)
+                                        expandedProfiles.splice(expandedIndex, 1)
+                                    else
+                                        expandedProfiles.push(environmentCard.profileKey)
+                                    page.expandedEnvironmentProfileIds = expandedProfiles
+                                }
                             }
                         }
 
