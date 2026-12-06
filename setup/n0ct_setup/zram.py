@@ -362,6 +362,14 @@ def apply_zram_settings(
             "reason": "A ZRAM device is currently holding swap data. It was left untouched; the new configuration takes effect after reboot.",
         }
 
+    if enabled and inventory["devices"]:
+        return {
+            "configured": True,
+            "runtime_applied": False,
+            "reboot_required": True,
+            "reason": "A ZRAM block device already exists. It was left untouched; the new configuration takes effect after reboot.",
+        }
+
     if not enabled:
         # Do not stop a unit while it is still backed by an active swap entry.
         # When /proc/swaps is clear, stop the generated unit only if systemd
