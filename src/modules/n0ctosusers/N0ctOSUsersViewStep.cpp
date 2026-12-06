@@ -688,6 +688,14 @@ N0ctOSUsersViewStep::isNextEnabled() const
 }
 
 bool
+N0ctOSUsersViewStep::shouldValidateBeforeExecution() const
+{
+    // Only primary account creation is a mandatory fresh-install step.
+    // Apps and existing-account preferences are optional sidebar pages.
+    return m_installMode && m_pageId == QStringLiteral("accounts");
+}
+
+bool
 N0ctOSUsersViewStep::isBackEnabled() const
 {
     return true;
@@ -1421,6 +1429,36 @@ N0ctOSUsersViewStep::openAppManager()
 }
 
 
+void
+N0ctOSUsersViewStep::applyPendingChanges()
+{
+    if (m_pageId != QStringLiteral("apps") || !preferencesHaveChanges())
+    {
+        emit pendingApplyFinished(true, tr("No application-default changes to apply."));
+        return;
+    }
+    if (!m_ready || m_applying)
+    {
+        emit pendingApplyFinished(false, tr("The Apps page is not ready to apply changes."));
+        return;
+    }
+
+    m_bulkApplyInProgress = !m_installMode;
+    const bool accepted = applyPreferences();
+    if (!accepted)
+    {
+        m_bulkApplyInProgress = false;
+        emit pendingApplyFinished(false, tr("Application defaults could not be applied."));
+        return;
+    }
+
+    if (m_installMode || !m_applying)
+    {
+        m_bulkApplyInProgress = false;
+        emit pendingApplyFinished(true, m_statusMessage);
+    }
+}
+
 bool
 N0ctOSUsersViewStep::applyPreferences()
 {
@@ -1589,6 +1627,17 @@ N0ctOSUsersViewStep::applyPreferences()
             setStatus(tr("Could not apply application defaults. Review the error above."), true);
         }
 
+        if (m_bulkApplyInProgress)
+        {
+            const bool succeeded = exitStatus == QProcess::NormalExit && exitCode == 0;
+            m_bulkApplyInProgress = false;
+            emit pendingApplyFinished(
+                succeeded,
+                succeeded
+                    ? tr("Application defaults applied successfully.")
+                    : tr("Application defaults could not be applied. Review the error shown on the page."));
+        }
+
         process->deleteLater();
     });
     connect(process, &QProcess::errorOccurred, this, [this, process, templatePath](QProcess::ProcessError error)
@@ -1606,6 +1655,11 @@ N0ctOSUsersViewStep::applyPreferences()
         emit applyingChanged();
         setErrorMessage(detail);
         setStatus(tr("Could not start n0ct-setup. Review the error above."), true);
+        if (m_bulkApplyInProgress)
+        {
+            m_bulkApplyInProgress = false;
+            emit pendingApplyFinished(false, detail);
+        }
         process->deleteLater();
     });
 
