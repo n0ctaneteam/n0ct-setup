@@ -10,7 +10,7 @@ from n0ct_setup.patches import packages_from_add_patches
 PATCH_ROOT = Path(__file__).resolve().parents[1] / "patches"
 
 
-def _hardware():
+def _hardware(gpu_product="GeForce RTX 5090"):
     return {
         "cpu": {
             "vendor_id": "GenuineIntel",
@@ -23,7 +23,7 @@ def _hardware():
                 "type": "display",
                 "vendor_id": "0x10de",
                 "vendor": "NVIDIA",
-                "product": "GeForce RTX 5090",
+                "product": gpu_product,
                 "driver": "nvidia",
                 "interfaces": [],
             },
