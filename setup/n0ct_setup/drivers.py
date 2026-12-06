@@ -53,14 +53,8 @@ _DRIVER_PROFILES = {
             {
                 "id": "nvidia-open",
                 "label": "NVIDIA open kernel modules",
-                "description": "Open NVIDIA kernel modules with the vendor userspace stack.",
+                "description": "Arch's current open DKMS kernel modules for Turing and newer GPUs.",
                 "patch": "drivers/gpu/nvidia-open",
-            },
-            {
-                "id": "nvidia-proprietary",
-                "label": "NVIDIA proprietary kernel modules",
-                "description": "Proprietary NVIDIA DKMS kernel modules and userspace stack.",
-                "patch": "drivers/gpu/nvidia-proprietary",
             },
         ],
     },
@@ -92,8 +86,47 @@ def _run_package_query(runner, arguments: list[str]) -> set[str]:
     return {line.strip().split()[0] for line in (result.stdout or "").splitlines() if line.strip()}
 
 
-def _vendor_profiles(category: str, vendor_id: str | None) -> list[dict]:
-    return list(_DRIVER_PROFILES.get(category, {}).get(vendor_id or "", []))
+def _nvidia_generation(product: str) -> str:
+    """Conservatively classify NVIDIA products before offering a driver.
+
+    Arch's current open module packages support Turing and newer generations.
+    Pascal/Maxwell and older cards need legacy branches, which are intentionally
+    not installed automatically by this setup profile.
+    """
+    name = (product or "").casefold()
+
+    modern_patterns = (
+        r"\\brtx\\b",
+        r"\\bgtx\\s*16[0-9]{2}\\b",
+        r"\\bquadro\\s*t[0-9]{3,4}\\b",
+        r"\\btesla\\s+t4\\b",
+        r"\\brtx\\s*a[0-9]{3,4}\\b",
+        r"\\b(?:a100|a30|a40|h100|h200|l40|l40s|b200)\\b",
+    )
+    legacy_patterns = (
+        r"\\bgtx\\s*(?:[5-9][0-9]{2}|10[0-9]{2})\\b",
+        r"\\b(?:quadro|nvs)\\s*[kmp][0-9]{3,4}\\b",
+        r"\\btesla\\s+[kmp][0-9]{3,4}\\b",
+        r"\\bgeforce\\s+gt\\s*[0-9]{3,4}\\b",
+    )
+
+    if any(re.search(pattern, name) for pattern in modern_patterns):
+        return "turing-or-newer"
+    if any(re.search(pattern, name) for pattern in legacy_patterns):
+        return "legacy"
+    return "unknown"
+
+
+def _vendor_profiles(
+    category: str,
+    vendor_id: str | None,
+    product: str = "",
+) -> list[dict]:
+    profiles = list(_DRIVER_PROFILES.get(category, {}).get(vendor_id or "", []))
+    if category == "gpu" and vendor_id == "0x10de":
+        if _nvidia_generation(product) != "turing-or-newer":
+            return []
+    return profiles
 
 
 def detect_driver_cards(
@@ -110,16 +143,16 @@ def detect_driver_cards(
     if not isinstance(settings, dict):
         settings = {}
 
-    def option_rows(category: str, vendor_id: str | None) -> list[dict]:
+    def option_rows(category: str, vendor_id: str | None, product: str) -> list[dict]:
         rows = []
-        for profile in _vendor_profiles(category, vendor_id):
+        compatible_profiles = _vendor_profiles(category, vendor_id, product)
+        for profile in compatible_profiles:
             patch = profile["patch"] + ".add.yaml"
             packages = packages_from_add_patches([patch], patches_dir=root)
             recommended = bool(
                 category == "gpu"
-                and vendor_id != "0x10de"
-                and profile is _vendor_profiles(category, vendor_id)[0]
-            ) or bool(category == "cpu" and profile is _vendor_profiles(category, vendor_id)[0])
+                and profile is compatible_profiles[0]
+            ) or bool(category == "cpu" and profile is compatible_profiles[0])
             rows.append({
                 "id": profile["id"],
                 "label": profile["label"] + (" · Recommended" if recommended else ""),
@@ -141,7 +174,7 @@ def detect_driver_cards(
         vendor_id: str | None = None,
         extra_state: str | None = None,
     ) -> dict:
-        options = option_rows(category, vendor_id)
+        options = option_rows(category, vendor_id, product)
         saved = settings.get(card_id)
         active = next((item for item in options if item["id"] == saved), None)
         if active is None:
@@ -163,18 +196,25 @@ def detect_driver_cards(
         else:
             state = f"Running · {driver}" if driver else "No kernel driver bound"
 
+        nvidia_generation = _nvidia_generation(product) if category == "gpu" and vendor_id == "0x10de" else ""
         issue = (
-            (category == "gpu" and vendor_id == "0x10de" and not active)
+            (category == "gpu" and vendor_id == "0x10de" and (not active or not options))
             or (category in {"gpu", "network", "audio"} and not driver)
         )
         issue_text = (
-            "NVIDIA driver choice needs review" if category == "gpu" and vendor_id == "0x10de" and not active
+            "Legacy NVIDIA GPU detected. The current official open driver is not compatible; no unverified legacy package will be offered."
+                if category == "gpu" and vendor_id == "0x10de" and nvidia_generation == "legacy"
+            else "Could not identify this NVIDIA GPU generation. No driver package is offered without a compatibility match."
+                if category == "gpu" and vendor_id == "0x10de" and nvidia_generation == "unknown"
+            else "NVIDIA open kernel modules are recommended for this GPU, but no compatible profile is installed."
+                if category == "gpu" and vendor_id == "0x10de" and not active
             else "No kernel driver is currently bound" if category in {"gpu", "network", "audio"} and not driver
             else ""
         )
         return {
             "id": card_id,
             "category": category,
+            "nvidiaGeneration": nvidia_generation,
             "label": label,
             "icon": icon,
             "vendor": vendor or "Unknown vendor",
@@ -202,13 +242,16 @@ def detect_driver_cards(
     cards = []
     cpu = hardware.get("cpu", {})
     cpu_vendor = cpu.get("vendor_id")
-    if cpu_vendor in {"GenuineIntel", "AuthenticAMD"}:
-        cpu_name = "Intel" if cpu_vendor == "GenuineIntel" else "AMD"
-        cards.append(make_card(
-            "cpu", "cpu", "Processor", "cpu", cpu_name,
-            cpu.get("brand", "Processor"), None, cpu_vendor,
-            "Microcode " + cpu.get("microcode", "") if cpu.get("microcode") else None,
-        ))
+    cpu_name = (
+        "Intel" if cpu_vendor == "GenuineIntel"
+        else "AMD" if cpu_vendor == "AuthenticAMD"
+        else "Unknown vendor"
+    )
+    cards.append(make_card(
+        "cpu", "cpu", "Processor", "cpu", cpu_name,
+        cpu.get("brand", "Processor"), None, cpu_vendor,
+        "Microcode " + cpu.get("microcode", "") if cpu.get("microcode") else None,
+    ))
 
     for device in hardware.get("pci_devices", []):
         device_type = device.get("type")
@@ -294,7 +337,11 @@ def _resolve_card_profiles(card_id: str, hardware: dict, patches_dir: Path) -> l
         address = card_id.removeprefix("gpu-")
         for device in hardware.get("pci_devices", []):
             if device.get("type") == "display" and device.get("address") == address:
-                return _vendor_profiles("gpu", device.get("vendor_id"))
+                return _vendor_profiles(
+                    "gpu",
+                    device.get("vendor_id"),
+                    device.get("product", ""),
+                )
     raise ValueError(f"unsupported or unavailable driver device: {card_id}")
 
 
