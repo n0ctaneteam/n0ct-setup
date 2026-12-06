@@ -22,8 +22,13 @@
 #include "utils/Variant.h"
 
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QTimeZone>
+
+#include <unistd.h>
 
 /** @brief Load supported locale keys
  *
@@ -294,9 +299,12 @@ Config::setCurrentLocation( const Calamares::Locale::TimeZoneData* location )
     {
         if ( !m_selectedLocaleConfiguration.explicit_lc )
         {
+            m_selectedLocaleConfiguration.lc_ctype = newLocale.lc_ctype;
             m_selectedLocaleConfiguration.lc_numeric = newLocale.lc_numeric;
             m_selectedLocaleConfiguration.lc_time = newLocale.lc_time;
+            m_selectedLocaleConfiguration.lc_collate = newLocale.lc_collate;
             m_selectedLocaleConfiguration.lc_monetary = newLocale.lc_monetary;
+            m_selectedLocaleConfiguration.lc_messages = newLocale.lc_messages;
             m_selectedLocaleConfiguration.lc_paper = newLocale.lc_paper;
             m_selectedLocaleConfiguration.lc_name = newLocale.lc_name;
             m_selectedLocaleConfiguration.lc_address = newLocale.lc_address;
@@ -358,9 +366,12 @@ void
 Config::setLCLocaleExplicitly( const QString& locale )
 {
     // TODO: improve the granularity of this setting.
+    m_selectedLocaleConfiguration.lc_ctype = locale;
     m_selectedLocaleConfiguration.lc_numeric = locale;
     m_selectedLocaleConfiguration.lc_time = locale;
+    m_selectedLocaleConfiguration.lc_collate = locale;
     m_selectedLocaleConfiguration.lc_monetary = locale;
+    m_selectedLocaleConfiguration.lc_messages = locale;
     m_selectedLocaleConfiguration.lc_paper = locale;
     m_selectedLocaleConfiguration.lc_name = locale;
     m_selectedLocaleConfiguration.lc_address = locale;
@@ -447,8 +458,10 @@ getLocaleGenLines( const QVariantMap& configurationMap, QStringList& localeGenLi
 static inline void
 getAdjustLiveTimezone( const QVariantMap& configurationMap, bool& adjustLiveTimezone )
 {
+    const bool runningSystem = Calamares::Settings::instance()
+        && !Calamares::Settings::instance()->doChroot();
     adjustLiveTimezone
-        = Calamares::getBool( configurationMap, "adjustLiveTimezone", Calamares::Settings::instance()->doChroot() );
+        = Calamares::getBool( configurationMap, "adjustLiveTimezone", runningSystem );
 #ifdef DEBUG_TIMEZONES
     if ( adjustLiveTimezone )
     {
@@ -470,34 +483,13 @@ getStartingTimezone( const QVariantMap& configurationMap, Calamares::GeoIP::Regi
 {
     QString region = Calamares::getString( configurationMap, "region" );
     QString zone = Calamares::getString( configurationMap, "zone" );
-    if ( !region.isEmpty() && !zone.isEmpty() )
+    if ( region.isEmpty() || zone.isEmpty() )
     {
-        startingTimezone = Calamares::GeoIP::RegionZonePair( region, zone );
+        // Last-resort internal default, used only when persisted settings and GeoIP fail.
+        region = QStringLiteral( "Asia" );
+        zone = QStringLiteral( "Kolkata" );
     }
-    else
-    {
-        startingTimezone
-            = Calamares::GeoIP::RegionZonePair( QStringLiteral( "America" ), QStringLiteral( "New_York" ) );
-    }
-
-    // Modify/OEM setup runs against the currently installed system
-    // (dont-chroot: true). Preserve its existing timezone instead of resetting
-    // it to the installer's initial default every time the configurator opens.
-    // Fresh installation still uses the explicit distribution default unless
-    // useSystemTimezone is deliberately enabled in the module configuration.
-    const bool useSystemTimezone =
-        Calamares::getBool( configurationMap, "useSystemTimezone", false )
-        || ( Calamares::Settings::instance()
-             && !Calamares::Settings::instance()->doChroot() );
-    if ( useSystemTimezone )
-    {
-        auto systemtz = Calamares::GeoIP::splitTZString( QTimeZone::systemTimeZoneId() );
-        if ( systemtz.isValid() )
-        {
-            cDebug() << "Overriding configured timezone" << startingTimezone << "with system timezone" << systemtz;
-            startingTimezone = systemtz;
-        }
-    }
+    startingTimezone = Calamares::GeoIP::RegionZonePair( region, zone );
 }
 
 static inline void
