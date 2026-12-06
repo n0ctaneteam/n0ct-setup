@@ -396,11 +396,13 @@ N0ctUI.PageShell {
 
     function driverOptionIndex(options, selectedId, recommendedId) {
         var wanted = selectedId || recommendedId
+        if (!wanted)
+            return -1
         for (var i = 0; i < options.length; ++i) {
             if (options[i].id === wanted)
                 return i
         }
-        return options.length > 0 ? 0 : -1
+        return -1
     }
 
     function requestDriverChange(card, profileId) {
@@ -700,6 +702,7 @@ N0ctUI.PageShell {
                         modelData.options || [],
                         modelData.selectedId || "",
                         modelData.recommendedId || "")
+                    displayText: currentIndex < 0 ? "Choose compatible driver" : currentText
                     enabled: modelData.canChoose && (modelData.options || []).length > 1
                         && !config.applying
                 }
@@ -727,6 +730,7 @@ N0ctUI.PageShell {
                         text: "Choose"
                         visible: modelData.canChoose
                         enabled: config.ready && !config.applying
+                            && (!modelData.canChoose || driverChoice.currentIndex >= 0)
                         highlighted: true
                         onClicked: {
                             var wanted = driverChoice.currentValue || modelData.recommendedId || ""
