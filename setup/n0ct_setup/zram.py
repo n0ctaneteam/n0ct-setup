@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import configparser
+import gzip
 import os
 import re
 import shutil
@@ -162,6 +163,53 @@ def _parse_swaps(path: Path) -> list[dict]:
     return swaps
 
 
+def _kernel_config_algorithms(root: Path) -> list[str]:
+    """Read explicit ZRAM backend support from the running kernel config.
+
+    Per-device comp_algorithm remains authoritative when a ZRAM device exists.
+    This fallback is useful on a fresh installer where no /dev/zram0 has been
+    created yet, and deliberately returns no guessed algorithms if the config
+    cannot be inspected.
+    """
+    root = Path(root)
+    release = _read(root / "proc/sys/kernel/osrelease", os.uname().release)
+    candidates = [
+        root / "proc/config.gz",
+        root / "boot" / f"config-{release}",
+        root / "usr/lib/modules" / release / "build/.config",
+        root / "usr/lib/modules" / release / "config",
+    ]
+    config_text = ""
+    for candidate in candidates:
+        try:
+            if candidate.name.endswith(".gz"):
+                with gzip.open(candidate, "rt", encoding="utf-8", errors="replace") as stream:
+                    config_text = stream.read()
+            else:
+                config_text = candidate.read_text(encoding="utf-8", errors="replace")
+        except (OSError, EOFError):
+            continue
+        if config_text:
+            break
+    if not config_text:
+        return []
+
+    settings = {}
+    for line in config_text.splitlines():
+        if line.startswith("CONFIG_") and "=" in line:
+            key, value = line.split("=", 1)
+            settings[key] = value.strip().strip('"')
+
+    algorithms = []
+    if settings.get("CONFIG_ZRAM_BACKEND_LZ4") == "y":
+        algorithms.append("lz4")
+    if settings.get("CONFIG_ZRAM_BACKEND_ZSTD") == "y":
+        algorithms.append("zstd")
+    if settings.get("CONFIG_ZRAM_BACKEND_LZO") == "y":
+        algorithms.extend(("lzo", "lzo-rle"))
+    return algorithms
+
+
 def detect_zram(root: Path = Path("/"), runner=subprocess.run) -> dict:
     """Inspect ZRAM devices, swap devices and zram-generator without writes."""
     root = Path(root)
@@ -226,6 +274,8 @@ def detect_zram(root: Path = Path("/"), runner=subprocess.run) -> dict:
     base_config_path = root / "etc/systemd/zram-generator.conf"
     config_path = managed_config_path if managed_config_path.is_file() else base_config_path
     config_exists = config_path.is_file()
+    if not supported_algorithms:
+        supported_algorithms = _kernel_config_algorithms(root)
     settings = _parse_config(config_path) if config_exists else dict(DEFAULT_ZRAM_SETTINGS)
     zswap = _read(sys_root / "module/zswap/parameters/enabled", "N").casefold() in {"y", "yes", "1"}
     swappiness_text = _read(proc_root / "sys/vm/swappiness")
