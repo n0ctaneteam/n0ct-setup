@@ -135,12 +135,15 @@ def detect_driver_cards(
     runner=subprocess.run,
     patches_dir: Path | None = None,
     system_config: dict | None = None,
+    mode: str = "modify",
 ) -> list[dict]:
     """Build compact, hardware-specific cards using actual patch package data."""
+    if mode not in {"install", "modify"}:
+        raise ValueError("driver inventory mode must be 'install' or 'modify'")
     root = _patch_root(patches_dir)
-    installed = _run_package_query(runner, ["pacman", "-Qq"])
-    outdated = _run_package_query(runner, ["pacman", "-Qu"])
-    settings = (system_config or {}).get("settings", {}).get("drivers", {})
+    installed = _run_package_query(runner, ["pacman", "-Qq"]) if mode == "modify" else set()
+    outdated = _run_package_query(runner, ["pacman", "-Qu"]) if mode == "modify" else set()
+    settings = (system_config or {}).get("settings", {}).get("drivers", {}) if mode == "modify" else {}
     if not isinstance(settings, dict):
         settings = {}
 
@@ -190,6 +193,11 @@ def detect_driver_cards(
 
         if extra_state:
             state = extra_state
+        elif mode == "install" and category == "cpu":
+            microcode = hardware.get("cpu", {}).get("microcode")
+            state = f"Detected · live microcode {microcode}" if microcode else "CPU detected · target not installed"
+        elif mode == "install":
+            state = f"Live session driver · {driver}" if driver else "Hardware detected · target not installed"
         elif category == "cpu":
             state = "Microcode loaded" if hardware.get("cpu", {}).get("microcode") else (
                 "Package installed" if active else "Recommended package missing"
@@ -199,8 +207,8 @@ def detect_driver_cards(
 
         nvidia_generation = _nvidia_generation(product) if category == "gpu" and vendor_id == "0x10de" else ""
         issue = (
-            (category == "gpu" and vendor_id == "0x10de" and (not active or not options))
-            or (category in {"gpu", "network", "audio"} and not driver)
+            (category == "gpu" and vendor_id == "0x10de" and (not options or (mode == "modify" and not active)))
+            or (mode == "modify" and category in {"gpu", "network", "audio"} and not driver)
         )
         issue_text = (
             "Legacy NVIDIA GPU detected. The current official open driver is not compatible; no unverified legacy package will be offered."
@@ -208,7 +216,7 @@ def detect_driver_cards(
             else "Could not identify this NVIDIA GPU generation. No driver package is offered without a compatibility match."
                 if category == "gpu" and vendor_id == "0x10de" and nvidia_generation == "unknown"
             else "NVIDIA open kernel modules are recommended for this GPU, but no compatible profile is installed."
-                if category == "gpu" and vendor_id == "0x10de" and not active
+                if category == "gpu" and vendor_id == "0x10de" and mode == "modify" and not active
             else "No kernel driver is currently bound" if category in {"gpu", "network", "audio"} and not driver
             else ""
         )
