@@ -120,14 +120,19 @@ def _parse_config(path: Path) -> dict:
         elif fixed:
             settings["size_mode"] = "fixed"
             settings["size_mib"] = int(fixed.group(1))
-    if settings["compression_algorithm"] == "lz4":
+    if settings["size_mode"] != "auto":
+        # A hand-tuned capacity is a Custom configuration, even when it uses
+        # one of the named preset algorithms. Do not let preset normalisation
+        # discard the size selected by an existing generator configuration.
+        settings["preset"] = "custom"
+    elif settings["compression_algorithm"] == "lz4":
         settings["preset"] = "low_cpu"
     elif settings["compression_algorithm"] == "zstd":
         settings["preset"] = "more_compression"
-    elif settings["size_mode"] != "auto" or settings["compression_algorithm"] not in {"auto", "lz4", "zstd"}:
-        settings["preset"] = "custom"
-    else:
+    elif settings["compression_algorithm"] == "auto":
         settings["preset"] = "recommended"
+    else:
+        settings["preset"] = "custom"
     try:
         return normalize_zram_settings(settings)
     except ValueError:
