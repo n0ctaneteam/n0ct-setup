@@ -27,8 +27,9 @@ LocaleConfiguration::LocaleConfiguration()
 LocaleConfiguration::LocaleConfiguration( const QString& localeName, const QString& formatsName )
     : LocaleConfiguration()
 {
-    lc_numeric = lc_time = lc_monetary = lc_paper = lc_name = lc_address = lc_telephone = lc_measurement
-        = lc_identification = formatsName;
+    lc_ctype = localeName;
+    lc_numeric = lc_time = lc_collate = lc_monetary = lc_messages = lc_paper = lc_name = lc_address
+        = lc_telephone = lc_measurement = lc_identification = formatsName;
 
     setLanguage( localeName );
 }
@@ -301,7 +302,8 @@ LocaleConfiguration::fromLanguageAndLocation( const QString& languageLocale,
 bool
 LocaleConfiguration::isEmpty() const
 {
-    return m_lang.isEmpty() && lc_numeric.isEmpty() && lc_time.isEmpty() && lc_monetary.isEmpty() && lc_paper.isEmpty()
+    return m_lang.isEmpty() && lc_ctype.isEmpty() && lc_numeric.isEmpty() && lc_time.isEmpty()
+        && lc_collate.isEmpty() && lc_monetary.isEmpty() && lc_messages.isEmpty() && lc_paper.isEmpty()
         && lc_name.isEmpty() && lc_address.isEmpty() && lc_telephone.isEmpty() && lc_measurement.isEmpty()
         && lc_identification.isEmpty();
 }
@@ -322,9 +324,12 @@ LocaleConfiguration::toMap() const
     QMap< QString, QString > map;
 
     add_lc( map, "LANG", m_lang );
+    add_lc( map, "LC_CTYPE", lc_ctype );
     add_lc( map, "LC_NUMERIC", lc_numeric );
     add_lc( map, "LC_TIME", lc_time );
+    add_lc( map, "LC_COLLATE", lc_collate );
     add_lc( map, "LC_MONETARY", lc_monetary );
+    add_lc( map, "LC_MESSAGES", lc_messages );
     add_lc( map, "LC_PAPER", lc_paper );
     add_lc( map, "LC_NAME", lc_name );
     add_lc( map, "LC_ADDRESS", lc_address );
