@@ -418,7 +418,8 @@ ViewManager::next()
             for ( int i = phaseStart; i <= m_currentStep; ++i )
             {
                 const auto* candidate = m_steps.at( i );
-                if ( !candidate || !candidate->isAtEnd() || !candidate->isNextEnabled() )
+                if ( !candidate || !candidate->isAtEnd()
+                    || ( candidate->shouldValidateBeforeExecution() && !candidate->isNextEnabled() ) )
                 {
                     if ( i != m_currentStep )
                     {
