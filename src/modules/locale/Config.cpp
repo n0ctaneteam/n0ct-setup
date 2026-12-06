@@ -813,7 +813,7 @@ Config::completeGeoIP()
 
     if ( Calamares::Settings::instance() && !Calamares::Settings::instance()->doChroot() )
     {
-        applyCurrentSettingsToSystem();
+        applyCurrentSettingsToSystem( true );
     }
 
     m_geoipWatcher.reset();
