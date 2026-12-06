@@ -300,16 +300,6 @@ N0ctOSSettingsViewStep::prettyStatus() const
             : tr("%1 curated environment profiles are available.")
                   .arg(m_environmentProfileRows.size());
     }
-    if (m_pageId == QStringLiteral("sessions")
-        && m_mode == QStringLiteral("install")
-        && m_sessionsApplyRequested
-        && !m_sessionsJobCreated)
-    {
-        m_sessionsJobCreated = true;
-        return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
-            m_setupExecutable, m_sessionsQueuedTemplate, true))};
-    }
-
     if (m_pageId == QStringLiteral("updates"))
     {
         if (!m_ready)
@@ -527,6 +517,16 @@ N0ctOSSettingsViewStep::jobs() const
         m_powerJobCreated = true;
         return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
             m_setupExecutable, m_powerQueuedTemplate, true))};
+    }
+
+    if (m_pageId == QStringLiteral("sessions")
+        && m_mode == QStringLiteral("install")
+        && m_sessionsApplyRequested
+        && !m_sessionsJobCreated)
+    {
+        m_sessionsJobCreated = true;
+        return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
+            m_setupExecutable, m_sessionsQueuedTemplate, true))};
     }
 
     if (m_pageId == QStringLiteral("updates"))
