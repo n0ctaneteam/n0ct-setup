@@ -34,6 +34,7 @@ public:
 
     bool isAtBeginning() const override;
     bool isAtEnd() const override;
+    bool shouldValidateBeforeExecution() const override;
 
     Calamares::JobList jobs() const override;
 
