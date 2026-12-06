@@ -27,7 +27,9 @@ N0ctUI.PageShell {
         if (config.pageId === "sessions")
             return config.sessionHasChanges ? "Apply changes" : "Applied"
         if (config.pageId === "swap")
-            return config.mode === "install" ? "Queue for install" : "Apply changes"
+            return config.mode === "install"
+                ? (config.zramHasChanges ? "Queue for install" : "Queued for install")
+                : (config.zramHasChanges ? "Apply changes" : "Applied")
         return "Apply"
     }
     actionStatus: {
@@ -78,7 +80,7 @@ N0ctUI.PageShell {
 
             Label {
                 Layout.fillWidth: true
-                text: "Applying now will only touch an inactive ZRAM device. A device currently holding swap data will be left running and the new settings will wait for reboot."
+                text: "Apply now only attempts setup when no ZRAM block device exists. Any existing device is left untouched, and the new configuration waits for reboot."
                 color: page.mutedColor
                 wrapMode: Text.WordWrap
             }
