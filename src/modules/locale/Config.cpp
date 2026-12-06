@@ -283,6 +283,8 @@ void
 Config::setCurrentLocationExplicitly( const QString& regionzone )
 {
     m_userSelectedLocation = true;
+    m_geoIPPending = false;
+    m_geoIPResolved = true;
     setCurrentLocation( regionzone );
 }
 
@@ -290,6 +292,8 @@ void
 Config::setCurrentLocationExplicitly( const QString& region, const QString& zone )
 {
     m_userSelectedLocation = true;
+    m_geoIPPending = false;
+    m_geoIPResolved = true;
     setCurrentLocation( region, zone );
 }
 
@@ -297,6 +301,8 @@ void
 Config::setCurrentLocationExplicitly( const Calamares::Locale::TimeZoneData* location )
 {
     m_userSelectedLocation = true;
+    m_geoIPPending = false;
+    m_geoIPResolved = true;
     setCurrentLocation( location );
 }
 
@@ -645,6 +651,12 @@ Config::applyCurrentSettingsToSystem()
         return false;
     }
 
+    if ( m_geoIPPending && !m_geoIPResolved )
+    {
+        cDebug() << "Deferring locale persistence until the GeoIP fallback strategy completes.";
+        return true;
+    }
+
     if ( m_hasPersistedLocaleSettings
         && m_originalSystemTimezone == timezone
         && m_originalSystemLocale == localeMap )
@@ -688,9 +700,13 @@ Config::setConfigurationMap( const QVariantMap& configurationMap )
     getAdjustLiveTimezone( configurationMap, m_adjustLiveTimezone );
     getStartingTimezone( configurationMap, m_startingTimezone );
     m_hasPersistedLocaleSettings = loadSavedSystemLocaleSettings();
+    m_geoIPPending = false;
+    m_geoIPResolved = true;
     if ( !m_hasPersistedLocaleSettings )
     {
         getGeoIP( configurationMap, m_geoip );
+        m_geoIPPending = m_geoip && m_geoip->isValid();
+        m_geoIPResolved = !m_geoIPPending;
     }
 
 #ifndef BUILD_AS_TEST
@@ -728,45 +744,73 @@ Config::finalizeGlobalStorage() const
 void
 Config::startGeoIP()
 {
-    if ( m_geoip && m_geoip->isValid() )
+    if ( !m_geoip || !m_geoip->isValid() )
     {
-        Calamares::Network::Manager network;
-        if ( network.hasInternet() || network.synchronousPing( m_geoip->url() ) )
-        {
-            using Watcher = QFutureWatcher< Calamares::GeoIP::RegionZonePair >;
-            m_geoipWatcher = std::make_unique< Watcher >();
-            m_geoipWatcher->setFuture( m_geoip->query() );
-            connect( m_geoipWatcher.get(), &Watcher::finished, this, &Config::completeGeoIP );
-        }
+        m_geoIPPending = false;
+        m_geoIPResolved = true;
+        return;
+    }
+
+    Calamares::Network::Manager network;
+    if ( network.hasInternet() || network.synchronousPing( m_geoip->url() ) )
+    {
+        using Watcher = QFutureWatcher< Calamares::GeoIP::RegionZonePair >;
+        m_geoipWatcher = std::make_unique< Watcher >();
+        m_geoipWatcher->setFuture( m_geoip->query() );
+        connect( m_geoipWatcher.get(), &Watcher::finished, this, &Config::completeGeoIP );
+        return;
+    }
+
+    // Network lookup is unavailable: keep the internal default and make it
+    // persistent now rather than writing it before GeoIP has had a chance.
+    m_geoIPPending = false;
+    m_geoIPResolved = true;
+    cWarning() << "GeoIP is unavailable; using the internal timezone default."
+               << m_startingTimezone.asString();
+    setCurrentLocation();
+    if ( Calamares::Settings::instance() && !Calamares::Settings::instance()->doChroot() )
+    {
+        applyCurrentSettingsToSystem();
     }
 }
 
 void
 Config::completeGeoIP()
 {
+    Calamares::GeoIP::RegionZonePair result;
     if ( m_geoipWatcher )
     {
-        const auto result = m_geoipWatcher->result();
-        if ( result.isValid() && !m_userSelectedLocation && !m_hasPersistedLocaleSettings )
+        result = m_geoipWatcher->result();
+    }
+
+    m_geoIPPending = false;
+    m_geoIPResolved = true;
+
+    if ( result.isValid() && !m_userSelectedLocation && !m_hasPersistedLocaleSettings )
+    {
+        cInfo() << "GeoIP selected timezone" << result.asString();
+        m_startingTimezone = result;
+        setCurrentLocation( result );
+    }
+    else if ( !result.isValid() )
+    {
+        cWarning() << "GeoIP did not return a valid timezone; retaining internal default."
+                   << m_startingTimezone.asString();
+        if ( !currentLocation() )
         {
-            cInfo() << "GeoIP selected timezone" << result.asString();
-            m_startingTimezone = result;
-            setCurrentLocation( result );
-            if ( Calamares::Settings::instance() && !Calamares::Settings::instance()->doChroot() )
-            {
-                applyCurrentSettingsToSystem();
-            }
-        }
-        else if ( !result.isValid() )
-        {
-            cWarning() << "GeoIP did not return a valid timezone; retaining internal default."
-                       << m_startingTimezone.asString();
-        }
-        else
-        {
-            cDebug() << "GeoIP result ignored because persisted or manually selected settings have priority.";
+            setCurrentLocation();
         }
     }
+    else
+    {
+        cDebug() << "GeoIP result ignored because persisted or manually selected settings have priority.";
+    }
+
+    if ( Calamares::Settings::instance() && !Calamares::Settings::instance()->doChroot() )
+    {
+        applyCurrentSettingsToSystem();
+    }
+
     m_geoipWatcher.reset();
     m_geoip.reset();
 }
