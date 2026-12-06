@@ -5,6 +5,7 @@ import unittest
 import yaml
 
 from n0ct_setup.catalog import export_catalog
+from n0ct_setup.patches import packages_from_add_patches
 
 
 SETUP_ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,8 @@ class EnvironmentPatchTests(unittest.TestCase):
 
         for option_id, option in options.items():
             with self.subTest(option=option_id):
+                self.assertNotIn("packages", option)
+                self.assertNotIn("source", option)
                 mapping = option.get("patches", {})
                 self.assertEqual(set(mapping), {"add", "remove"})
                 for action in ("add", "remove"):
@@ -39,6 +42,14 @@ class EnvironmentPatchTests(unittest.TestCase):
                     self.assertIn("name", meta)
                     self.assertIn("summary", meta)
                     self.assertIs(meta.get("register"), False)
+
+                    if action == "add":
+                        derived = packages_from_add_patches(
+                            mapping["add"],
+                            patches_dir=PATCH_ROOT,
+                        )
+                        expected = patch.get("packages", {}).get("add", [])
+                        self.assertEqual(derived, sorted(set(expected)))
 
                     if "packages" in patch:
                         self.assertTrue(set(patch["packages"]).issubset({"add", "remove"}))
