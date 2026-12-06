@@ -69,8 +69,8 @@ Config::Config( QObject* parent )
                 const bool doubleQuoted = value.size() >= 2
                     && value.startsWith( '"' ) && value.endsWith( '"' );
                 const bool singleQuoted = value.size() >= 2
-                    && value.startsWith( QLatin1Char( 0x27 ) )
-                    && value.endsWith( QLatin1Char( 0x27 ) );
+                    && value.startsWith( '\'' )
+                    && value.endsWith( '\'' );
                 if ( doubleQuoted || singleQuoted )
                 {
                     value = value.mid( 1, value.size() - 2 );
