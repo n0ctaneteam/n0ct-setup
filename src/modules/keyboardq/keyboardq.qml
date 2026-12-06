@@ -72,7 +72,9 @@ Item {
             ScrollView {
                 id: scroll1
                 anchors.fill: parent
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.horizontal: ScrollBar {
+                    policy: ScrollBar.AlwaysOff
+                }
 
                 ListView {
                     id: models
