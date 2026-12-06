@@ -943,7 +943,10 @@ N0ctUI.PageShell {
 
                     Rectangle {
                     property var profileInfo: environmentProfileEntry.profileInfo
-                    property bool expanded: page.expandedEnvironmentProfileId === profileInfo.id
+                    // Use a non-empty stable key even if a future catalogue row omits its ID.
+                    property string profileKey: String(profileInfo.id || (profileInfo.category + "-" + profileInfo.label))
+                    property bool expanded: profileKey.length > 0
+                        && page.expandedEnvironmentProfileId === profileKey
 
                     Layout.fillWidth: true
                     implicitHeight: environmentCardLayout.implicitHeight + 28
@@ -1009,7 +1012,7 @@ N0ctUI.PageShell {
                             ToolButton {
                                 text: expanded ? "⌃" : "⌄"
                                 onClicked: page.expandedEnvironmentProfileId =
-                                    expanded ? "" : profileInfo.id
+                                    expanded ? "" : profileKey
                             }
                         }
 
