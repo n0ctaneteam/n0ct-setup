@@ -1,5 +1,6 @@
 """Read-only detection of installed N0ctOS environment components."""
 import subprocess
+from pathlib import Path
 
 from .catalog import CONFIG
 from .store import ConfigStore
@@ -92,5 +93,129 @@ def reconcile_installed_environment_components(
         "components": sorted(detected),
         "added": added,
         "updated": bool(added),
+        "package_count": inventory.get("package_count", 0),
+    }
+
+
+_SESSION_DOMAINS = ("window_managers", "desktop_environments", "greeters")
+_GREETER_BY_UNIT = {
+    "sddm.service": "sddm",
+    "gdm.service": "gdm",
+    "greetd.service": "greetd",
+}
+
+
+def detect_installed_session_components(
+    catalog: dict = CONFIG,
+    runner=subprocess.run,
+    system_root: Path = Path("/"),
+) -> dict:
+    """Match supported sessions and greeters against pacman's local database."""
+    try:
+        result = runner(
+            ["pacman", "-Qq"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {
+            "available": False,
+            "components": {domain: [] for domain in _SESSION_DOMAINS},
+            "default_greeter": None,
+            "package_count": 0,
+        }
+
+    if result.returncode != 0:
+        return {
+            "available": False,
+            "components": {domain: [] for domain in _SESSION_DOMAINS},
+            "default_greeter": None,
+            "package_count": 0,
+        }
+
+    installed_packages = {
+        line.strip() for line in (result.stdout or "").splitlines() if line.strip()
+    }
+    components = {}
+    for domain in _SESSION_DOMAINS:
+        options = catalog.get("domains", {}).get(domain, {}).get("options", {})
+        components[domain] = sorted(
+            identifier
+            for identifier, option in options.items()
+            if option.get("packages")
+            and set(option["packages"]).issubset(installed_packages)
+        )
+
+    default_greeter = None
+    display_manager = Path(system_root) / "etc/systemd/system/display-manager.service"
+    try:
+        if display_manager.is_symlink():
+            unit_name = display_manager.readlink().name
+            default_greeter = _GREETER_BY_UNIT.get(unit_name)
+    except OSError:
+        pass
+
+    return {
+        "available": True,
+        "components": components,
+        "default_greeter": default_greeter,
+        "package_count": len(installed_packages),
+    }
+
+
+def reconcile_installed_session_components(
+    store: ConfigStore | None = None,
+    catalog: dict = CONFIG,
+    runner=subprocess.run,
+    system_root: Path = Path("/"),
+) -> dict:
+    """Persist detected session packages and the active display-manager alias."""
+    require_administrator_caller()
+    store = store or ConfigStore()
+    system, _ = store.load_system()
+    inventory = detect_installed_session_components(
+        catalog=catalog,
+        runner=runner,
+        system_root=system_root,
+    )
+    if not inventory.get("available"):
+        return {
+            "available": False,
+            "components": {domain: [] for domain in _SESSION_DOMAINS},
+            "added": {domain: [] for domain in _SESSION_DOMAINS},
+            "default_greeter": None,
+            "updated": False,
+            "package_count": inventory.get("package_count", 0),
+        }
+
+    installed = system.setdefault("installed", {})
+    added = {}
+    updated = False
+    for domain in _SESSION_DOMAINS:
+        current = set(installed.get(domain, []))
+        detected = set(inventory["components"].get(domain, []))
+        added[domain] = sorted(detected - current)
+        if added[domain]:
+            installed[domain] = sorted(current | detected)
+            updated = True
+
+    default_greeter = inventory.get("default_greeter") or ""
+    settings = system.setdefault("settings", {})
+    session_settings = settings.setdefault("sessions", {})
+    if session_settings.get("default_greeter", "") != default_greeter:
+        session_settings["default_greeter"] = default_greeter
+        updated = True
+
+    if updated:
+        store.save_system(system)
+
+    return {
+        "available": True,
+        "components": inventory["components"],
+        "added": added,
+        "default_greeter": default_greeter,
+        "updated": updated,
         "package_count": inventory.get("package_count", 0),
     }

@@ -59,6 +59,28 @@ N0ctUI.PageShell {
         return source || "Catalogue source"
     }
 
+    function sessionOptions(domainId) {
+        var domains = config.domains || []
+        for (var i = 0; i < domains.length; ++i) {
+            if (domains[i].id === domainId)
+                return domains[i].options || []
+        }
+        return []
+    }
+
+    function sessionGreeterChoices() {
+        return [{ id: "", label: "Do not configure a default" }].concat(
+            config.availableGreeters || [])
+    }
+
+    function sessionOptionStatus(option) {
+        if (option.installed && !option.selected)
+            return "WILL REMOVE"
+        if (!option.installed && option.selected)
+            return "WILL INSTALL"
+        return option.installed ? "INSTALLED" : "AVAILABLE"
+    }
+
     ScrollView {
         id: advancedScroll
         anchors.fill: parent
@@ -1411,6 +1433,38 @@ N0ctUI.PageShell {
             width: powerScroll.availableWidth
             spacing: 16
 
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: powerApplyLayout.implicitHeight + 24
+                radius: 12
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                RowLayout {
+                    id: powerApplyLayout
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 12
+
+                    Button {
+                        text: config.applying ? "Applying…"
+                            : (config.powerHasChanges ? "Apply power settings" : "Power settings applied")
+                        highlighted: true
+                        enabled: config.ready && !config.applying && config.powerHasChanges
+                            && (config.powerCapabilities.conflicts || []).length === 0
+                        onClicked: config.applyPowerChanges()
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: config.powerHasChanges ? "Unapplied power changes" : "No pending changes"
+                        color: config.powerHasChanges ? page.primaryColor : page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
@@ -1876,22 +1930,372 @@ N0ctUI.PageShell {
                 }
             }
 
-            RowLayout {
+            Label {
                 Layout.fillWidth: true
-                spacing: 10
-                Button {
-                    text: config.applying ? "Applying…"
-                        : (config.powerHasChanges ? "Apply power settings" : "Power settings applied")
-                    highlighted: true
-                    enabled: config.ready && !config.applying && config.powerHasChanges
-                        && (config.powerCapabilities.conflicts || []).length === 0
-                    onClicked: config.applyPowerChanges()
+                text: config.statusMessage
+                color: config.ready ? page.accentColor : page.primaryColor
+                font.pixelSize: 10
+                wrapMode: Text.WordWrap
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Sessions — window managers, desktop environments and login greeters
+    // ---------------------------------------------------------------------
+    ScrollView {
+        id: sessionsScroll
+        anchors.fill: parent
+        clip: true
+        visible: config.pageId === "sessions"
+        contentWidth: availableWidth
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        background: Rectangle { color: "transparent" }
+
+        ColumnLayout {
+            width: sessionsScroll.availableWidth
+            spacing: 14
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: sessionsIntro.implicitHeight + 30
+                radius: 14
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: sessionsIntro
+                    anchors.fill: parent
+                    anchors.margins: 15
+                    spacing: 9
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Label {
+                                text: "Desktop sessions"
+                                color: page.textColor
+                                font.pixelSize: 18
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Choose any combination of window managers and desktop environments. Login greeters are managed independently."
+                                color: page.mutedColor
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        ColumnLayout {
+                            spacing: 3
+                            Button {
+                                text: config.applying ? "Applying…" :
+                                    (config.sessionHasChanges ? "Apply changes" : "Applied")
+                                highlighted: true
+                                enabled: config.ready && !config.applying && config.sessionHasChanges
+                                onClicked: config.applySessionChanges()
+                            }
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: config.sessionHasChanges ? "Unapplied changes" : "Up to date"
+                                color: config.sessionHasChanges ? page.primaryColor : page.mutedColor
+                                font.pixelSize: 9
+                            }
+                        }
+                    }
                 }
-                Label {
-                    Layout.fillWidth: true
-                    text: config.powerHasChanges ? "Unapplied power changes" : "No pending changes"
-                    color: config.powerHasChanges ? page.primaryColor : page.mutedColor
-                    font.pixelSize: 10
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: wmLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: wmLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 9
+
+                    Label {
+                        text: "Window managers"
+                        color: page.textColor
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Window managers and Wayland compositors can coexist. Select the sessions you want available at login."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Repeater {
+                        model: page.sessionOptions("window_managers")
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: wmOptionLayout.implicitHeight + 20
+                            radius: 10
+                            color: "#191E31"
+                            border.width: 1
+                            border.color: page.borderColor
+
+                            RowLayout {
+                                id: wmOptionLayout
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 10
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        text: modelData.label
+                                        color: page.textColor
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.description
+                                        color: page.mutedColor
+                                        font.pixelSize: 10
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                                Label {
+                                    text: page.sessionOptionStatus(modelData)
+                                    color: modelData.installed && !modelData.selected
+                                        ? page.primaryColor
+                                        : (modelData.selected ? page.accentColor : page.mutedColor)
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                }
+                                CheckBox {
+                                    checked: modelData.selected
+                                    enabled: config.ready && !config.applying
+                                    onToggled: config.setOptionSelected("window_managers", modelData.id, checked)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: deLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: deLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 9
+
+                    Label {
+                        text: "Desktop environments"
+                        color: page.textColor
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Install one or both desktop environments. Greeters are not bundled here, so you can choose your login manager separately."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: Math.max(1, Math.floor(sessionsScroll.availableWidth / 330))
+                        columnSpacing: 9
+                        rowSpacing: 9
+
+                        Repeater {
+                            model: page.sessionOptions("desktop_environments")
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 250
+                                implicitHeight: deOptionLayout.implicitHeight + 22
+                                radius: 10
+                                color: "#191E31"
+                                border.width: 1
+                                border.color: page.borderColor
+
+                                ColumnLayout {
+                                    id: deOptionLayout
+                                    anchors.fill: parent
+                                    anchors.margins: 11
+                                    spacing: 5
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: modelData.label
+                                            color: page.textColor
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Label {
+                                            text: page.sessionOptionStatus(modelData)
+                                            color: modelData.installed && !modelData.selected
+                                                ? page.primaryColor
+                                                : (modelData.selected ? page.accentColor : page.mutedColor)
+                                            font.pixelSize: 8
+                                            font.weight: Font.Bold
+                                        }
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.description
+                                        color: page.mutedColor
+                                        font.pixelSize: 10
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Item { Layout.fillWidth: true }
+                                        CheckBox {
+                                            text: modelData.selected ? "Selected" : "Install"
+                                            checked: modelData.selected
+                                            enabled: config.ready && !config.applying
+                                            onToggled: config.setOptionSelected("desktop_environments", modelData.id, checked)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: greeterLayout.implicitHeight + 28
+                radius: 13
+                color: page.surfaceColor
+                border.width: 1
+                border.color: page.borderColor
+
+                ColumnLayout {
+                    id: greeterLayout
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 9
+
+                    Label {
+                        text: "Login greeters"
+                        color: page.textColor
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Install multiple greeters if needed. Only the greeter chosen below will be configured as the system default."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Repeater {
+                        model: page.sessionOptions("greeters")
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: greeterOptionLayout.implicitHeight + 20
+                            radius: 10
+                            color: "#191E31"
+                            border.width: 1
+                            border.color: page.borderColor
+
+                            RowLayout {
+                                id: greeterOptionLayout
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 10
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        text: modelData.label
+                                        color: page.textColor
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.description
+                                        color: page.mutedColor
+                                        font.pixelSize: 10
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                                Label {
+                                    text: page.sessionOptionStatus(modelData)
+                                    color: modelData.installed && !modelData.selected
+                                        ? page.primaryColor
+                                        : (modelData.selected ? page.accentColor : page.mutedColor)
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                }
+                                CheckBox {
+                                    checked: modelData.selected
+                                    enabled: config.ready && !config.applying
+                                    onToggled: config.setOptionSelected("greeters", modelData.id, checked)
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: page.borderColor
+                        opacity: 0.6
+                    }
+
+                    Label {
+                        text: "Default login greeter"
+                        color: page.textColor
+                        font.weight: Font.DemiBold
+                    }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: page.sessionGreeterChoices()
+                        textRole: "label"
+                        valueRole: "id"
+                        enabled: config.ready && !config.applying
+                        currentIndex: {
+                            var choices = page.sessionGreeterChoices()
+                            for (var i = 0; i < choices.length; ++i) {
+                                if (choices[i].id === config.defaultGreeter)
+                                    return i
+                            }
+                            return 0
+                        }
+                        onActivated: config.setDefaultGreeter(currentValue)
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: config.mode === "install"
+                            ? "The selector lists greeters selected above for installation."
+                            : "The selector lists installed greeters and any new greeters selected above. Changing the default updates systemd's display-manager alias; it does not restart your current session."
+                        color: page.mutedColor
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
                 }
             }
 
@@ -1914,6 +2318,7 @@ N0ctUI.PageShell {
             && config.pageId !== "updates"
             && config.pageId !== "environments"
             && config.pageId !== "power"
+            && config.pageId !== "sessions"
 
         Label {
             Layout.fillWidth: true

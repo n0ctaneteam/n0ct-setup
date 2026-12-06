@@ -1,0 +1,13 @@
+meta:
+  scope: system
+  name: "GNOME desktop — remove"
+  summary: "Remove GNOME desktop through the N0ctOS session manager."
+  register: false
+packages:
+  remove:
+    - "gnome-shell"
+    - "gnome-session"
+    - "gnome-settings-daemon"
+    - "gnome-control-center"
+    - "nautilus"
+    - "gnome-keyring"

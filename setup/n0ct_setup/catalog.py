@@ -14,6 +14,122 @@ def _patches(path: str) -> dict:
     }
 
 
+def _session_option(
+    label: str,
+    description: str,
+    packages: list[str],
+    patch_path: str,
+    *,
+    service_unit: str | None = None,
+) -> dict:
+    option = {
+        "label": label,
+        "description": description,
+        "packages": packages,
+        "source": "pacman",
+        "requires": [],
+        "conflicts": [],
+        "patches": {
+            "add": [f"sessions/{patch_path}.add.yaml"],
+            "remove": [f"sessions/{patch_path}.remove.yaml"],
+        },
+    }
+    if service_unit:
+        option["service_unit"] = service_unit
+    return option
+
+
+_SESSION_DOMAINS = {
+    "window_managers": {
+        "scope": "system",
+        "selection": "multiple",
+        "advanced": False,
+        "label": "Window managers",
+        "description": "Install or remove supported window managers and Wayland compositors.",
+        "options": {
+            "hyprland": _session_option(
+                "Hyprland",
+                "Dynamic tiling Wayland compositor.",
+                ["hyprland"],
+                "window-managers/hyprland",
+            ),
+        },
+    },
+    "desktop_environments": {
+        "scope": "system",
+        "selection": "multiple",
+        "advanced": False,
+        "label": "Desktop environments",
+        "description": "Install or remove complete desktop environments.",
+        "options": {
+            "gnome": _session_option(
+                "GNOME",
+                "The GNOME Shell desktop, settings tools and file manager. GDM remains a separate greeter choice.",
+                [
+                    "gnome-shell",
+                    "gnome-session",
+                    "gnome-settings-daemon",
+                    "gnome-control-center",
+                    "nautilus",
+                    "gnome-keyring",
+                ],
+                "desktop-environments/gnome",
+            ),
+            "cosmic": _session_option(
+                "COSMIC",
+                "The COSMIC desktop session, compositor, panel, settings and core desktop applications. The active login manager is selected separately.",
+                [
+                    "cosmic-session",
+                    "cosmic-comp",
+                    "cosmic-panel",
+                    "cosmic-settings",
+                    "cosmic-settings-daemon",
+                    "cosmic-files",
+                    "cosmic-launcher",
+                    "cosmic-bg",
+                    "cosmic-applets",
+                    "cosmic-idle",
+                    "cosmic-workspaces",
+                    "cosmic-icon-theme",
+                    "xdg-desktop-portal-cosmic",
+                ],
+                "desktop-environments/cosmic",
+            ),
+        },
+    },
+    "greeters": {
+        "scope": "system",
+        "selection": "multiple",
+        "advanced": False,
+        "label": "Login greeters",
+        "description": "Install or remove login managers. Multiple greeters may be installed, with one configured as the default.",
+        "options": {
+            "sddm": _session_option(
+                "SDDM",
+                "Qt-based display manager for X11 and Wayland sessions.",
+                ["sddm"],
+                "greeters/sddm",
+                service_unit="sddm.service",
+            ),
+            "gdm": _session_option(
+                "GDM",
+                "GNOME Display Manager.",
+                ["gdm"],
+                "greeters/gdm",
+                service_unit="gdm.service",
+            ),
+            "greetd": _session_option(
+                "greetd + tuigreet",
+                "Lightweight greetd login service with the tuigreet console frontend.",
+                ["greetd", "greetd-tuigreet"],
+                "greeters/greetd",
+                service_unit="greetd.service",
+            ),
+        },
+    },
+}
+
+
 def _component(
     identifier: str,
     label: str,
@@ -786,6 +902,7 @@ CONFIG = {
             "description": "Choose environment components. Profiles are grouped in the N0ctOS UI; each component remains independently selectable.",
             "options": _ENVIRONMENT_COMPONENTS,
         },
+        **_SESSION_DOMAINS,
         "sessions": {"scope": "system", "selection": "multiple", "advanced": False, "options": {}},
         "applications": {"scope": "system", "selection": "multiple", "advanced": False, "options": {}},
         "power_profiles": {"scope": "system", "selection": "single", "advanced": False, "options": {}},

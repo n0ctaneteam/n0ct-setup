@@ -30,6 +30,9 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QVariantList domains READ domains NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList environmentProfiles READ environmentProfiles NOTIFY settingsChanged)
     Q_PROPERTY(int environmentPendingCount READ environmentPendingCount NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList availableGreeters READ availableGreeters NOTIFY settingsChanged)
+    Q_PROPERTY(QString defaultGreeter READ defaultGreeter NOTIFY settingsChanged)
+    Q_PROPERTY(bool sessionHasChanges READ sessionHasChanges NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList powerBatteries READ powerBatteries NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantList powerThresholdBatteries READ powerThresholdBatteries NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantList powerConservationBatteries READ powerConservationBatteries NOTIFY inventoryChanged)
@@ -69,6 +72,9 @@ public:
     QVariantList domains() const;
     QVariantList environmentProfiles() const;
     int environmentPendingCount() const;
+    QVariantList availableGreeters() const;
+    QString defaultGreeter() const { return m_defaultGreeter; }
+    bool sessionHasChanges() const;
     QVariantList powerBatteries() const;
     QVariantList powerThresholdBatteries() const;
     QVariantList powerConservationBatteries() const;
@@ -97,6 +103,8 @@ public:
     Q_INVOKABLE void setEnvironmentSetting(
         const QString& profileId, const QString& settingId, const QVariant& value);
     Q_INVOKABLE bool applyEnvironmentChanges();
+    Q_INVOKABLE bool applySessionChanges();
+    Q_INVOKABLE void setDefaultGreeter(const QString& greeter);
     Q_INVOKABLE bool applyPowerChanges();
     Q_INVOKABLE void setPowerProfile(const QString& profile);
     Q_INVOKABLE void setPowerBatteryRange(const QString& batteryId, int start, int end);
@@ -140,6 +148,9 @@ private:
     QString m_pageId = QStringLiteral("advanced");
     QString m_profile = QStringLiteral("recommended");
     QString m_hardwareMode = QStringLiteral("auto");
+    QString m_defaultGreeter;
+    QString m_originalDefaultGreeter;
+    QString m_queuedDefaultGreeter;
     QString m_statusMessage;
     bool m_ready = false;
     bool m_applying = false;
@@ -157,8 +168,11 @@ private:
     QVariantMap m_powerSettings;
     QVariantMap m_originalPowerSettings;
     QJsonObject m_powerQueuedTemplate;
+    QJsonObject m_sessionsQueuedTemplate;
     bool m_powerApplyRequested = false;
+    bool m_sessionsApplyRequested = false;
     mutable bool m_powerJobCreated = false;
+    mutable bool m_sessionsJobCreated = false;
     QProcess* m_applyProcess = nullptr;
     QProcess* m_loadProcess = nullptr;
     QTimer* m_powerRefreshTimer = nullptr;
@@ -170,6 +184,7 @@ private:
     QByteArray m_applyError;
     QString m_applySuccessMessage;
     QStringList m_environmentQueuedSelections;
+    QMap<QString, QStringList> m_sessionsQueuedSelections;
     QStringList m_initialEnvironmentSelections;
     QJsonObject m_environmentQueuedTemplate;
     bool m_environmentApplyRequested = false;

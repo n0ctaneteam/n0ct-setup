@@ -1,0 +1,13 @@
+meta:
+  scope: system
+  name: "GNOME desktop — add"
+  summary: "Install GNOME desktop through the N0ctOS session manager."
+  register: false
+packages:
+  add:
+    - "gnome-shell"
+    - "gnome-session"
+    - "gnome-settings-daemon"
+    - "gnome-control-center"
+    - "nautilus"
+    - "gnome-keyring"

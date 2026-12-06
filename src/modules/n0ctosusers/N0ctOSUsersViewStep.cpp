@@ -16,6 +16,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -566,6 +567,12 @@ N0ctOSUsersViewStep::N0ctOSUsersViewStep(QObject* parent)
 N0ctOSUsersViewStep::~N0ctOSUsersViewStep()
 {
     m_pendingPassword.fill(QChar(0));
+    if (m_preferencesProcess && m_preferencesProcess->state() != QProcess::NotRunning)
+    {
+        m_preferencesProcess->kill();
+        m_preferencesProcess->waitForFinished(1000);
+    }
+    QFile::remove(m_preferencesTemporaryPath);
 }
 
 QString
@@ -1417,6 +1424,11 @@ N0ctOSUsersViewStep::openAppManager()
 bool
 N0ctOSUsersViewStep::applyPreferences()
 {
+    if (m_applying)
+    {
+        return false;
+    }
+
     const int selectionKey = m_installMode ? -1 : m_selectedUid;
     const QVariantMap changes = m_changesByUid.value(selectionKey);
     if (changes.isEmpty())
@@ -1464,64 +1476,132 @@ N0ctOSUsersViewStep::applyPreferences()
     QTemporaryFile temporary;
     if (!temporary.open())
     {
-        setStatus(tr("Could not create a temporary preferences file: %1").arg(temporary.errorString()), false);
+        setStatus(tr("Could not create a temporary preferences file: %1").arg(temporary.errorString()), true);
         return false;
     }
     const QByteArray payload = QJsonDocument(templateObject).toJson(QJsonDocument::Compact);
     if (temporary.write(payload) != payload.size() || !temporary.flush())
     {
-        setStatus(tr("Could not write the temporary preferences file: %1").arg(temporary.errorString()), false);
+        setStatus(tr("Could not write the temporary preferences file: %1").arg(temporary.errorString()), true);
         return false;
     }
     const QString templatePath = temporary.fileName();
+    temporary.setAutoRemove(false);
     temporary.close();
 
-    QProcess process;
-    process.setProgram(m_setupExecutable);
-    process.setArguments({
+    m_preferencesTemporaryPath = templatePath;
+    m_preferencesOutput.clear();
+    m_preferencesError.clear();
+    m_applying = true;
+    emit applyingChanged();
+    setStatus(tr("Starting application-default update…"), false);
+
+    auto* process = new QProcess(this);
+    m_preferencesProcess = process;
+    process->setProgram(m_setupExecutable);
+    process->setArguments({
         QStringLiteral("apply"),
         templatePath,
         QStringLiteral("--target-uid"),
         QString::number(m_selectedUid)
     });
-    process.start();
-    if (!process.waitForStarted(3000))
-    {
-        setStatus(tr("Could not start n0ct-setup: %1").arg(process.errorString()), false);
-        return false;
-    }
-    if (!process.waitForFinished(30000))
-    {
-        process.kill();
-        process.waitForFinished();
-        setStatus(tr("n0ct-setup timed out while applying application defaults."), false);
-        return false;
-    }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-    {
-        QString detail = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
-        if (detail.isEmpty())
-        {
-            detail = tr("n0ct-setup exited with status %1.").arg(process.exitCode());
-        }
-        setStatus(tr("Could not apply application defaults: %1").arg(detail), false);
-        return false;
-    }
+    process->setProcessChannelMode(QProcess::SeparateChannels);
 
-    for (auto it = changes.cbegin(); it != changes.cend(); ++it)
+    const auto updateProgressText = [this]()
     {
-        if (!it.value().isValid() || it.value().isNull() || it.value().toString().isEmpty())
+        QString output = QString::fromLocal8Bit(m_preferencesOutput + '\n' + m_preferencesError);
+        output.remove(QRegularExpression(QStringLiteral("\\x1B\\[[0-9;]*[A-Za-z]")));
+        const QStringList lines = output.split(
+            QRegularExpression(QStringLiteral("[\\r\\n]+")), Qt::SkipEmptyParts);
+        if (!lines.isEmpty())
         {
-            m_currentDefaults.remove(it.key());
+            const QString currentLine = lines.constLast().trimmed().left(160);
+            if (!currentLine.isEmpty())
+            {
+                setStatus(tr("Applying · %1").arg(currentLine), false);
+            }
+        }
+    };
+
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process, updateProgressText]()
+    {
+        m_preferencesOutput += process->readAllStandardOutput();
+        updateProgressText();
+    });
+    connect(process, &QProcess::readyReadStandardError, this, [this, process, updateProgressText]()
+    {
+        m_preferencesError += process->readAllStandardError();
+        updateProgressText();
+    });
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this, process, changes, selectionKey, templatePath](int exitCode, QProcess::ExitStatus exitStatus)
+    {
+        m_preferencesOutput += process->readAllStandardOutput();
+        m_preferencesError += process->readAllStandardError();
+
+        if (m_preferencesProcess != process)
+        {
+            process->deleteLater();
+            return;
+        }
+
+        m_preferencesProcess = nullptr;
+        QFile::remove(templatePath);
+        m_preferencesTemporaryPath.clear();
+        m_applying = false;
+        emit applyingChanged();
+
+        if (exitStatus == QProcess::NormalExit && exitCode == 0)
+        {
+            for (auto it = changes.cbegin(); it != changes.cend(); ++it)
+            {
+                if (!it.value().isValid() || it.value().isNull() || it.value().toString().isEmpty())
+                {
+                    m_currentDefaults.remove(it.key());
+                }
+                else
+                {
+                    m_currentDefaults.insert(it.key(), it.value());
+                }
+            }
+            m_changesByUid.remove(selectionKey);
+            rebuildPreferenceRows();
+            setStatus(tr("Application defaults applied successfully."), true);
         }
         else
         {
-            m_currentDefaults.insert(it.key(), it.value());
+            QString detail = QString::fromLocal8Bit(m_preferencesError).trimmed();
+            if (detail.isEmpty())
+            {
+                detail = QString::fromLocal8Bit(m_preferencesOutput).trimmed();
+            }
+            if (detail.isEmpty())
+            {
+                detail = tr("n0ct-setup exited with status %1.").arg(exitCode);
+            }
+            setStatus(tr("Could not apply application defaults: %1").arg(detail), true);
         }
-    }
-    m_changesByUid.remove(selectionKey);
-    rebuildPreferenceRows();
-    setStatus(tr("Application defaults applied successfully."), true);
+
+        process->deleteLater();
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process, templatePath](QProcess::ProcessError error)
+    {
+        if (error != QProcess::FailedToStart || m_preferencesProcess != process)
+        {
+            return;
+        }
+
+        const QString detail = process->errorString();
+        m_preferencesProcess = nullptr;
+        QFile::remove(templatePath);
+        m_preferencesTemporaryPath.clear();
+        m_applying = false;
+        emit applyingChanged();
+        setStatus(tr("Could not start n0ct-setup: %1").arg(detail), true);
+        process->deleteLater();
+    });
+
+    process->start();
     return true;
 }
 
