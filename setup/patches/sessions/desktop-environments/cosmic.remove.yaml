@@ -9,6 +9,7 @@ packages:
     - "cosmic-comp"
     - "cosmic-panel"
     - "cosmic-settings"
+    - "cosmic-settings-daemon"
     - "cosmic-files"
     - "cosmic-launcher"
     - "cosmic-bg"
