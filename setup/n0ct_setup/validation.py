@@ -44,6 +44,22 @@ def _reject_identity_fields(value: Any, location: str = "$") -> None:
         raise ValueError(f"{location}: account-specific home/runtime paths are not allowed in configuration")
 
 
+
+def _validate_driver_settings(value: Any, name: str) -> dict:
+    drivers = _require_object(value, name)
+    from .drivers import _profile_map
+
+    allowed_profiles = set(_profile_map())
+    for card_id, profile_id in drivers.items():
+        if not isinstance(card_id, str) or not (
+            card_id == "cpu" or re.fullmatch(r"gpu-[A-Fa-f0-9:._-]+", card_id)
+        ):
+            raise ValueError(f"{name} contains an unsupported hardware card ID: {card_id!r}")
+        if profile_id not in allowed_profiles and profile_id != "disabled":
+            raise ValueError(f"{name}.{card_id} contains an unsupported driver profile: {profile_id!r}")
+    return drivers
+
+
 def _validate_sessions_settings(value: Any, name: str) -> dict:
     sessions = _require_object(value, name)
     _check_keys(sessions, {"default_greeter"}, name)
@@ -123,6 +139,8 @@ def validate_system_config(value: Any) -> dict:
     settings = _require_object(value.get("settings", {}), "system.json.settings")
     if "sessions" in settings:
         _validate_sessions_settings(settings["sessions"], "system.json.settings.sessions")
+    if "drivers" in settings:
+        _validate_driver_settings(settings["drivers"], "system.json.settings.drivers")
     if "zram" in settings:
         from .zram import normalize_zram_settings
 
@@ -185,6 +203,8 @@ def validate_template(value: Any, catalog: dict = CONFIG) -> dict:
     system_settings = _require_object(system.get("settings", {}), "template.system.settings")
     if "sessions" in system_settings:
         _validate_sessions_settings(system_settings["sessions"], "template.system.settings.sessions")
+    if "drivers" in system_settings:
+        _validate_driver_settings(system_settings["drivers"], "template.system.settings.drivers")
     if "zram" in system_settings:
         from .zram import normalize_zram_settings
 
