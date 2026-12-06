@@ -34,6 +34,7 @@ SummaryPage::SummaryPage( Config* config, QWidget* parent )
     : QWidget()
     , m_contentWidget( nullptr )
     , m_scrollArea( new QScrollArea( this ) )
+    , m_config( config )
 {
     Q_UNUSED( parent )
 
@@ -74,6 +75,14 @@ SummaryPage::SummaryPage( Config* config, QWidget* parent )
             "QPushButton#summaryApplyAllButton:disabled { color: #8b86a2; border-color: #51416b; }" ) );
     actionBar->addWidget( applyAllButton, 0 );
     layout->addLayout( actionBar );
+
+    connect( config->summaryModel(), &QAbstractItemModel::modelReset, this, [ this ]()
+    {
+        if ( m_viewStep )
+        {
+            buildWidgets( m_config, m_viewStep );
+        }
+    } );
 
     connect( applyAllButton, &QPushButton::clicked, config, &Config::applyPendingChanges );
     connect( config, &Config::applyStatusChanged, applyStatus, &QLabel::setText );
@@ -183,6 +192,8 @@ ensureSize( QWidget* parent, QScrollArea* container, Calamares::ViewStep* viewst
 void
 SummaryPage::buildWidgets( Config* config, SummaryViewStep* viewstep )
 {
+    m_config = config;
+    m_viewStep = viewstep;
     const int SECTION_SPACING = 12;
 
     delete m_contentWidget;  // It might have been created previously
