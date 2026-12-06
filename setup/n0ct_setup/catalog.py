@@ -77,12 +77,13 @@ _SESSION_DOMAINS = {
             ),
             "cosmic": _session_option(
                 "COSMIC",
-                "The COSMIC desktop session, compositor, panel, settings and core desktop applications. Its greeter is managed separately.",
+                "The COSMIC desktop session, compositor, panel, settings and core desktop applications. The active login manager is selected separately.",
                 [
                     "cosmic-session",
                     "cosmic-comp",
                     "cosmic-panel",
                     "cosmic-settings",
+                    "cosmic-settings-daemon",
                     "cosmic-files",
                     "cosmic-launcher",
                     "cosmic-bg",
