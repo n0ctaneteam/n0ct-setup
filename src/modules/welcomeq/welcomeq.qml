@@ -66,6 +66,15 @@ Page
 
             Button {
                 Layout.fillWidth: true
+                visible: config.installAgainAvailable
+                text: qsTr("Install Again !!!")
+                icon.name: "view-refresh"
+                highlighted: true
+                onClicked: config.launchInstallAgain()
+            }
+
+            Button {
+                Layout.fillWidth: true
                 text: qsTr("Support")
                 icon.name: "system-help"
                 Kirigami.Theme.backgroundColor: Qt.rgba(Kirigami.Theme.backgroundColor.r, Kirigami.Theme.backgroundColor.g, Kirigami.Theme.backgroundColor.b, 0.4)
