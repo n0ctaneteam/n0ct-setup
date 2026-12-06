@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "AMD graphics stack — remove"
+  summary: "Remove the AMD Vulkan userspace driver."
+  register: false
+packages:
+  remove:
+    - vulkan-radeon
