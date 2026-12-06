@@ -39,6 +39,10 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QVariantMap powerCapabilities READ powerCapabilities NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantMap powerSettings READ powerSettings NOTIFY settingsChanged)
     Q_PROPERTY(bool powerHasChanges READ powerHasChanges NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap zramInventory READ zramInventory NOTIFY inventoryChanged)
+    Q_PROPERTY(QVariantMap zramSettings READ zramSettings NOTIFY settingsChanged)
+    Q_PROPERTY(bool zramEnabled READ zramEnabled NOTIFY settingsChanged)
+    Q_PROPERTY(bool zramHasChanges READ zramHasChanges NOTIFY settingsChanged)
     Q_PROPERTY(bool applying READ applying NOTIFY statusChanged)
     Q_PROPERTY(QVariantList kernels READ kernels NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList hardwareDevices READ hardwareDevices NOTIFY inventoryChanged)
@@ -53,6 +57,7 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QString profile READ profile WRITE setProfile NOTIFY settingsChanged)
     Q_PROPERTY(QString hardwareMode READ hardwareMode WRITE setHardwareMode NOTIFY settingsChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusChanged)
+    Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY statusChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY statusChanged)
 
 public:
@@ -81,6 +86,10 @@ public:
     QVariantMap powerCapabilities() const { return m_powerCapabilities; }
     QVariantMap powerSettings() const { return m_powerSettings; }
     bool powerHasChanges() const;
+    QVariantMap zramInventory() const { return m_zramInventory; }
+    QVariantMap zramSettings() const { return m_zramSettings; }
+    bool zramEnabled() const;
+    bool zramHasChanges() const;
     bool applying() const { return m_applying; }
     QVariantList kernels() const;
     QVariantList hardwareDevices() const { return m_hardwareDevices; }
@@ -95,6 +104,7 @@ public:
     QString profile() const { return m_profile; }
     QString hardwareMode() const { return m_hardwareMode; }
     QString statusMessage() const { return m_statusMessage; }
+    QString errorMessage() const { return m_errorMessage; }
     bool ready() const { return m_ready; }
 
     Q_INVOKABLE bool optionSelected(const QString& domain, const QString& option) const;
@@ -106,6 +116,13 @@ public:
     Q_INVOKABLE bool applySessionChanges();
     Q_INVOKABLE void setDefaultGreeter(const QString& greeter);
     Q_INVOKABLE bool applyPowerChanges();
+    Q_INVOKABLE bool applyZramChanges(bool applyNow);
+    Q_INVOKABLE void setZramEnabled(bool enabled);
+    Q_INVOKABLE void setZramPreset(const QString& preset);
+    Q_INVOKABLE void setZramCustomSize(const QString& mode, int percent, int mib);
+    Q_INVOKABLE void setZramAlgorithm(const QString& algorithm);
+    Q_INVOKABLE void setZramSwapPriority(int priority);
+    Q_INVOKABLE void refreshZramInventory();
     Q_INVOKABLE void setPowerProfile(const QString& profile);
     Q_INVOKABLE void setPowerBatteryRange(const QString& batteryId, int start, int end);
     Q_INVOKABLE void setPowerConservationMode(const QString& batteryId, bool enabled);
@@ -135,6 +152,7 @@ private:
     void loadBackendData();
     void loadHardwareData();
     void loadPowerData();
+    void loadZramInventory(bool refreshStatus = false);
     bool startBackgroundApply(const QJsonObject& settingsTemplate, const QString& successMessage);
     void loadCatalog(const QJsonObject& catalog);
     void loadInstalledState(const QJsonObject& status);
@@ -142,6 +160,7 @@ private:
     void loadKernels(const QJsonObject& kernels);
     QJsonObject buildTemplate() const;
     void setStatus(const QString& message, bool ready);
+    void setErrorMessage(const QString& message);
 
     QString m_setupExecutable;
     QString m_mode = QStringLiteral("install");
@@ -152,6 +171,7 @@ private:
     QString m_originalDefaultGreeter;
     QString m_queuedDefaultGreeter;
     QString m_statusMessage;
+    QString m_errorMessage;
     bool m_ready = false;
     bool m_applying = false;
     bool m_kernelInventoryLoaded = false;
@@ -167,6 +187,14 @@ private:
     QVariantMap m_powerCapabilities;
     QVariantMap m_powerSettings;
     QVariantMap m_originalPowerSettings;
+    QVariantMap m_zramInventory;
+    QVariantMap m_zramSettings;
+    QVariantMap m_originalZramSettings;
+    QJsonObject m_zramQueuedTemplate;
+    bool m_zramSettingsLoaded = false;
+    bool m_zramRefreshInFlight = false;
+    bool m_zramApplyRequested = false;
+    mutable bool m_zramJobCreated = false;
     QJsonObject m_powerQueuedTemplate;
     QJsonObject m_sessionsQueuedTemplate;
     bool m_powerApplyRequested = false;
