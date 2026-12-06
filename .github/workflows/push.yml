@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BUILDDIR: /build
+  BUILDDIR: /tmp/n0ct-setup-build
   SRCDIR: ${{ github.workspace }}
   CMAKE_ARGS: |
     -DKDE_INSTALL_USE_QT_SYS_PATHS=ON
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: docker://registry.fedoraproject.org/fedora:40
-      options: --tmpfs /build:rw --user 0:0
+      options: --user 0:0
     steps:
       - name: "prepare git"
         shell: bash
@@ -52,8 +52,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          source_binary="$BUILDDIR/n0ctossettings_qml_smoke"
-          test -f "$source_binary"
+          test -x "$BUILDDIR/n0ctossettings_qml_smoke"
+          QT_QPA_PLATFORM=offscreen "$BUILDDIR/n0ctossettings_qml_smoke"
 
           # The CI container mounts /build noexec. Move the test and any
           # project libraries that ldd resolves from the build tree to /tmp.
