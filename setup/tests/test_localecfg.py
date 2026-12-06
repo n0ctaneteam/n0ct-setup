@@ -83,9 +83,14 @@ class LocalecfgTests(unittest.TestCase):
             )
 
             generated = locale_gen.read_text(encoding="utf-8")
-            self.assertEqual(generated.count("en_US.UTF-8 UTF-8"), 1)
-            self.assertEqual(generated.count("en_GB.UTF-8 UTF-8"), 1)
-            self.assertIn("de_DE.UTF-8 UTF-8", generated)
+            active = [
+                line.strip()
+                for line in generated.splitlines()
+                if line.strip() and not line.lstrip().startswith("#")
+            ]
+            self.assertEqual(active.count("en_US.UTF-8 UTF-8"), 1)
+            self.assertEqual(active.count("en_GB.UTF-8 UTF-8"), 1)
+            self.assertIn("de_DE.UTF-8 UTF-8", active)
 
     def test_run_generates_utf8_and_sets_lc_ctype_even_without_live_locale_gen(self):
         with tempfile.TemporaryDirectory() as temporary:
