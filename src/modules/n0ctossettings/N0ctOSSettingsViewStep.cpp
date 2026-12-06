@@ -210,6 +210,11 @@ N0ctOSSettingsViewStep::N0ctOSSettingsViewStep(QObject* parent)
 void
 N0ctOSSettingsViewStep::onActivate()
 {
+    if (m_pageId == QStringLiteral("swap") || m_pageId == QStringLiteral("advanced"))
+    {
+        syncZramGlobalStorage();
+    }
+
     if (m_pageId == QStringLiteral("advanced"))
     {
         if (auto* queue = Calamares::JobQueue::instance())
@@ -882,6 +887,78 @@ N0ctOSSettingsViewStep::loadPowerData()
 
 
 void
+N0ctOSSettingsViewStep::syncZramGlobalStorage()
+{
+    if (m_mode != QStringLiteral("install")
+        || (m_pageId != QStringLiteral("swap") && m_pageId != QStringLiteral("advanced"))
+        || !m_selectedSelections.contains(QStringLiteral("zram")))
+    {
+        return;
+    }
+
+    auto* queue = Calamares::JobQueue::instance();
+    auto* storage = queue ? queue->globalStorage() : nullptr;
+    if (!storage)
+    {
+        return;
+    }
+
+    const QString initializedKey = QStringLiteral("n0ctos.zram.initialized");
+    if (storage->value(initializedKey).toBool())
+    {
+        QStringList selected;
+        if (storage->value(QStringLiteral("n0ctos.zram.enabled")).toBool())
+        {
+            selected.append(QStringLiteral("enabled"));
+        }
+        m_selectedSelections.insert(QStringLiteral("zram"), selected);
+
+        const QVariantMap storedSettings = storage->value(
+            QStringLiteral("n0ctos.zram.settings")).toMap();
+        if (!storedSettings.isEmpty())
+        {
+            m_zramSettings = storedSettings;
+        }
+    }
+    else
+    {
+        // The catalogue's enabled default is the first-install default.
+        storage->insert(initializedKey, true);
+        storage->insert(
+            QStringLiteral("n0ctos.zram.enabled"),
+            m_selectedSelections.value(QStringLiteral("zram")).contains(QStringLiteral("enabled")));
+        storage->insert(QStringLiteral("n0ctos.zram.settings"), m_zramSettings);
+    }
+
+    emit settingsChanged();
+}
+
+
+void
+N0ctOSSettingsViewStep::saveZramGlobalStorage()
+{
+    if (m_mode != QStringLiteral("install")
+        || (m_pageId != QStringLiteral("swap") && m_pageId != QStringLiteral("advanced")))
+    {
+        return;
+    }
+
+    auto* queue = Calamares::JobQueue::instance();
+    auto* storage = queue ? queue->globalStorage() : nullptr;
+    if (!storage)
+    {
+        return;
+    }
+
+    storage->insert(QStringLiteral("n0ctos.zram.initialized"), true);
+    storage->insert(
+        QStringLiteral("n0ctos.zram.enabled"),
+        m_selectedSelections.value(QStringLiteral("zram")).contains(QStringLiteral("enabled")));
+    storage->insert(QStringLiteral("n0ctos.zram.settings"), m_zramSettings);
+}
+
+
+void
 N0ctOSSettingsViewStep::loadZramInventory(bool)
 {
     if (m_zramRefreshInFlight)
@@ -1319,6 +1396,14 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
             m_initialEnvironmentSelections = defaults;
         }
     }
+    // Defaults are shared with the final Advanced step. This ensures that
+    // toggling ZRAM off in its own page is respected by the later install job.
+    if (m_mode == QStringLiteral("install")
+        && (m_pageId == QStringLiteral("swap") || m_pageId == QStringLiteral("advanced")))
+    {
+        syncZramGlobalStorage();
+    }
+
     // Notify QML after the asynchronous catalogue has populated its model.
     emit settingsChanged();
 }
@@ -2160,6 +2245,7 @@ N0ctOSSettingsViewStep::setZramEnabled(bool enabled)
         selected.removeAll(QStringLiteral("enabled"));
     }
     m_selectedSelections.insert(QStringLiteral("zram"), selected);
+    saveZramGlobalStorage();
     emit settingsChanged();
 }
 
@@ -2196,6 +2282,7 @@ N0ctOSSettingsViewStep::setZramPreset(const QString& preset)
         m_zramSettings.insert(QStringLiteral("size_mib"), 4096);
         m_zramSettings.insert(QStringLiteral("compression_algorithm"), QStringLiteral("zstd"));
     }
+    saveZramGlobalStorage();
     emit settingsChanged();
 }
 
@@ -2212,6 +2299,7 @@ N0ctOSSettingsViewStep::setZramCustomSize(const QString& mode, int percent, int 
     m_zramSettings.insert(QStringLiteral("size_mode"), mode);
     m_zramSettings.insert(QStringLiteral("size_percent"), qBound(10, percent, 100));
     m_zramSettings.insert(QStringLiteral("size_mib"), qBound(256, mib, 65536));
+    saveZramGlobalStorage();
     emit settingsChanged();
 }
 
@@ -2228,6 +2316,7 @@ N0ctOSSettingsViewStep::setZramAlgorithm(const QString& algorithm)
     }
     m_zramSettings.insert(QStringLiteral("preset"), QStringLiteral("custom"));
     m_zramSettings.insert(QStringLiteral("compression_algorithm"), algorithm);
+    saveZramGlobalStorage();
     emit settingsChanged();
 }
 
@@ -2235,6 +2324,7 @@ void
 N0ctOSSettingsViewStep::setZramSwapPriority(int priority)
 {
     m_zramSettings.insert(QStringLiteral("swap_priority"), qBound(-1, priority, 32767));
+    saveZramGlobalStorage();
     emit settingsChanged();
 }
 
@@ -3021,7 +3111,8 @@ N0ctOSSettingsViewStep::buildTemplate() const
     {
         settings.insert(QStringLiteral("power"), QJsonObject::fromVariantMap(m_powerSettings));
     }
-    if (m_pageId == QStringLiteral("swap") && (zramHasChanges() || m_mode == QStringLiteral("install")))
+    if ((m_pageId == QStringLiteral("swap") && (zramHasChanges() || m_mode == QStringLiteral("install")))
+        || (m_pageId == QStringLiteral("advanced") && m_mode == QStringLiteral("install")))
     {
         settings.insert(QStringLiteral("zram"), QJsonObject::fromVariantMap(m_zramSettings));
     }
