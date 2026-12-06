@@ -33,6 +33,7 @@ public:
 
     bool isAtBeginning() const override;
     bool isAtEnd() const override;
+    bool shouldValidateBeforeExecution() const override;
 
     void onActivate() override;
     void onLeave() override;
