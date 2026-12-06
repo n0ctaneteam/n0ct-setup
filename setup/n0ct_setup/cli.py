@@ -10,6 +10,7 @@ from .account_ops import available_shells, create_local_account, delete_local_ac
 from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
+from .drivers import apply_driver_choice, detect_driver_cards
 from .kernels import detect_kernels, resolve_kernel_selection
 from .inventory import (
     detect_installed_environment_components,
@@ -129,6 +130,13 @@ def build_parser() -> argparse.ArgumentParser:
     kernel_plan.add_argument("--remove", action="append", default=[], help="kernel profile to remove; may be repeated")
     kernel_plan.add_argument("--json", action="store_true", required=True)
 
+    driver = commands.add_parser("driver", help="manage hardware-specific driver profiles")
+    driver_commands = driver.add_subparsers(dest="driver_command", required=True)
+    driver_set = driver_commands.add_parser("set", help="apply a compatible driver profile")
+    driver_set.add_argument("card_id")
+    driver_set.add_argument("profile_id")
+    driver_set.add_argument("--json", action="store_true", required=True)
+
     power = commands.add_parser("power", help="apply or restore N0ctOS power settings")
     power_commands = power.add_subparsers(dest="power_command", required=True)
     power_commands.add_parser("restore", help="restore saved system CPU and battery settings")
@@ -205,6 +213,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "detect":
             if args.kind == "hardware":
                 result = detect_hardware()
+                system, _ = ConfigStore().load_system()
+                result["driver_cards"] = detect_driver_cards(
+                    result,
+                    system_config=system,
+                )
             elif args.kind == "kernels":
                 result = detect_kernels()
             elif args.kind == "environments":
@@ -288,6 +301,13 @@ def main(argv: list[str] | None = None) -> int:
             )
             _emit(result, True)
             return 0
+        if args.command == "driver":
+            if args.driver_command == "set":
+                _emit(
+                    apply_driver_choice(args.card_id, args.profile_id),
+                    args.json,
+                )
+                return 0
         if args.command == "power":
             if args.power_command == "restore":
                 system, exists = ConfigStore().load_system()
