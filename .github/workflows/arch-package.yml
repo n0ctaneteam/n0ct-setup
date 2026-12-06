@@ -156,6 +156,12 @@ jobs:
             'usr/share/n0ct-setup/schemas/kernels.schema.json'
             'usr/share/N0ctOS/patches/environments/gaming/core/gaming-steam.add.yaml'
             'usr/share/N0ctOS/patches/environments/development/shared/visual-studio-code.remove.yaml'
+            'usr/share/N0ctOS/patches/sessions/window-managers/hyprland.add.yaml'
+            'usr/share/N0ctOS/patches/sessions/desktop-environments/gnome.add.yaml'
+            'usr/share/N0ctOS/patches/sessions/desktop-environments/cosmic.remove.yaml'
+            'usr/share/N0ctOS/patches/sessions/greeters/sddm.add.yaml'
+            'usr/share/N0ctOS/patches/sessions/greeters/gdm.remove.yaml'
+            'usr/share/N0ctOS/patches/sessions/greeters/greetd.add.yaml'
           )
 
           for path in "${required[@]}"; do
