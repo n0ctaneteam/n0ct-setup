@@ -84,6 +84,26 @@ class ZramInventoryTests(unittest.TestCase):
         self.assertEqual(result["devices"][0]["original_mib"], 1024.0)
         self.assertEqual(len(result["swap_devices"]), 2)
 
+    def test_detect_reads_supported_algorithms_from_kernel_config_without_zram_device(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            release = root / "proc/sys/kernel/osrelease"
+            release.parent.mkdir(parents=True)
+            release.write_text("n0ct-test")
+            config = root / "boot/config-n0ct-test"
+            config.parent.mkdir(parents=True)
+            config.write_text(
+                "CONFIG_ZRAM_BACKEND_LZ4=y\\n"
+                "CONFIG_ZRAM_BACKEND_ZSTD=y\\n"
+                "CONFIG_ZRAM_BACKEND_LZO=y\\n"
+            )
+            result = detect_zram(root=root)
+
+        self.assertEqual(
+            result["supported_algorithms"],
+            ["lz4", "zstd", "lzo", "lzo-rle"],
+        )
+
     def test_detect_reads_generator_config(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
