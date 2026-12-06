@@ -300,6 +300,16 @@ N0ctOSSettingsViewStep::prettyStatus() const
             : tr("%1 curated environment profiles are available.")
                   .arg(m_environmentProfileRows.size());
     }
+    if (m_pageId == QStringLiteral("sessions")
+        && m_mode == QStringLiteral("install")
+        && m_sessionsApplyRequested
+        && !m_sessionsJobCreated)
+    {
+        m_sessionsJobCreated = true;
+        return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
+            m_setupExecutable, m_sessionsQueuedTemplate, true))};
+    }
+
     if (m_pageId == QStringLiteral("updates"))
     {
         if (!m_ready)
@@ -463,7 +473,8 @@ N0ctOSSettingsViewStep::isNextEnabled() const
     return m_ready
         && !m_applying
         && (m_pageId != QStringLiteral("environments") || environmentPendingCount() == 0)
-        && (m_pageId != QStringLiteral("power") || !powerHasChanges());
+        && (m_pageId != QStringLiteral("power") || !powerHasChanges())
+        && (m_pageId != QStringLiteral("sessions") || !sessionHasChanges());
 }
 
 bool
@@ -1416,6 +1427,68 @@ N0ctOSSettingsViewStep::domains() const
 }
 
 QVariantList
+N0ctOSSettingsViewStep::availableGreeters() const
+{
+    QVariantList result;
+    const QStringList available = m_mode == QStringLiteral("install")
+        ? m_selectedSelections.value(QStringLiteral("greeters"))
+        : m_originalSelections.value(QStringLiteral("greeters"));
+
+    for (const QVariant& domainValue : m_domainRows)
+    {
+        const QVariantMap domain = domainValue.toMap();
+        if (domain.value(QStringLiteral("id")).toString() != QStringLiteral("greeters"))
+        {
+            continue;
+        }
+
+        for (const QVariant& optionValue : domain.value(QStringLiteral("options")).toList())
+        {
+            const QVariantMap option = optionValue.toMap();
+            const QString id = option.value(QStringLiteral("id")).toString();
+            if (available.contains(id))
+            {
+                result.append(QVariantMap{
+                    {QStringLiteral("id"), id},
+                    {QStringLiteral("label"), option.value(QStringLiteral("label")).toString()},
+                    {QStringLiteral("serviceUnit"), option.value(QStringLiteral("serviceUnit")).toString()}
+                });
+            }
+        }
+        break;
+    }
+    return result;
+}
+
+bool
+N0ctOSSettingsViewStep::sessionHasChanges() const
+{
+    const QStringList domains{
+        QStringLiteral("window_managers"),
+        QStringLiteral("desktop_environments"),
+        QStringLiteral("greeters")
+    };
+    for (const QString& domain : domains)
+    {
+        QStringList baseline = m_originalSelections.value(domain);
+        if (m_mode == QStringLiteral("install") && m_sessionsApplyRequested)
+        {
+            baseline = m_sessionsQueuedSelections.value(domain);
+        }
+        if (m_selectedSelections.value(domain) != baseline)
+        {
+            return true;
+        }
+    }
+
+    const QString defaultBaseline =
+        m_mode == QStringLiteral("install") && m_sessionsApplyRequested
+            ? m_queuedDefaultGreeter
+            : m_originalDefaultGreeter;
+    return m_defaultGreeter != defaultBaseline;
+}
+
+QVariantList
 N0ctOSSettingsViewStep::environmentProfiles() const
 {
     QVariantList result;
@@ -2175,12 +2248,13 @@ N0ctOSSettingsViewStep::startBackgroundApply(
 
         if (exitStatus == QProcess::NormalExit && exitCode == 0)
         {
-            if (m_pageId == QStringLiteral("environments"))
+            if (m_pageId == QStringLiteral("environments")
+                || m_pageId == QStringLiteral("sessions"))
             {
-                // Read the committed system.json instead of assuming the
-                // requested state was persisted. This keeps selection,
-                // installed labels and pending counts aligned with reality.
-                setStatus(tr("Environment changes applied. Refreshing installed state…"), false);
+                // Read committed system.json instead of assuming the requested
+                // state was persisted. This refreshes selection and installed
+                // status after both environment and session package changes.
+                setStatus(tr("Changes applied. Refreshing installed state…"), false);
                 runJsonCommandAsync(
                     {QStringLiteral("status"), QStringLiteral("--json")},
                     [this](bool statusOk, QJsonObject status, const QString& statusError)
@@ -2188,7 +2262,7 @@ N0ctOSSettingsViewStep::startBackgroundApply(
                         if (!statusOk)
                         {
                             setStatus(
-                                tr("Packages changed, but the saved environment state could not be refreshed: %1")
+                                tr("Packages changed, but saved component state could not be refreshed: %1")
                                     .arg(statusError),
                                 true);
                             return;
@@ -2291,6 +2365,74 @@ N0ctOSSettingsViewStep::applyEnvironmentChanges()
         tr("Environment configuration applied successfully."));
 }
 
+bool
+N0ctOSSettingsViewStep::applySessionChanges()
+{
+    if (m_pageId != QStringLiteral("sessions") || !m_ready || m_applying)
+    {
+        return false;
+    }
+    if (!sessionHasChanges())
+    {
+        setStatus(tr("Session and greeter selections are already up to date."), true);
+        return true;
+    }
+
+    const QJsonObject settingsTemplate = buildTemplate();
+    if (m_mode == QStringLiteral("install"))
+    {
+        m_sessionsQueuedTemplate = settingsTemplate;
+        for (const QString& domain : {
+                 QStringLiteral("window_managers"),
+                 QStringLiteral("desktop_environments"),
+                 QStringLiteral("greeters")})
+        {
+            m_sessionsQueuedSelections.insert(domain, m_selectedSelections.value(domain));
+        }
+        m_queuedDefaultGreeter = m_defaultGreeter;
+        m_sessionsApplyRequested = true;
+        m_sessionsJobCreated = false;
+        emit settingsChanged();
+        setStatus(
+            tr("Session and greeter changes are queued for the target system and will be applied during installation."),
+            true);
+        return true;
+    }
+
+    return startBackgroundApply(
+        settingsTemplate,
+        tr("Session and greeter configuration applied successfully."));
+}
+
+void
+N0ctOSSettingsViewStep::setDefaultGreeter(const QString& greeter)
+{
+    if (greeter == m_defaultGreeter)
+    {
+        return;
+    }
+
+    if (!greeter.isEmpty())
+    {
+        bool installed = false;
+        for (const QVariant& value : availableGreeters())
+        {
+            if (value.toMap().value(QStringLiteral("id")).toString() == greeter)
+            {
+                installed = true;
+                break;
+            }
+        }
+        if (!installed)
+        {
+            return;
+        }
+    }
+
+    m_defaultGreeter = greeter;
+    emit settingsChanged();
+}
+
 QVariantList
 N0ctOSSettingsViewStep::kernels() const
 {
@@ -2359,6 +2501,10 @@ N0ctOSSettingsViewStep::setOptionSelected(
     else
     {
         values.removeAll(option);
+        if (domain == QStringLiteral("greeters") && m_defaultGreeter == option)
+        {
+            m_defaultGreeter.clear();
+        }
     }
 
     m_selectedSelections.insert(domain, values);
@@ -2482,10 +2628,16 @@ N0ctOSSettingsViewStep::buildTemplate() const
     for (auto it = m_selectedSelections.cbegin(); it != m_selectedSelections.cend(); ++it)
     {
         const QString domain = it.key();
+        const bool sessionDomain = domain == QStringLiteral("window_managers")
+            || domain == QStringLiteral("desktop_environments")
+            || domain == QStringLiteral("greeters");
         if ((m_pageId == QStringLiteral("updates") && domain != QStringLiteral("automatic_updates"))
             || (m_pageId == QStringLiteral("environments") && domain != QStringLiteral("environments"))
+            || (m_pageId == QStringLiteral("sessions") && !sessionDomain)
             || (m_pageId == QStringLiteral("advanced")
-                && (domain == QStringLiteral("automatic_updates") || domain == QStringLiteral("environments"))))
+                && (domain == QStringLiteral("automatic_updates")
+                    || domain == QStringLiteral("environments")
+                    || sessionDomain)))
         {
             continue;
         }
@@ -2542,6 +2694,12 @@ N0ctOSSettingsViewStep::buildTemplate() const
     if (m_pageId == QStringLiteral("power") && powerHasChanges())
     {
         settings.insert(QStringLiteral("power"), QJsonObject::fromVariantMap(m_powerSettings));
+    }
+    if (m_pageId == QStringLiteral("sessions") && m_defaultGreeter != m_originalDefaultGreeter)
+    {
+        settings.insert(QStringLiteral("sessions"), QJsonObject{
+            {QStringLiteral("default_greeter"), m_defaultGreeter}
+        });
     }
     if (m_pageId == QStringLiteral("advanced"))
     {
