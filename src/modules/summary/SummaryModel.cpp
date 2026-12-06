@@ -12,6 +12,7 @@
 
 #include <QCoreApplication>
 #include <QStringList>
+#include <QRegularExpression>
 #include <QWidget>
 
 SummaryModel::SummaryModel( QObject* parent )
@@ -68,11 +69,15 @@ SummaryModel::setSummaryList( const Calamares::ViewStepList& steps, bool withWid
         // Never call jobs() while building the summary: some view modules
         // create one-shot jobs and move pending data into them. The summary
         // must be a side-effect-free read of the current page state.
-        // Always keep a step in the summary, and make missing details explicit.
-        if ( text.isEmpty() )
+        // Empty summaries are deliberate: a page with no pending operation
+        // must not appear as a "no changes" block.
+        const QString normalized = text.simplified();
+        static const QRegularExpression noChangePattern(
+            QStringLiteral("^(?:no\\s+(?:pending\\s+)?changes?\\b|nothing\\s+to\\s+(?:apply|change)\\b|up\\s+to\\s+date\\b|already\\s+(?:applied|up\\s+to\\s+date)\\b|no\\s+.*\\s+selected\\b)"),
+            QRegularExpression::CaseInsensitiveOption);
+        if ( !widget && ( normalized.isEmpty() || noChangePattern.match( normalized ).hasMatch() ) )
         {
-            text = QCoreApplication::translate(
-                "SummaryModel", "This step does not provide a detailed change preview." );
+            continue;
         }
 
         m_summary << StepSummary { step->prettyName(), text, widget };
