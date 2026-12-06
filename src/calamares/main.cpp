@@ -32,10 +32,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
-#include <QMessageBox>
 #include <QProcess>
 #include <QStandardPaths>
-#include <QPushButton>
 
 #include <memory>
 #include <unistd.h>
@@ -97,6 +95,10 @@ handle_args( CalamaresApplication& a )
     parser.addOption( configOption );
     parser.addOption( xdgOption );
     parser.addOption( debugTxOption );
+    QCommandLineOption installAgainOption(
+        QStringLiteral( "install-again" ),
+        "Open the fresh-install profile on an installed N0ctOS system." );
+    parser.addOption( installAgainOption );
 
     parser.process( a );
 
@@ -116,13 +118,6 @@ handle_args( CalamaresApplication& a )
 
 namespace
 {
-enum class N0ctOSMode
-{
-    Install,
-    Modify,
-    Cancel
-};
-
 QString
 readOsReleaseId( const QString& path )
 {
@@ -239,37 +234,8 @@ n0ctosCallerCanManageOthers()
         && document.object().value( QStringLiteral( "can_manage_others" ) ).toBool( false );
 }
 
-N0ctOSMode
-selectN0ctOSMode()
-{
-    QMessageBox selector;
-    selector.setIcon( QMessageBox::Question );
-    selector.setWindowTitle( QObject::tr( "N0ctOS Setup" ) );
-    selector.setText( QObject::tr( "What would you like to do?" ) );
-    selector.setInformativeText(
-        QObject::tr( "Install N0ctOS on another drive, or modify this running N0ctOS installation?" ) );
-
-    QPushButton* installButton = selector.addButton(
-        QObject::tr( "Install N0ctOS" ), QMessageBox::AcceptRole );
-    QPushButton* modifyButton = selector.addButton(
-        QObject::tr( "Modify this system" ), QMessageBox::ActionRole );
-    selector.addButton( QMessageBox::Cancel );
-    selector.setDefaultButton( installButton );
-    selector.exec();
-
-    if ( selector.clickedButton() == installButton )
-    {
-        return N0ctOSMode::Install;
-    }
-    if ( selector.clickedButton() == modifyButton )
-    {
-        return N0ctOSMode::Modify;
-    }
-    return N0ctOSMode::Cancel;
-}
-
 QString
-selectN0ctOSSettings( bool& cancelled )
+selectN0ctOSSettings( bool& cancelled, bool forceInstall )
 {
     cancelled = false;
 
@@ -288,33 +254,36 @@ selectN0ctOSSettings( bool& cancelled )
 
     if ( id == QStringLiteral( "n0ctos" ) )
     {
-        // Ordinary users may configure their own XDG preferences without
-        // authenticating as root. Only callers authorized by n0ct-setup get
-        // the system-level Install/Modify selector.
         if ( !n0ctosCallerCanManageOthers() )
         {
+            if ( forceInstall )
+            {
+                qWarning() << "Install Again was requested by a caller without system-administration privileges.";
+                cancelled = true;
+                return {};
+            }
+
             qInfo() << "Detected installed N0ctOS for an unprivileged caller; selecting user Modify profile.";
             return n0ctosSettingsPath( QStringLiteral( "modify-user" ) );
         }
 
-        const N0ctOSMode mode = selectN0ctOSMode();
-        if ( mode == N0ctOSMode::Cancel )
-        {
-            cancelled = true;
-            return {};
-        }
-
-        const QString profile = mode == N0ctOSMode::Install
-            ? QStringLiteral( "install" )
-            : QStringLiteral( "modify" );
-        qInfo().noquote() << "Detected installed N0ctOS; selected profile:" << profile;
+        const QString profile = forceInstall ? QStringLiteral( "install" ) : QStringLiteral( "modify" );
+        qInfo().noquote() << "Detected installed N0ctOS; selecting profile directly:" << profile;
         return n0ctosSettingsPath( profile );
+    }
+
+    if ( forceInstall )
+    {
+        qWarning() << "--install-again is only valid on an installed N0ctOS system.";
+        cancelled = true;
+        return {};
     }
 
     // Arch and other live systems follow the ordinary fresh-install profile.
     qInfo() << "No N0ctOS product ID found; using the generic fresh-install profile.";
     return {};
 }
+
 }  // namespace
 
 int
@@ -347,7 +316,8 @@ main( int argc, char* argv[] )
 
     std::unique_ptr< KDSingleApplication > possiblyUnique;
     const bool is_debug = handle_args( a );
-    if ( !is_debug )
+    const bool forceInstall = a.arguments().contains( QStringLiteral( "--install-again" ) );
+    if ( !is_debug && !forceInstall )
     {
         possiblyUnique = std::make_unique< KDSingleApplication >();
         if ( !possiblyUnique->isPrimaryInstance() )
@@ -358,7 +328,7 @@ main( int argc, char* argv[] )
     }
 
     bool modeSelectionCancelled = false;
-    const QString n0ctosSettings = selectN0ctOSSettings( modeSelectionCancelled );
+    const QString n0ctosSettings = selectN0ctOSSettings( modeSelectionCancelled, forceInstall );
     if ( modeSelectionCancelled )
     {
         return 0;
