@@ -1,17 +1,18 @@
-name: n0ct-setup-tests
+name: Python tests
 
 on:
   push:
     branches:
       - main
+      - calamares
       - "feat/**"
     paths:
       - "setup/**"
       - ".github/workflows/n0ct-setup-tests.yml"
-  pull_request:
-    paths:
-      - "setup/**"
-      - ".github/workflows/n0ct-setup-tests.yml"
+
+concurrency:
+  group: python-tests-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   python-tests:

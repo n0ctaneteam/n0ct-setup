@@ -1,14 +1,21 @@
-name: Arch package
+name: Arch package + auto-publish
 
 permissions:
   contents: write
 
 on:
-  pull_request:
   push:
     branches:
       - main
-  workflow_dispatch:
+      - calamares
+      - "feat/**"
+    # Publishing dist/ must not trigger another build of the just-published package.
+    paths-ignore:
+      - "dist/**"
+
+concurrency:
+  group: arch-package-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-package:
@@ -29,19 +36,18 @@ jobs:
             libpwquality icu parted python python-jsonschema python-pyyaml \
             python-toml boost
 
-      - name: Check out source
+      - name: Check out the pushed commit
         uses: actions/checkout@v4
         with:
-          # For same-repository PRs, build and publish to the PR branch.
-          # Fork PRs use the merge SHA and are never pushed back.
-          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.sha }}
+          ref: ${{ github.sha }}
+          persist-credentials: true
 
       - name: Remove stale package output
         run: |
           rm -rf -- dist
           mkdir -p dist
 
-      - name: Validate launcher and settings UI wiring
+      - name: Validate launcher, settings UI and async page loading
         shell: bash
         run: |
           set -euo pipefail
@@ -60,6 +66,10 @@ jobs:
           grep -Fq 'm_pageId == QStringLiteral("environments")' "$settings_cpp"
           grep -Fq 'environmentProfiles() const' "$settings_cpp"
           grep -Fq 'applyEnvironmentChanges()' "$settings_cpp"
+          grep -Fq 'runJsonCommandAsync' "$settings_cpp"
+          grep -Fq 'Calamares::QmlViewStep::setConfigurationMap(configurationMap);' "$settings_cpp"
+          grep -Fq 'QTimer::singleShot(0, this' "$settings_cpp"
+          grep -Fq 'progressVisible: config.applying || !config.ready' "$settings_qml"
           grep -Fq 'config.pageId === "updates"' "$settings_qml"
           grep -Fq 'config.pageId === "environments"' "$settings_qml"
           grep -Fq 'environmentCategory' "$settings_qml"
@@ -231,10 +241,9 @@ jobs:
           test -x /usr/bin/n0ct-setup-ui
           test -x /usr/lib/n0ct-setup/n0ct-setup-ui
 
-      - name: Publish package to the source branch
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      - name: Publish package to the pushed branch automatically
         env:
-          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
