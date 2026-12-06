@@ -141,6 +141,13 @@ Config::runNextPendingApply()
         m_currentApplyTarget.clear();
         m_applying = false;
         Q_EMIT applyingChanged( false );
+        if ( auto* viewManager = Calamares::ViewManager::instance() )
+        {
+            if ( auto* currentStep = viewManager->currentStep() )
+            {
+                collectSummaries( currentStep, Widgets::Disabled );
+            }
+        }
         setApplyStatus( tr( "All available pending changes have been applied or queued for Setup." ) );
         return;
     }
@@ -191,6 +198,13 @@ Config::onPendingTargetApplyFinished( bool success, const QString& message )
     {
         m_applying = false;
         Q_EMIT applyingChanged( false );
+        if ( auto* viewManager = Calamares::ViewManager::instance() )
+        {
+            if ( auto* currentStep = viewManager->currentStep() )
+            {
+                collectSummaries( currentStep, Widgets::Disabled );
+            }
+        }
         setApplyStatus( message.isEmpty()
                             ? tr( "A pending change could not be applied. Review the affected page." )
                             : message );
