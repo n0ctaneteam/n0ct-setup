@@ -558,7 +558,10 @@ N0ctUI.PageShell {
                                 }
 
                                 ComboBox {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                                     Layout.preferredWidth: 260
+                                    Layout.minimumWidth: 220
+                                    Layout.maximumWidth: 260
                                     model: config.availableApplications
                                     textRole: "name"
                                     valueRole: "desktopId"
