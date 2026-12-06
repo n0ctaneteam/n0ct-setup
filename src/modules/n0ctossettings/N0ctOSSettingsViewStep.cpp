@@ -210,7 +210,7 @@ N0ctOSSettingsViewStep::N0ctOSSettingsViewStep(QObject* parent)
 void
 N0ctOSSettingsViewStep::onActivate()
 {
-    if (m_pageId == QStringLiteral("swap") || m_pageId == QStringLiteral("advanced"))
+    if (m_pageId == QStringLiteral("swap"))
     {
         syncZramGlobalStorage();
     }
@@ -890,7 +890,7 @@ void
 N0ctOSSettingsViewStep::syncZramGlobalStorage()
 {
     if (m_mode != QStringLiteral("install")
-        || (m_pageId != QStringLiteral("swap") && m_pageId != QStringLiteral("advanced"))
+        || m_pageId != QStringLiteral("swap")
         || !m_selectedSelections.contains(QStringLiteral("zram")))
     {
         return;
@@ -938,7 +938,7 @@ void
 N0ctOSSettingsViewStep::saveZramGlobalStorage()
 {
     if (m_mode != QStringLiteral("install")
-        || (m_pageId != QStringLiteral("swap") && m_pageId != QStringLiteral("advanced")))
+        || m_pageId != QStringLiteral("swap"))
     {
         return;
     }
@@ -3111,8 +3111,8 @@ N0ctOSSettingsViewStep::buildTemplate() const
     {
         settings.insert(QStringLiteral("power"), QJsonObject::fromVariantMap(m_powerSettings));
     }
-    if ((m_pageId == QStringLiteral("swap") && (zramHasChanges() || m_mode == QStringLiteral("install")))
-        || (m_pageId == QStringLiteral("advanced") && m_mode == QStringLiteral("install")))
+    if (m_pageId == QStringLiteral("swap")
+        && (zramHasChanges() || m_mode == QStringLiteral("install")))
     {
         settings.insert(QStringLiteral("zram"), QJsonObject::fromVariantMap(m_zramSettings));
     }
