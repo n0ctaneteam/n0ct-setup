@@ -19,6 +19,7 @@
 
 #include <QFutureWatcher>
 #include <QObject>
+#include <QVariant>
 
 #include <memory>
 
