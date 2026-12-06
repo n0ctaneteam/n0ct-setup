@@ -2088,7 +2088,8 @@ N0ctUI.PageShell {
                             SpinBox {
                                 from: -1
                                 to: 32767
-                                value: Number(config.zramSettings.swap_priority || 100)
+                                value: config.zramSettings.swap_priority !== undefined
+                                    ? Number(config.zramSettings.swap_priority) : 100
                                 editable: true
                                 onValueModified: config.setZramSwapPriority(value)
                             }
