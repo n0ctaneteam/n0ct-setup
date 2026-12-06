@@ -280,6 +280,27 @@ Config::setCurrentLocation( const QString& regionName, const QString& zoneName )
 }
 
 void
+Config::setCurrentLocationExplicitly( const QString& regionzone )
+{
+    m_userSelectedLocation = true;
+    setCurrentLocation( regionzone );
+}
+
+void
+Config::setCurrentLocationExplicitly( const QString& region, const QString& zone )
+{
+    m_userSelectedLocation = true;
+    setCurrentLocation( region, zone );
+}
+
+void
+Config::setCurrentLocationExplicitly( const Calamares::Locale::TimeZoneData* location )
+{
+    m_userSelectedLocation = true;
+    setCurrentLocation( location );
+}
+
+void
 Config::setCurrentLocation( const Calamares::Locale::TimeZoneData* location )
 {
     const bool updateLocation = ( location != m_currentLocation );
@@ -691,21 +712,28 @@ Config::startGeoIP()
 void
 Config::completeGeoIP()
 {
-    if ( !currentLocation() )
+    if ( m_geoipWatcher )
     {
-        auto r = m_geoipWatcher->result();
-        if ( r.isValid() )
+        const auto result = m_geoipWatcher->result();
+        if ( result.isValid() && !m_userSelectedLocation && !m_hasPersistedLocaleSettings )
         {
-            m_startingTimezone = r;
+            cInfo() << "GeoIP selected timezone" << result.asString();
+            m_startingTimezone = result;
+            setCurrentLocation( result );
+            if ( Calamares::Settings::instance() && !Calamares::Settings::instance()->doChroot() )
+            {
+                applyCurrentSettingsToSystem();
+            }
+        }
+        else if ( !result.isValid() )
+        {
+            cWarning() << "GeoIP did not return a valid timezone; retaining internal default."
+                       << m_startingTimezone.asString();
         }
         else
         {
-            cWarning() << "GeoIP returned invalid result.";
+            cDebug() << "GeoIP result ignored because persisted or manually selected settings have priority.";
         }
-    }
-    else
-    {
-        cWarning() << "GeoIP result ignored because a location is already set.";
     }
     m_geoipWatcher.reset();
     m_geoip.reset();
