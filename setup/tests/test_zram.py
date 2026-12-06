@@ -93,9 +93,9 @@ class ZramInventoryTests(unittest.TestCase):
             config = root / "boot/config-n0ct-test"
             config.parent.mkdir(parents=True)
             config.write_text(
-                "CONFIG_ZRAM_BACKEND_LZ4=y\\n"
-                "CONFIG_ZRAM_BACKEND_ZSTD=y\\n"
-                "CONFIG_ZRAM_BACKEND_LZO=y\\n"
+                "CONFIG_ZRAM_BACKEND_LZ4=y\n"
+                "CONFIG_ZRAM_BACKEND_ZSTD=y\n"
+                "CONFIG_ZRAM_BACKEND_LZO=y\n"
             )
             result = detect_zram(root=root)
 
