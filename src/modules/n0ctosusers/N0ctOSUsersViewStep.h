@@ -11,12 +11,14 @@
 #include "utils/PluginFactory.h"
 #include "viewpages/QmlViewStep.h"
 
+#include <QByteArray>
 #include <QMap>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QStringList>
 
 class QJsonObject;
+class QProcess;
 
 class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
 {
@@ -38,6 +40,7 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(int selectedAccountIndex READ selectedAccountIndex NOTIFY selectedAccountChanged)
     Q_PROPERTY(bool canManageOthers READ canManageOthers NOTIFY accountsChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+    Q_PROPERTY(bool applying READ applying NOTIFY applyingChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
 
 public:
@@ -72,6 +75,7 @@ public:
     bool installMode() const { return m_installMode; }
     QString installUsername() const { return m_installUsername; }
     bool ready() const { return m_ready; }
+    bool applying() const { return m_applying; }
     QString statusMessage() const { return m_statusMessage; }
 
     Q_INVOKABLE void selectAccount(int uid);
@@ -103,6 +107,7 @@ Q_SIGNALS:
     void preferenceRowsChanged();
     void selectedAccountChanged();
     void readyChanged();
+    void applyingChanged();
     void statusMessageChanged();
 
 private:
@@ -136,6 +141,11 @@ private:
     int m_selectedUid = -1;
     bool m_canManageOthers = false;
     bool m_ready = false;
+    bool m_applying = false;
+    QProcess* m_preferencesProcess = nullptr;
+    QString m_preferencesTemporaryPath;
+    QByteArray m_preferencesOutput;
+    QByteArray m_preferencesError;
     QString m_statusMessage;
 };
 
