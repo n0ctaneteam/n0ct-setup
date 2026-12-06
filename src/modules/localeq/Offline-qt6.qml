@@ -176,7 +176,7 @@ Page {
                             list2.currentIndex = index
                             list2.positionViewAtIndex(index, ListView.Center)
                             control.currentZone = model.name
-                            config.setCurrentLocation(control.currentRegion, control.currentZone)
+                            config.setCurrentLocationExplicitly(control.currentRegion, control.currentZone)
                             tztext.text = qsTr("Timezone: %1", "@label").arg(config.currentTimezoneName)
                         }
                     }
