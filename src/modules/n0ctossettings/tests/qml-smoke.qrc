@@ -1,0 +1,9 @@
+<RCC>
+  <qresource>
+    <file alias="n0ctossettings.qml">../n0ctossettings.qml</file>
+  </qresource>
+  <qresource prefix="/n0ctos">
+    <file alias="PageShell.qml">../../../calamares/N0ctOSPageShell.qml</file>
+    <file alias="qmldir">../../../calamares/n0ctos-qmldir</file>
+  </qresource>
+</RCC>
