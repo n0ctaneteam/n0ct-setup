@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "ZRAM generator — add"
+  summary: "Install systemd-zram-generator for compressed-memory swap."
+  register: false
+packages:
+  add:
+    - "zram-generator"
