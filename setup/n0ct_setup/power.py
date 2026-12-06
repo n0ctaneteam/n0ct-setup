@@ -324,6 +324,14 @@ def detect_power(sys_root: Path = SYSFS_ROOT, runner=subprocess.run) -> dict:
     sys_root = Path(sys_root)
     sysfs_batteries = _sysfs_batteries(sys_root)
     upower_batteries = _upower_batteries(runner)
+    # UPower handles most peripherals; BlueZ Battery1 covers earbuds/headsets
+    # that are connected over Bluetooth but are not exported by UPower.
+    bluetooth_batteries = _bluez_batteries(runner)
+    known_paths = {item.get("native_path") for item in upower_batteries}
+    upower_batteries.extend(
+        item for item in bluetooth_batteries
+        if item.get("native_path") not in known_paths
+    )
     by_native = {item["native_path"]: item for item in upower_batteries if item.get("native_path")}
     batteries, used_upower = [], set()
     for item in sysfs_batteries:
