@@ -164,6 +164,10 @@ Config::runNextPendingApply()
         this,
         SLOT( onPendingTargetApplyFinished( bool, QString ) ) );
 
+    auto* viewStep = qobject_cast< Calamares::ViewStep* >( target );
+    setApplyStatus( tr( "Applying %1…" )
+                        .arg( viewStep ? viewStep->prettyName() : tr( "setup changes" ) ) );
+
     const bool invoked = QMetaObject::invokeMethod(
         target, "applyPendingChanges", Qt::DirectConnection );
     if ( !invoked )
@@ -171,13 +175,6 @@ Config::runNextPendingApply()
         setApplyStatus( tr( "A setup page did not expose its bulk-apply action. Continuing with the remaining pages." ) );
         ++m_pendingApplyIndex;
         runNextPendingApply();
-    }
-    else
-    {
-        setApplyStatus( tr( "Applying %1…" )
-                            .arg( qobject_cast< Calamares::ViewStep* >( target )
-                                      ? qobject_cast< Calamares::ViewStep* >( target )->prettyName()
-                                      : tr( "setup changes" ) ) );
     }
 }
 
