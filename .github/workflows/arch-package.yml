@@ -83,7 +83,8 @@ jobs:
           grep -Fq 'config.pageId === "updates"' "$settings_qml"
           grep -Fq 'config.pageId === "environments"' "$settings_qml"
           grep -Fq 'environmentCategory' "$settings_qml"
-          grep -Fq 'expandedEnvironmentProfileId' "$settings_qml"
+          grep -Fq 'property bool isExpanded: false' "$settings_qml"
+          grep -Fq 'onClicked: environmentCard.isExpanded = !environmentCard.isExpanded' "$settings_qml"
           grep -Fq '⚠' "$settings_qml"
 
       - name: Build package as an unprivileged user
