@@ -213,7 +213,9 @@ def detect_zram(root: Path = Path("/"), runner=subprocess.run) -> dict:
     generator = root / "usr/lib/systemd/system-generators/zram-generator"
     package_installed = package_installed or generator.exists()
 
-    config_path = root / "etc/systemd/zram-generator.conf"
+    managed_config_path = root / "etc/systemd/zram-generator.conf.d/90-n0ctos.conf"
+    base_config_path = root / "etc/systemd/zram-generator.conf"
+    config_path = managed_config_path if managed_config_path.is_file() else base_config_path
     config_exists = config_path.is_file()
     settings = _parse_config(config_path) if config_exists else dict(DEFAULT_ZRAM_SETTINGS)
     zswap = _read(sys_root / "module/zswap/parameters/enabled", "N").casefold() in {"y", "yes", "1"}
@@ -277,7 +279,7 @@ def apply_zram_settings(
     """
     root = Path(root)
     values = normalize_zram_settings(settings)
-    config_path = root / "etc/systemd/zram-generator.conf"
+    config_path = root / "etc/systemd/zram-generator.conf.d/90-n0ctos.conf"
     inventory = detect_zram(root=root, runner=runner)
     if enabled:
         _atomic_write(config_path, render_zram_generator_config(values))
