@@ -73,37 +73,10 @@ N0ctUI.PageShell {
         modal: true
         title: "Apply ZRAM changes"
         standardButtons: Dialog.NoButton
-        anchors.centerIn: Overlay.overlay
-        width: 420
-
-        background: Rectangle {
-            color: page.surfaceColor
-            border.width: 1
-            border.color: page.borderColor
-            radius: 12
-        }
-
-        header: Rectangle {
-            implicitHeight: 52
-            color: page.surfaceColor
-            radius: 12
-
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                text: zramApplyDialog.title
-                color: page.textColor
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
 
         contentItem: ColumnLayout {
-            spacing: 14
-            anchors.margins: 18
-            width: 380
+            spacing: 10
+            width: 340
 
             Label {
                 Layout.fillWidth: true
@@ -416,316 +389,371 @@ N0ctUI.PageShell {
     }
 
 
-    ScrollView {
-        id: driversScroll
+    property string pendingDriverCardId: ""
+    property string pendingDriverProfile: ""
+    property string pendingDriverLabel: ""
+    property string pendingDriverVendor: ""
+    property string pendingDriverProduct: ""
+
+    function driverIcon(kind) {
+        if (kind === "cpu") return "▦"
+        if (kind === "gpu") return "◈"
+        if (kind === "display") return "▣"
+        if (kind === "audio") return "♫"
+        if (kind === "network") return "⌁"
+        if (kind === "bluetooth") return "ᛒ"
+        return "◇"
+    }
+
+    function driverOptionIndex(options, selectedId, recommendedId) {
+        var wanted = selectedId || recommendedId
+        for (var i = 0; i < options.length; ++i) {
+            if (options[i].id === wanted)
+                return i
+        }
+        return options.length > 0 ? 0 : -1
+    }
+
+    function requestDriverChange(card, profileId) {
+        var profileLabel = profileId === "disabled" ? "Disable driver packages" : profileId
+        var choices = card.options || []
+        for (var i = 0; i < choices.length; ++i) {
+            if (choices[i].id === profileId) {
+                profileLabel = choices[i].label
+                break
+            }
+        }
+        pendingDriverCardId = card.id
+        pendingDriverProfile = profileId
+        pendingDriverLabel = profileLabel
+        pendingDriverVendor = card.vendor
+        pendingDriverProduct = card.product
+        driverWarningDialog.open()
+    }
+
+    Dialog {
+        id: driverWarningDialog
+        modal: true
+        title: "Driver change warning"
+        standardButtons: Dialog.NoButton
+        anchors.centerIn: Overlay.overlay
+        width: 440
+
+        background: Rectangle {
+            color: page.surfaceColor
+            border.width: 1
+            border.color: page.borderColor
+            radius: 12
+        }
+        header: Rectangle {
+            implicitHeight: 52
+            color: page.surfaceColor
+            radius: 12
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 20
+                text: driverWarningDialog.title
+                color: page.textColor
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 12
+            anchors.margins: 18
+            Label {
+                Layout.fillWidth: true
+                text: pendingDriverVendor + " · " + pendingDriverProduct
+                color: page.textColor
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: "Changing a kernel or graphics driver can interrupt the desktop, networking, or boot process. Only continue if this profile is intended for the detected hardware. N0ctOS will apply the reviewed patch files for this device."
+                color: page.mutedColor
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: "Selected action: " + pendingDriverLabel
+                color: page.accentColor
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: "Cancel"
+                    onClicked: driverWarningDialog.close()
+                }
+                Button {
+                    text: "I understand, continue"
+                    highlighted: true
+                    onClicked: {
+                        driverWarningDialog.close()
+                        driverConfirmDialog.open()
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: driverConfirmDialog
+        modal: true
+        title: "Confirm driver operation"
+        standardButtons: Dialog.NoButton
+        anchors.centerIn: Overlay.overlay
+        width: 420
+
+        background: Rectangle {
+            color: page.surfaceColor
+            border.width: 1
+            border.color: page.borderColor
+            radius: 12
+        }
+        header: Rectangle {
+            implicitHeight: 52
+            color: page.surfaceColor
+            radius: 12
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 20
+                text: driverConfirmDialog.title
+                color: page.textColor
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 12
+            anchors.margins: 18
+            Label {
+                Layout.fillWidth: true
+                text: "Confirm " + pendingDriverLabel + " for " + pendingDriverVendor + " " + pendingDriverProduct + "?"
+                color: page.textColor
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: config.mode === "install"
+                    ? "This choice will be staged and applied to the target system during installation."
+                    : "The corresponding N0ctOS add/remove patch files will be applied to this system."
+                color: page.mutedColor
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: "Back"
+                    onClicked: driverConfirmDialog.close()
+                }
+                Button {
+                    text: "Confirm change"
+                    highlighted: true
+                    onClicked: {
+                        driverConfirmDialog.close()
+                        config.applyDriverChoice(pendingDriverCardId, pendingDriverProfile)
+                    }
+                }
+            }
+        }
+    }
+
+    GridView {
+        id: driversGrid
         anchors.fill: parent
         clip: true
         visible: config.pageId === "drivers"
-        contentWidth: availableWidth
+        cellWidth: width / Math.max(1, Math.floor(width / 360))
+        cellHeight: 448
+        model: config.hardwareCards
         ScrollBar.vertical.policy: ScrollBar.AsNeeded
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        background: Rectangle { color: "transparent" }
 
-        ColumnLayout {
-            width: driversScroll.availableWidth
-            spacing: 14
+        delegate: Rectangle {
+            width: driversGrid.cellWidth - 12
+            height: driversGrid.cellHeight - 12
+            radius: 14
+            color: "#171B2B"
+            border.width: 1
+            border.color: page.borderColor
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: cpuLayout.implicitHeight + 30
-                radius: 14
-                color: "#171B2B"
-                border.width: 1
-                border.color: page.borderColor
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 15
+                spacing: 10
 
-                ColumnLayout {
-                    id: cpuLayout
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
 
-                    RowLayout {
+                    Rectangle {
+                        Layout.preferredWidth: 62
+                        Layout.preferredHeight: 62
+                        radius: 14
+                        color: "#211D34"
+                        border.width: 1
+                        border.color: "#51416B"
+                        Label {
+                            anchors.centerIn: parent
+                            text: page.driverIcon(modelData.icon)
+                            color: page.accentColor
+                            font.pixelSize: 32
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    ColumnLayout {
                         Layout.fillWidth: true
+                        spacing: 3
                         Label {
                             Layout.fillWidth: true
-                            text: "Processor"
-                            color: page.textColor
-                            font.pixelSize: 16
+                            text: modelData.label
+                            color: page.mutedColor
+                            font.pixelSize: 11
                             font.weight: Font.DemiBold
                         }
                         Label {
-                            text: config.hardwareSummary.cpu.confidence === "high" ? "DETECTED" : "PARTIAL"
-                            color: config.hardwareSummary.cpu.confidence === "high" ? page.accentColor : page.primaryColor
-                            font.pixelSize: 10
+                            Layout.fillWidth: true
+                            text: modelData.vendor
+                            color: page.textColor
+                            font.pixelSize: 17
                             font.weight: Font.Bold
+                            elide: Text.ElideRight
                         }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: config.hardwareSummary.cpu.brand || "CPU model unavailable"
-                        color: page.textColor
-                        font.pixelSize: 14
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: (config.hardwareSummary.cpu.architecture || "Unknown architecture")
-                              + "  •  "
-                              + (config.hardwareSummary.cpu.logical_cores || "—")
-                              + " logical cores"
-                        color: page.mutedColor
-                        font.pixelSize: 11
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: microcodeLayout.implicitHeight + 20
-                        radius: 9
-                        color: "#1B2032"
-                        border.width: 1
-                        border.color: page.borderColor
-                        RowLayout {
-                            id: microcodeLayout
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            Label {
-                                Layout.fillWidth: true
-                                text: "CPU microcode recommendation"
-                                color: page.mutedColor
-                                font.pixelSize: 11
-                            }
-                            Label {
-                                text: config.hardwareSummary.microcodeRecommendation.package || "No vendor package detected"
-                                color: page.accentColor
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                            }
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: deviceLayout.implicitHeight + 30
-                radius: 14
-                color: "#171B2B"
-                border.width: 1
-                border.color: page.borderColor
-
-                ColumnLayout {
-                    id: deviceLayout
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 10
-
-                    Label {
-                        text: "Detected devices"
-                        color: page.textColor
-                        font.pixelSize: 16
-                        font.weight: Font.DemiBold
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: config.hardwareDevices.length === 0
-                        text: "No supported PCI display, network or audio devices were found."
-                        color: page.mutedColor
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Repeater {
-                        model: config.hardwareDevices
-                        delegate: Rectangle {
+                        Label {
                             Layout.fillWidth: true
-                            implicitHeight: deviceInfo.implicitHeight + 20
-                            radius: 9
-                            color: "#1B2032"
-                            border.width: 1
-                            border.color: page.borderColor
-
-                            RowLayout {
-                                id: deviceInfo
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 12
-
-                                Rectangle {
-                                    Layout.preferredWidth: 34
-                                    Layout.preferredHeight: 34
-                                    radius: 9
-                                    color: "#211D34"
-                                    Label {
-                                        anchors.centerIn: parent
-                                        text: modelData.type === "display" ? "◈"
-                                            : modelData.type === "network" ? "⌁" : "♫"
-                                        color: page.accentColor
-                                        font.pixelSize: 17
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    Label {
-                                        text: modelData.vendor + " " + modelData.type
-                                        color: page.textColor
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Label {
-                                        text: modelData.address + "  •  " + (modelData.driver || "No driver bound")
-                                        color: page.mutedColor
-                                        font.pixelSize: 10
-                                    }
-                                }
-                                Label {
-                                    text: modelData.driver ? "DRIVER BOUND" : "UNBOUND"
-                                    color: modelData.driver ? page.accentColor : page.primaryColor
-                                    font.pixelSize: 9
-                                    font.weight: Font.Bold
-                                }
-                            }
+                            text: modelData.product
+                            color: page.mutedColor
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
                         }
                     }
+                }
 
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: page.borderColor
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
                     Label {
-                        Layout.fillWidth: true
-                        text: "Graphics adapters: " + (config.hardwareSummary.summary.display_adapter_count || 0)
-                              + "  •  Network adapters: " + (config.hardwareSummary.summary.network_adapter_count || 0)
-                              + "  •  Audio controllers: " + (config.hardwareSummary.summary.audio_controller_count || 0)
+                        text: "DRIVER STATUS"
                         color: page.mutedColor
-                        font.pixelSize: 10
-                        wrapMode: Text.WordWrap
+                        font.pixelSize: 9
+                        font.weight: Font.Bold
+                    }
+                    Item { Layout.fillWidth: true }
+                    Label {
+                        text: modelData.issue ? "ISSUE" : (modelData.updatesAvailable ? "UPDATE AVAILABLE" : "OK")
+                        color: modelData.issue ? page.primaryColor
+                            : (modelData.updatesAvailable ? page.accentColor : page.successColor)
+                        font.pixelSize: 9
+                        font.weight: Font.Bold
                     }
                 }
-            }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: recommendationsLayout.implicitHeight + 30
-                radius: 14
-                color: "#171B2B"
-                border.width: 1
-                border.color: page.borderColor
+                Label {
+                    Layout.fillWidth: true
+                    text: modelData.state
+                    color: modelData.issue ? page.primaryColor : page.textColor
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: modelData.issueText || "No hardware issue reported."
+                    color: modelData.issue ? page.primaryColor : page.mutedColor
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                }
 
-                ColumnLayout {
-                    id: recommendationsLayout
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 10
+                Label {
+                    Layout.fillWidth: true
+                    text: "DRIVER PACKAGE"
+                    color: page.mutedColor
+                    font.pixelSize: 9
+                    font.weight: Font.Bold
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: modelData.packageLabel
+                    color: page.accentColor
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
 
-                    Label {
-                        text: "Graphics recommendations"
-                        color: page.textColor
-                        font.pixelSize: 16
-                        font.weight: Font.DemiBold
+                ComboBox {
+                    id: driverChoice
+                    Layout.fillWidth: true
+                    visible: modelData.canChoose
+                    model: modelData.options || []
+                    textRole: "label"
+                    valueRole: "id"
+                    currentIndex: page.driverOptionIndex(
+                        modelData.options || [],
+                        modelData.selectedId || "",
+                        modelData.recommendedId || "")
+                    enabled: modelData.canChoose && (modelData.options || []).length > 1
+                        && !config.applying
+                }
+
+                Item { Layout.fillHeight: true }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Button {
+                        Layout.fillWidth: true
+                        text: modelData.updatesAvailable ? "Update" : "Check / Update"
+                        enabled: config.mode === "modify" && modelData.canUpdate && config.ready
+                        onClicked: config.updateDriver(modelData.id)
                     }
-
-                    Repeater {
-                        model: config.hardwareRecommendations
-                        delegate: ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: modelData.profile
-                                    color: page.accentColor
-                                    font.weight: Font.DemiBold
-                                }
-                                Label {
-                                    text: modelData.manual_review_required ? "MANUAL REVIEW" : "RECOMMENDED"
-                                    color: modelData.manual_review_required ? page.primaryColor : page.accentColor
-                                    font.pixelSize: 9
-                                    font.weight: Font.Bold
-                                }
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: modelData.reason
-                                color: page.mutedColor
-                                wrapMode: Text.WordWrap
-                                font.pixelSize: 11
-                            }
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 1
-                                color: page.borderColor
-                            }
+                    Button {
+                        Layout.fillWidth: true
+                        text: "Disable"
+                        visible: modelData.canDisable
+                        enabled: config.mode === "modify" && config.ready
+                        onClicked: page.requestDriverChange(modelData, "disabled")
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: "Choose"
+                        visible: modelData.canChoose
+                        enabled: config.ready && !config.applying
+                        highlighted: true
+                        onClicked: {
+                            var wanted = driverChoice.currentValue || modelData.recommendedId || ""
+                            if (wanted.length > 0)
+                                page.requestDriverChange(modelData, wanted)
                         }
                     }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: config.hardwareRecommendations.length === 0
-                        text: "No graphics-specific recommendation is available for the detected hardware."
-                        color: page.mutedColor
-                        wrapMode: Text.WordWrap
-                    }
                 }
             }
+        }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: policyLayout.implicitHeight + 30
-                radius: 14
-                color: "#171B2B"
-                border.width: 1
-                border.color: page.borderColor
-
-                ColumnLayout {
-                    id: policyLayout
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 8
-
-                    Label {
-                        text: "Driver selection policy"
-                        color: page.textColor
-                        font.pixelSize: 16
-                        font.weight: Font.DemiBold
-                    }
-
-                    RadioButton {
-                        text: "Automatic recommendations"
-                        checked: config.hardwareMode === "auto"
-                        onToggled: if (checked) config.setHardwareMode("auto")
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Use the detected CPU/GPU vendor to select the reviewed driver profile when N0ctOS driver mappings are available."
-                        color: page.mutedColor
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 11
-                    }
-
-                    RadioButton {
-                        text: "Manual review"
-                        checked: config.hardwareMode === "manual"
-                        onToggled: if (checked) config.setHardwareMode("manual")
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Do not automatically choose vendor driver packages. Review each device and compatible kernel manually."
-                        color: page.mutedColor
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 11
-                    }
-                }
-            }
-
-
-            Label {
-                Layout.fillWidth: true
-                text: "This page detects hardware and records the driver-selection policy. It is written by the final system-settings apply job. Driver installation, removal and update actions remain disabled until N0ctOS ships reviewed n0ct-patch mappings for each supported device and kernel."
-                color: page.mutedColor
-                font.pixelSize: 10
-                wrapMode: Text.WordWrap
-            }
+        Label {
+            anchors.centerIn: parent
+            visible: config.ready && config.hardwareCards.length === 0
+            text: "No supported hardware devices were detected."
+            color: page.mutedColor
         }
     }
 
