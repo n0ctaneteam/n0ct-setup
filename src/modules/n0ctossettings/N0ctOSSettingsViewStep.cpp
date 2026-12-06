@@ -2283,7 +2283,9 @@ N0ctOSSettingsViewStep::applyPendingChanges()
     }
     if (!m_ready)
     {
-        emit pendingApplyFinished(false, tr("This settings page is still loading. Try again when it is ready."));
+        // A page that has not finished its initial inventory load cannot
+        // contain edits made by the user; leave its defaults untouched.
+        emit pendingApplyFinished(true, tr("%1 has no loaded changes to apply.").arg(pageTitle()));
         return;
     }
 
