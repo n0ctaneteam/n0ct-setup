@@ -623,7 +623,7 @@ Config::loadSavedSystemLocaleSettings()
 }
 
 bool
-Config::applyCurrentSettingsToSystem()
+Config::applyCurrentSettingsToSystem( bool force )
 {
     if ( !Calamares::Settings::instance() || Calamares::Settings::instance()->doChroot() )
     {
@@ -662,7 +662,7 @@ Config::applyCurrentSettingsToSystem()
         return true;
     }
 
-    if ( m_hasPersistedLocaleSettings
+    if ( !force && m_hasPersistedLocaleSettings
         && m_originalSystemTimezone == timezone
         && m_originalSystemLocale == localeMap )
     {
@@ -775,7 +775,7 @@ Config::startGeoIP()
     setCurrentLocation();
     if ( Calamares::Settings::instance() && !Calamares::Settings::instance()->doChroot() )
     {
-        applyCurrentSettingsToSystem();
+        applyCurrentSettingsToSystem( true );
     }
 }
 
