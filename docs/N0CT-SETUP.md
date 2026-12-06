@@ -40,6 +40,38 @@ directory; it does not identify the account inside its contents.
 System JSON is mode 0644. Per-account preferences are mode 0600. Writes are
 atomic.
 
+### Locale and timezone
+
+The system configuration stores the effective locale map under
+`settings.locale` and the IANA timezone identifier under
+`settings.timezone`. The locale map includes `LANG`, `LC_CTYPE` and the
+regional `LC_*` categories. `LC_CTYPE` is kept explicit so terminal
+applications use a generated UTF-8 character classification locale.
+
+On an installed N0ctOS system, the locale page initializes in this order:
+
+1. Read `settings.locale` and `settings.timezone` from `system.json`.
+2. If no valid saved pair exists, use the configured GeoIP strategy.
+3. If GeoIP is unavailable or returns an invalid timezone, use the internal
+   `Asia/Kolkata` default.
+
+A saved pair takes priority over GeoIP. Manual timezone choices also take
+priority over an in-flight lookup. The extra map-level GeoIP request is
+disabled so it cannot overwrite the selected source of truth.
+
+Modify-mode activation actively reconciles the real system with the selected
+values: the backend enables the required UTF-8 entries in `/etc/locale.gen`,
+runs `locale-gen`, writes `/etc/locale.conf`, and sets the system timezone.
+This is deliberately a repair pass, not just a UI prefill. Leaving the page
+persists changes made in the UI; unchanged settings are not regenerated again.
+Fresh installs do not modify the live ISO: the Calamares `localecfg` job
+generates locales in the target root and persists the resulting locale/timezone
+pair to the target's `system.json`.
+
+The backend entry points are `n0ct-setup locale apply` and
+`n0ct-setup locale save`. Both use the same schema validation and atomic
+system-state storage as the other system settings.
+
 ## Account authorization
 
 Account context is resolved at runtime using the OS account database.
@@ -72,8 +104,9 @@ separately.
 The supported product IDs are:
 
 - `n0ctos-iso`: use the fresh-install profile.
-- `n0ctos`: show the administrator Install/Modify selector, or use the
-  self-only Modify profile for an unprivileged caller.
+- `n0ctos`: administrators open Modify directly. The Welcome page provides
+  **Install Again !!!** to explicitly launch the fresh-install profile.
+  Unprivileged callers open the self-only Modify profile.
 
 The startup log reports the detected ID, source file and selected settings
 profile. If the profile is missing or unreadable, startup fails with the
@@ -295,6 +328,8 @@ Example preferences content (no account identity fields):
     n0ct-setup kernel-plan --mode fresh --json
     n0ct-setup kernel-plan --mode modify --add linux-lts --json
     n0ct-setup --startup
+    n0ct-setup locale apply --json
+    n0ct-setup locale apply --timezone Asia/Kolkata --values-json '{"LANG":"en_IN.UTF-8"}' --json
 
 The --target-uid argument is transient. It is not written to templates,
 system state or preferences. apply --dry-run asks n0ct-patch to render its
