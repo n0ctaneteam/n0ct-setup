@@ -643,6 +643,25 @@ ViewManager::quit()
 }
 
 ViewManager::Confirmation
+ViewManager::quitConfirmed()
+{
+    // The caller has already obtained user consent. Run the same cleanup as
+    // the normal cancel path, but do not show the confirmation a second time.
+    for ( int i = m_currentStep; i >= 0; --i )
+    {
+        auto* step = m_steps.at( i );
+        cDebug() << "Cancelling view step" << step->moduleInstanceKey();
+        step->onCancel();
+    }
+
+#if QT_VERSION < QT_VERSION_CHECK( 6, 0, 0 )
+    QApplication::quit();
+#else
+    QApplication::exit( EXIT_SUCCESS );
+#endif
+}
+
+ViewManager::Confirmation
 ViewManager::confirmCancelInstallation()
 {
     const auto* const settings = Calamares::Settings::instance();
