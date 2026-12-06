@@ -215,7 +215,7 @@ Config::Config( QObject* parent )
                  const bool locationChanged
                      = updateGSLocation( Calamares::JobQueue::instance()->globalStorage(), currentLocation() );
 
-                 if ( locationChanged && m_adjustLiveTimezone )
+                 if ( locationChanged && m_adjustLiveTimezone && ::geteuid() == 0 )
                  {
                      QProcess::execute( "timedatectl",  // depends on systemd
                                         { "set-timezone", currentTimezoneCode() } );
@@ -763,7 +763,7 @@ Config::completeGeoIP()
 void
 Config::cancel()
 {
-    if ( m_adjustLiveTimezone && m_originalTimezone.isValid() )
+    if ( m_adjustLiveTimezone && ::geteuid() == 0 && m_originalTimezone.isValid() )
     {
         QProcess::execute( "timedatectl", { "set-timezone", m_originalTimezone.asString() } );
     }
