@@ -999,6 +999,7 @@ N0ctOSSettingsViewStep::loadBackendData()
                                 }
                                 m_originalSelections.insert(QStringLiteral("environments"), installed);
                                 m_selectedSelections.insert(QStringLiteral("environments"), installed);
+                                emit settingsChanged();
                             }
                             else if (!inventoryError.isEmpty())
                             {
@@ -1129,6 +1130,8 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
             m_initialEnvironmentSelections = defaults;
         }
     }
+    // Notify QML after the asynchronous catalogue has populated its model.
+    emit settingsChanged();
 }
 
 void
@@ -1179,6 +1182,8 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     {
         m_selectedHeaders = savedKernels.value(QStringLiteral("headers")).toStringList();
     }
+    // The environment/domain Q_PROPERTY values derive from this stored state.
+    emit settingsChanged();
 }
 
 void
