@@ -162,6 +162,8 @@ private:
     QProcess* m_applyProcess = nullptr;
     QProcess* m_loadProcess = nullptr;
     QTimer* m_powerRefreshTimer = nullptr;
+    bool m_powerRefreshInFlight = false;
+    bool m_powerProfileEdited = false;
     quint64 m_loadGeneration = 0;
     QString m_applyTemporaryPath;
     QByteArray m_applyOutput;
