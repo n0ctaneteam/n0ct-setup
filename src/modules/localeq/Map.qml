@@ -26,6 +26,8 @@ Column {
     //   the default one in Calamares
     property var cityName: ""
     property var countryName: ""
+    property bool locationDetailsCached: false
+    property string cachedTimezoneCode: ""
 
     /* This is an extra GeoIP lookup, which will find better-accuracy
      * location data for the user's IP, and then sets the current timezone
@@ -61,8 +63,16 @@ Column {
      * so it happens as the page is shown.
      */
     function getIpOffline() {
+        var timezone = config.currentTimezoneCode
+        if (locationDetailsCached && cachedTimezoneCode === timezone)
+            return
+        if (!config.currentLocation)
+            return
+
         cityName = config.currentLocation.zone
         countryName = config.currentLocation.countryCode
+        cachedTimezoneCode = timezone
+        locationDetailsCached = true
     }
 
     /* This is an **accurate** TZ lookup method: it queries an
