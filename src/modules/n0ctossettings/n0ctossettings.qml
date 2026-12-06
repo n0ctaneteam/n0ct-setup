@@ -946,6 +946,7 @@ N0ctUI.PageShell {
                     property bool isExpanded: false
 
                     Layout.fillWidth: true
+                    clip: true
                     implicitHeight: environmentCardLayout.implicitHeight + 28
                     radius: 14
                     color: page.surfaceColor
