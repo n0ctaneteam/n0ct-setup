@@ -13,10 +13,13 @@
 #include "utils/System.h"
 #include "utils/Variant.h"
 
+#include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUuid>
 #include <QCoreApplication>
@@ -115,7 +118,8 @@ public:
                 QStringLiteral("-u"), QStringLiteral("SUDO_UID"),
                 m_executable,
                 QStringLiteral("apply"),
-                temporaryPath
+                temporaryPath,
+                QStringLiteral("--target-system")
             };
         }
         else
@@ -410,13 +414,15 @@ bool
 N0ctOSSettingsViewStep::isNextEnabled() const
 {
     return m_ready
-        && (m_pageId != QStringLiteral("environments") || environmentPendingCount() == 0);
+        && !m_applying
+        && (m_pageId != QStringLiteral("environments") || environmentPendingCount() == 0)
+        && (m_pageId != QStringLiteral("power") || !powerHasChanges());
 }
 
 bool
 N0ctOSSettingsViewStep::isBackEnabled() const
 {
-    return true;
+    return !m_applying;
 }
 
 bool
@@ -453,6 +459,16 @@ N0ctOSSettingsViewStep::jobs() const
         m_environmentJobCreated = true;
         return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
             m_setupExecutable, m_environmentQueuedTemplate, true))};
+    }
+
+    if (m_pageId == QStringLiteral("power")
+        && m_mode == QStringLiteral("install")
+        && m_powerApplyRequested
+        && !m_powerJobCreated)
+    {
+        m_powerJobCreated = true;
+        return {Calamares::job_ptr(new N0ctOSSettingsApplyJob(
+            m_setupExecutable, m_powerQueuedTemplate, true))};
     }
 
     if (m_pageId == QStringLiteral("updates"))
@@ -495,6 +511,10 @@ N0ctOSSettingsViewStep::setConfigurationMap(const QVariantMap& configurationMap)
     else if (m_pageId == QStringLiteral("drivers"))
     {
         loadHardwareData();
+    }
+    else if (m_pageId == QStringLiteral("power"))
+    {
+        loadPowerData();
     }
     else
     {
@@ -601,6 +621,81 @@ N0ctOSSettingsViewStep::loadHardwareData()
 }
 
 void
+N0ctOSSettingsViewStep::loadPowerData()
+{
+    setStatus(tr("Detecting batteries, CPU policies and available power profiles…"), false);
+
+    QJsonObject inventory;
+    QString error;
+    if (!runJsonCommand(
+            {QStringLiteral("detect"), QStringLiteral("power"), QStringLiteral("--json")},
+            &inventory,
+            &error))
+    {
+        setStatus(tr("Could not inspect power hardware: %1").arg(error), false);
+        return;
+    }
+
+    m_powerCapabilities = inventory.toVariantMap();
+    m_powerBatteries = inventory.value(QStringLiteral("batteries")).toArray().toVariantList();
+
+    if (m_mode == QStringLiteral("modify"))
+    {
+        QJsonObject status;
+        QString statusError;
+        if (!runJsonCommand({QStringLiteral("status"), QStringLiteral("--json")}, &status, &statusError))
+        {
+            setStatus(tr("Could not load saved power settings: %1").arg(statusError), false);
+            return;
+        }
+        loadInstalledState(status);
+    }
+
+    const QStringList profiles = jsonStringList(inventory.value(QStringLiteral("profiles")));
+    QString selectedProfile = m_powerSettings.value(QStringLiteral("profile")).toString();
+    if (selectedProfile.isEmpty())
+    {
+        const QString current = inventory.value(QStringLiteral("current_profile")).toString();
+        if (profiles.contains(current))
+        {
+            selectedProfile = current;
+        }
+        else if (profiles.contains(QStringLiteral("balanced")))
+        {
+            selectedProfile = QStringLiteral("balanced");
+        }
+        else if (!profiles.isEmpty())
+        {
+            selectedProfile = profiles.first();
+        }
+    }
+    if (!selectedProfile.isEmpty())
+    {
+        m_powerSettings.insert(QStringLiteral("profile"), selectedProfile);
+    }
+    m_originalPowerSettings = m_powerSettings;
+
+    emit inventoryChanged();
+    emit settingsChanged();
+
+    if (m_powerBatteries.isEmpty() && !m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
+                                            .value(QStringLiteral("available")).toBool())
+    {
+        setStatus(tr("No battery or CPU frequency controls were exposed by this hardware."), true);
+    }
+    else if (!m_powerCapabilities.value(QStringLiteral("conflicts")).toStringList().isEmpty())
+    {
+        setStatus(
+            tr("Power hardware was detected, but another power manager is active. Disable the conflicting manager before applying N0ctOS controls."),
+            true);
+    }
+    else
+    {
+        setStatus(tr("Power hardware inventory is ready. Review profiles and supported battery limits, then Apply."), true);
+    }
+}
+
+void
 N0ctOSSettingsViewStep::loadBackendData()
 {
     setStatus(tr("Loading the N0ctOS component catalogue…"), false);
@@ -622,6 +717,36 @@ N0ctOSSettingsViewStep::loadBackendData()
         if (runJsonCommand({QStringLiteral("status"), QStringLiteral("--json")}, &status, &statusError))
         {
             loadInstalledState(status);
+            if (m_pageId == QStringLiteral("environments"))
+            {
+                QJsonObject physicalInventory;
+                QString inventoryError;
+                if (runJsonCommand(
+                        {QStringLiteral("detect"), QStringLiteral("environments"), QStringLiteral("--json")},
+                        &physicalInventory,
+                        &inventoryError)
+                    && physicalInventory.value(QStringLiteral("available")).toBool())
+                {
+                    QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
+                    for (const QString& component : jsonStringList(
+                             physicalInventory.value(QStringLiteral("components"))))
+                    {
+                        if (!installed.contains(component))
+                        {
+                            installed.append(component);
+                        }
+                    }
+                    // Package state is detected from pacman's local database.
+                    // Merge it into the displayed baseline without writing
+                    // ownership into system.json until Apply succeeds.
+                    m_originalSelections.insert(QStringLiteral("environments"), installed);
+                    m_selectedSelections.insert(QStringLiteral("environments"), installed);
+                }
+                else if (!inventoryError.isEmpty())
+                {
+                    cWarning() << "Could not detect installed environment packages:" << inventoryError;
+                }
+            }
         }
         else
         {
@@ -804,6 +929,8 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     const QJsonObject settings = system.value(QStringLiteral("settings")).toObject();
     m_environmentSettings = settings.value(QStringLiteral("environments")).toObject().toVariantMap();
     m_originalEnvironmentSettings = m_environmentSettings;
+    m_powerSettings = settings.value(QStringLiteral("power")).toObject().toVariantMap();
+    m_originalPowerSettings = m_powerSettings;
     m_savedSettings = settings.value(QStringLiteral("setup")).toObject().toVariantMap();
     const QString savedProfile = m_savedSettings.value(QStringLiteral("profile")).toString();
     if (savedProfile == QStringLiteral("recommended") || savedProfile == QStringLiteral("advanced"))
@@ -1242,6 +1369,241 @@ N0ctOSSettingsViewStep::environmentPendingCount() const
     return result;
 }
 
+QVariantList
+N0ctOSSettingsViewStep::powerBatteries() const
+{
+    QVariantList result;
+    const QVariantMap ranges = m_powerSettings.value(QStringLiteral("battery_ranges")).toMap();
+    for (const QVariant& value : m_powerBatteries)
+    {
+        QVariantMap battery = value.toMap();
+        const QString id = battery.value(QStringLiteral("id")).toString();
+        const QVariantMap range = ranges.value(id).toMap();
+        const QVariantMap conservation = m_powerSettings
+            .value(QStringLiteral("battery_conservation")).toMap();
+        battery.insert(
+            QStringLiteral("conservationEnabled"),
+            conservation.contains(id)
+                ? conservation.value(id).toBool()
+                : battery.value(QStringLiteral("conservation_enabled")).toBool());
+        battery.insert(
+            QStringLiteral("startThreshold"),
+            range.contains(QStringLiteral("start"))
+                ? range.value(QStringLiteral("start"))
+                : battery.value(QStringLiteral("threshold_start"), 20));
+        battery.insert(
+            QStringLiteral("endThreshold"),
+            range.contains(QStringLiteral("end"))
+                ? range.value(QStringLiteral("end"))
+                : battery.value(QStringLiteral("threshold_end"), 90));
+        result.append(battery);
+    }
+    return result;
+}
+
+QVariantList
+N0ctOSSettingsViewStep::powerConservationBatteries() const
+{
+    QVariantList result;
+    for (const QVariant& value : powerBatteries())
+    {
+        const QVariantMap battery = value.toMap();
+        if (battery.value(QStringLiteral("conservation_supported")).toBool())
+        {
+            result.append(battery);
+        }
+    }
+    return result;
+}
+
+QVariantList
+N0ctOSSettingsViewStep::powerThresholdBatteries() const
+{
+    QVariantList result;
+    for (const QVariant& value : powerBatteries())
+    {
+        const QVariantMap battery = value.toMap();
+        if (battery.value(QStringLiteral("threshold_supported")).toBool())
+        {
+            result.append(battery);
+        }
+    }
+    return result;
+}
+
+void
+N0ctOSSettingsViewStep::setPowerProfile(const QString& profile)
+{
+    QStringList available;
+    for (const QVariant& value : m_powerCapabilities.value(QStringLiteral("profiles")).toList())
+    {
+        available.append(value.toString());
+    }
+    if (!m_powerCapabilities.value(QStringLiteral("profile_control_available")).toBool()
+        || !available.contains(profile))
+    {
+        return;
+    }
+    m_powerSettings.insert(QStringLiteral("profile"), profile);
+    emit settingsChanged();
+}
+
+void
+N0ctOSSettingsViewStep::setPowerBatteryRange(
+    const QString& batteryId,
+    int start,
+    int end)
+{
+    if (start < 0 || end > 100 || start >= end
+        || !m_powerCapabilities.value(QStringLiteral("conflicts")).toList().isEmpty())
+    {
+        return;
+    }
+
+    bool supported = false;
+    for (const QVariant& value : m_powerBatteries)
+    {
+        const QVariantMap battery = value.toMap();
+        if (battery.value(QStringLiteral("id")).toString() == batteryId
+            && battery.value(QStringLiteral("threshold_supported")).toBool())
+        {
+            supported = true;
+            break;
+        }
+    }
+    if (!supported)
+    {
+        return;
+    }
+
+    QVariantMap ranges = m_powerSettings.value(QStringLiteral("battery_ranges")).toMap();
+    ranges.insert(batteryId, QVariantMap{
+        {QStringLiteral("start"), start},
+        {QStringLiteral("end"), end}
+    });
+    m_powerSettings.insert(QStringLiteral("battery_ranges"), ranges);
+    emit settingsChanged();
+    emit inventoryChanged();
+}
+
+void
+N0ctOSSettingsViewStep::setPowerConservationMode(const QString& batteryId, bool enabled)
+{
+    bool supported = false;
+    for (const QVariant& value : m_powerBatteries)
+    {
+        const QVariantMap battery = value.toMap();
+        if (battery.value(QStringLiteral("id")).toString() == batteryId
+            && battery.value(QStringLiteral("conservation_supported")).toBool())
+        {
+            supported = true;
+            break;
+        }
+    }
+    if (!supported
+        || !m_powerCapabilities.value(QStringLiteral("conflicts")).toList().isEmpty())
+    {
+        return;
+    }
+
+    QVariantMap modes = m_powerSettings.value(QStringLiteral("battery_conservation")).toMap();
+    modes.insert(batteryId, enabled);
+    m_powerSettings.insert(QStringLiteral("battery_conservation"), modes);
+    emit settingsChanged();
+}
+
+void
+N0ctOSSettingsViewStep::setPowerCpuGovernor(const QString& governor)
+{
+    QStringList available;
+    for (const QVariant& value : m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
+             .value(QStringLiteral("governors")).toList())
+    {
+        available.append(value.toString());
+    }
+    if (!available.contains(governor)
+        || m_powerCapabilities.value(QStringLiteral("controller")).toString() != QStringLiteral("sysfs"))
+    {
+        return;
+    }
+    QVariantMap cpu = m_powerSettings.value(QStringLiteral("cpu")).toMap();
+    cpu.insert(QStringLiteral("governor"), governor);
+    m_powerSettings.insert(QStringLiteral("cpu"), cpu);
+    emit settingsChanged();
+}
+
+void
+N0ctOSSettingsViewStep::setPowerCpuEpp(const QString& epp)
+{
+    QStringList available;
+    for (const QVariant& value : m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
+             .value(QStringLiteral("epp_values")).toList())
+    {
+        available.append(value.toString());
+    }
+    if (!available.contains(epp)
+        || m_powerCapabilities.value(QStringLiteral("controller")).toString() != QStringLiteral("sysfs"))
+    {
+        return;
+    }
+    QVariantMap cpu = m_powerSettings.value(QStringLiteral("cpu")).toMap();
+    cpu.insert(QStringLiteral("epp"), epp);
+    m_powerSettings.insert(QStringLiteral("cpu"), cpu);
+    emit settingsChanged();
+}
+
+void
+N0ctOSSettingsViewStep::setPowerMaxPerformance(int percentage)
+{
+    if (percentage < 20 || percentage > 100
+        || m_powerCapabilities.value(QStringLiteral("controller")).toString() != QStringLiteral("sysfs"))
+    {
+        return;
+    }
+    QVariantMap cpu = m_powerSettings.value(QStringLiteral("cpu")).toMap();
+    cpu.insert(QStringLiteral("max_performance"), percentage);
+    m_powerSettings.insert(QStringLiteral("cpu"), cpu);
+    emit settingsChanged();
+}
+
+bool
+N0ctOSSettingsViewStep::powerHasChanges() const
+{
+    return m_powerSettings != m_originalPowerSettings;
+}
+
+bool
+N0ctOSSettingsViewStep::applyPowerChanges()
+{
+    if (m_pageId != QStringLiteral("power") || !m_ready || m_applying)
+    {
+        return false;
+    }
+    if (!powerHasChanges())
+    {
+        setStatus(tr("Power settings are already up to date."), true);
+        return true;
+    }
+
+    const QJsonObject settingsTemplate = buildTemplate();
+    if (m_mode == QStringLiteral("install"))
+    {
+        m_powerQueuedTemplate = settingsTemplate;
+        m_powerApplyRequested = true;
+        m_powerJobCreated = false;
+        m_originalPowerSettings = m_powerSettings;
+        emit settingsChanged();
+        setStatus(
+            tr("Power settings are queued for the installed system and will be applied on its first boot."),
+            true);
+        return true;
+    }
+
+    return startBackgroundApply(
+        settingsTemplate,
+        tr("Power profile and supported battery limits applied successfully."));
+}
+
 void
 N0ctOSSettingsViewStep::setEnvironmentComponentSelected(
     const QString& profileId,
@@ -1429,6 +1791,147 @@ N0ctOSSettingsViewStep::setEnvironmentSetting(
 }
 
 bool
+N0ctOSSettingsViewStep::startBackgroundApply(
+    const QJsonObject& settingsTemplate,
+    const QString& successMessage)
+{
+    if (m_applyProcess || !m_ready)
+    {
+        return false;
+    }
+
+    m_applyTemporaryPath = QDir::temp().filePath(
+        QStringLiteral("n0ct-setup-apply-%1.json")
+            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+    QFile templateFile(m_applyTemporaryPath);
+    if (!templateFile.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+        setStatus(tr("Could not create the temporary apply template: %1").arg(templateFile.errorString()), true);
+        return false;
+    }
+    const QByteArray payload = QJsonDocument(settingsTemplate).toJson(QJsonDocument::Indented);
+    if (templateFile.write(payload) != payload.size())
+    {
+        const QString detail = templateFile.errorString();
+        templateFile.close();
+        QFile::remove(m_applyTemporaryPath);
+        m_applyTemporaryPath.clear();
+        setStatus(tr("Could not write the temporary apply template: %1").arg(detail), true);
+        return false;
+    }
+    templateFile.close();
+
+    m_applyOutput.clear();
+    m_applyError.clear();
+    m_applySuccessMessage = successMessage;
+    m_applying = true;
+    setStatus(tr("Starting N0ctOS changes…"), false);
+
+    auto* process = new QProcess(this);
+    m_applyProcess = process;
+    process->setProgram(m_setupExecutable);
+    process->setArguments({QStringLiteral("apply"), m_applyTemporaryPath});
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+
+    const auto updateProgressText = [this]()
+    {
+        QString output = QString::fromLocal8Bit(m_applyOutput + '\n' + m_applyError);
+        output.remove(QRegularExpression(QStringLiteral("\\x1B\\[[0-9;]*[A-Za-z]")));
+        const QStringList lines = output.split(
+            QRegularExpression(QStringLiteral("[\\r\\n]+")), Qt::SkipEmptyParts);
+        if (lines.isEmpty())
+        {
+            return;
+        }
+
+        const QString currentLine = lines.constLast().trimmed().left(160);
+        if (!currentLine.isEmpty())
+        {
+            setStatus(tr("Applying · %1").arg(currentLine), false);
+        }
+    };
+
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process, updateProgressText]()
+    {
+        m_applyOutput += process->readAllStandardOutput();
+        updateProgressText();
+    });
+    connect(process, &QProcess::readyReadStandardError, this, [this, process, updateProgressText]()
+    {
+        m_applyError += process->readAllStandardError();
+        updateProgressText();
+    });
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this, process](int exitCode, QProcess::ExitStatus exitStatus)
+    {
+        m_applyOutput += process->readAllStandardOutput();
+        m_applyError += process->readAllStandardError();
+
+        if (m_applyProcess != process)
+        {
+            process->deleteLater();
+            return;
+        }
+
+        m_applyProcess = nullptr;
+        QFile::remove(m_applyTemporaryPath);
+        m_applyTemporaryPath.clear();
+        m_applying = false;
+
+        if (exitStatus == QProcess::NormalExit && exitCode == 0)
+        {
+            if (m_pageId == QStringLiteral("environments"))
+            {
+                const QStringList applied = m_selectedSelections.value(QStringLiteral("environments"));
+                m_originalSelections.insert(QStringLiteral("environments"), applied);
+                m_selectedSelections.insert(QStringLiteral("environments"), applied);
+                m_originalEnvironmentSettings = m_environmentSettings;
+            }
+            else if (m_pageId == QStringLiteral("power"))
+            {
+                m_originalPowerSettings = m_powerSettings;
+            }
+            emit settingsChanged();
+            setStatus(m_applySuccessMessage, true);
+        }
+        else
+        {
+            QString detail = QString::fromLocal8Bit(m_applyError).trimmed();
+            if (detail.isEmpty())
+            {
+                detail = QString::fromLocal8Bit(m_applyOutput).trimmed();
+            }
+            if (detail.isEmpty())
+            {
+                detail = tr("n0ct-setup exited with status %1. Check the installer log for details.")
+                    .arg(exitCode);
+            }
+            setStatus(tr("Changes were not saved: %1").arg(detail), true);
+        }
+
+        process->deleteLater();
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error)
+    {
+        if (error != QProcess::FailedToStart || m_applyProcess != process)
+        {
+            return;
+        }
+
+        const QString detail = process->errorString();
+        m_applyProcess = nullptr;
+        m_applying = false;
+        QFile::remove(m_applyTemporaryPath);
+        m_applyTemporaryPath.clear();
+        setStatus(tr("Could not start n0ct-setup: %1").arg(detail), true);
+        process->deleteLater();
+    });
+
+    process->start();
+    return true;
+}
+
+bool
 N0ctOSSettingsViewStep::applyEnvironmentChanges()
 {
     if (m_pageId != QStringLiteral("environments") || !m_ready)
@@ -1467,98 +1970,9 @@ N0ctOSSettingsViewStep::applyEnvironmentChanges()
         return true;
     }
 
-    setStatus(tr("Applying environment selections and configuration…"), false);
-    QCoreApplication::processEvents();
-
-    Calamares::System* system = Calamares::System::instance();
-    if (!system)
-    {
-        setStatus(tr("The target system is not available for environment changes."), false);
-        return false;
-    }
-
-    const QString temporaryPath = QStringLiteral("/tmp/n0ct-setup-environments-%1.json")
-        .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-    const QByteArray payload = QJsonDocument(settingsTemplate).toJson(QJsonDocument::Indented);
-    if (!system->createTargetParentDirs(temporaryPath))
-    {
-        setStatus(tr("Could not prepare the environment configuration template."), false);
-        return false;
-    }
-    const auto created = system->createTargetFile(
-        temporaryPath, payload, Calamares::System::WriteMode::Overwrite);
-    if (!created)
-    {
-        setStatus(tr("Could not write the environment configuration template."), false);
-        return false;
-    }
-
-    QStringList command;
-    if (m_mode == QStringLiteral("install"))
-    {
-        command = {
-            QStringLiteral("env"),
-            QStringLiteral("-u"), QStringLiteral("PKEXEC_UID"),
-            QStringLiteral("-u"), QStringLiteral("SUDO_UID"),
-            m_setupExecutable,
-            QStringLiteral("apply"),
-            temporaryPath
-        };
-    }
-    else
-    {
-        command = {m_setupExecutable, QStringLiteral("apply"), temporaryPath};
-    }
-    const auto result = system->targetEnvCommand(
-        command, QString(), QString(), std::chrono::seconds(1800));
-    system->removeTargetFile(temporaryPath);
-
-    if (result.getExitCode() != 0)
-    {
-        QString detail = result.getOutput().trimmed();
-        if (detail.isEmpty())
-        {
-            detail = tr("n0ct-setup exited with status %1. Check the installer log for details.")
-                .arg(result.getExitCode());
-        }
-        setStatus(
-            tr("Environment changes could not be applied: %1").arg(detail),
-            false);
-        return false;
-    }
-
-    QJsonObject appliedStatus;
-    QString statusError;
-    if (runJsonCommand(
-            {QStringLiteral("status"), QStringLiteral("--json")},
-            &appliedStatus,
-            &statusError))
-    {
-        const QJsonObject systemState = appliedStatus.value(QStringLiteral("system")).toObject();
-        const QJsonObject installedState = systemState.value(QStringLiteral("installed")).toObject();
-        const QStringList appliedSelections =
-            jsonStringList(installedState.value(QStringLiteral("environments")));
-        m_originalSelections.insert(QStringLiteral("environments"), appliedSelections);
-        m_selectedSelections.insert(QStringLiteral("environments"), appliedSelections);
-        const QVariantMap appliedSettings = systemState.value(QStringLiteral("settings")).toObject()
-            .value(QStringLiteral("environments")).toObject().toVariantMap();
-        m_environmentSettings = appliedSettings;
-        m_originalEnvironmentSettings = appliedSettings;
-    }
-    else
-    {
-        // The patch batch and state write succeeded. Keep the page's requested
-        // selection baseline rather than reporting the whole operation as
-        // failed solely because the follow-up status refresh was unavailable.
-        m_originalSelections.insert(
-            QStringLiteral("environments"),
-            m_selectedSelections.value(QStringLiteral("environments")));
-        m_originalEnvironmentSettings = m_environmentSettings;
-        cWarning() << "N0ctOS environment apply succeeded but status refresh failed:" << statusError;
-    }
-    emit settingsChanged();
-    setStatus(tr("Environment configuration applied successfully."), true);
-    return true;
+    return startBackgroundApply(
+        settingsTemplate,
+        tr("Environment configuration applied successfully."));
 }
 
 QVariantList
@@ -1808,6 +2222,10 @@ N0ctOSSettingsViewStep::buildTemplate() const
         settings.insert(
             QStringLiteral("environments"),
             QJsonObject::fromVariantMap(m_environmentSettings));
+    }
+    if (m_pageId == QStringLiteral("power") && powerHasChanges())
+    {
+        settings.insert(QStringLiteral("power"), QJsonObject::fromVariantMap(m_powerSettings));
     }
     if (m_pageId == QStringLiteral("advanced"))
     {

@@ -4,6 +4,8 @@ from copy import deepcopy
 from .catalog import CONFIG
 from .patches import dispatch_explicit_batch
 from .resolver import resolve_selections
+from .inventory import detect_installed_environment_components
+from .power import apply_power_settings, enable_power_restore
 from .store import ConfigStore
 from .users import require_administrator_caller, resolve_user_context
 from .validation import SYSTEM_DOMAINS, validate_template
@@ -56,10 +58,25 @@ def apply_template(
     patches_dir=None,
     patch_runner=None,
     dry_run: bool = False,
+    target_system: bool = False,
 ) -> dict:
     store = store or ConfigStore()
     system_config, _ = store.load_system()
-    plan = build_plan(template, installed=system_config["installed"])
+    system_request = template.get("system", {})
+    requested_environment_adds = set(system_request.get("add", {}).get("environments", []))
+    requested_environment_removes = system_request.get("remove", {}).get("environments", [])
+    installed_for_plan = deepcopy(system_config["installed"])
+    if requested_environment_removes:
+        inventory = detect_installed_environment_components()
+        if inventory.get("available"):
+            # Include manually installed packages only as a removal baseline.
+            # Additions remain explicit so their ownership is recorded even if
+            # the package happened to pre-exist.
+            discovered = set(inventory.get("components", [])) - requested_environment_adds
+            current = set(installed_for_plan.get("environments", []))
+            current.update(discovered)
+            installed_for_plan["environments"] = sorted(current)
+    plan = build_plan(template, installed=installed_for_plan)
 
     has_system_changes = any(
         changes["add"] or changes["remove"]
@@ -90,6 +107,20 @@ def apply_template(
     if plan["patches"]:
         dispatch_explicit_batch(plan["patches"], **dispatcher_kwargs)
 
+    power_settings = plan["system_settings"].get("power")
+    if power_settings is not None:
+        if target_system:
+            # Fresh-install execution runs inside the target chroot. Do not
+            # write the installer's live sysfs; enable first-boot restoration.
+            enable_power_restore(target_system=True)
+        else:
+            # Enable the boot restore before touching hardware so a successful
+            # runtime apply is never left without its persistence mechanism.
+            # The unit is guarded by ConditionPathExists and does nothing until
+            # this config snapshot is written below.
+            enable_power_restore()
+            apply_power_settings(power_settings)
+
     if has_system_changes:
         installed_state = system_config["installed"]
         for domain, changes in plan["system_changes"].items():
@@ -111,6 +142,8 @@ def apply_template(
             merged_settings["environments"] = deepcopy(
                 plan["system_settings"]["environments"]
             )
+        if "power" in plan["system_settings"]:
+            merged_settings["power"] = deepcopy(plan["system_settings"]["power"])
         system_config["settings"] = merged_settings
         store.save_system(system_config)
 
