@@ -8,12 +8,13 @@
     "schema_version",
     "cpu",
     "pci_devices",
+    "displays",
+    "bluetooth",
     "graphics",
+    "driver_cards",
     "virtualization",
     "summary",
-    "side_effects",
-    "displays",
-    "bluetooth"
+    "side_effects"
   ],
   "properties": {
     "schema_version": {
@@ -214,7 +215,6 @@
     },
     "driver_cards": {
       "type": "array",
-      "description": "Compatible driver choices derived from the actual referenced N0ctOS patch files.",
       "items": {
         "type": "object"
       }
