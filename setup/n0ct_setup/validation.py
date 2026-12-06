@@ -52,7 +52,7 @@ LOCALE_KEYS = {
     "LC_TELEPHONE", "LC_MEASUREMENT", "LC_IDENTIFICATION",
 }
 LOCALE_VALUE_RE = re.compile(
-    r"^(?:C|POSIX|[A-Za-z]{2,3}_[A-Za-z]{2,3})(?:\\.[A-Za-z0-9_-]+)?(?:@[A-Za-z0-9_-]+)?$"
+    r"^(?:C|POSIX|[A-Za-z]{2,3}_[A-Za-z]{2,3})(?:\.[A-Za-z0-9_-]+)?(?:@[A-Za-z0-9_-]+)?$"
 )
 TIMEZONE_VALUE_RE = re.compile(r"^[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+.-]+)+$")
 
