@@ -38,6 +38,29 @@ class PowerInventoryTests(unittest.TestCase):
     def _runner(command, **kwargs):
         return SimpleNamespace(returncode=1, stdout="", stderr="not available")
 
+    def test_detects_bluetooth_accessory_battery_from_bluez(self):
+        def runner(command, **kwargs):
+            if command[:3] == ["busctl", "--system", "tree"]:
+                return SimpleNamespace(
+                    returncode=0,
+                    stdout="└─ /org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF\\n",
+                    stderr="",
+                )
+            if command[-2:] == ["org.bluez.Battery1", "Percentage"]:
+                return SimpleNamespace(returncode=0, stdout="y 83\\n", stderr="")
+            if command[-2:] == ["org.bluez.Device1", "Alias"]:
+                return SimpleNamespace(returncode=0, stdout='s "Wireless Earbuds"\\n', stderr="")
+            return SimpleNamespace(returncode=1, stdout="", stderr="not available")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            result = detect_power(sys_root=Path(temporary), runner=runner)
+
+        accessory = next(item for item in result["batteries"] if item["source"] == "bluez")
+        self.assertEqual(accessory["name"], "Wireless Earbuds")
+        self.assertEqual(accessory["percentage"], 83)
+        self.assertEqual(accessory["kind"], "accessory")
+        self.assertFalse(accessory["internal"])
+
     def test_detects_sysfs_battery_thresholds_and_cpu_policies(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
