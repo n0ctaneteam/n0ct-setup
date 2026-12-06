@@ -201,13 +201,12 @@ def reconcile_installed_session_components(
             installed[domain] = sorted(current | detected)
             updated = True
 
-    default_greeter = inventory.get("default_greeter")
-    if default_greeter:
-        settings = system.setdefault("settings", {})
-        session_settings = settings.setdefault("sessions", {})
-        if session_settings.get("default_greeter") != default_greeter:
-            session_settings["default_greeter"] = default_greeter
-            updated = True
+    default_greeter = inventory.get("default_greeter") or ""
+    settings = system.setdefault("settings", {})
+    session_settings = settings.setdefault("sessions", {})
+    if session_settings.get("default_greeter", "") != default_greeter:
+        session_settings["default_greeter"] = default_greeter
+        updated = True
 
     if updated:
         store.save_system(system)
