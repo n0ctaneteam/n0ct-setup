@@ -155,6 +155,7 @@ def rewrite_locale_gen(
 def _default_locale_conf():
     return {
         "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
         "LC_NUMERIC": "en_US.UTF-8",
         "LC_TIME": "en_US.UTF-8",
         "LC_MONETARY": "en_US.UTF-8",
@@ -201,13 +202,31 @@ def run():
     else:
         locale_conf = dict(locale_conf)
 
+    def with_utf8_suffix(value):
+        value = value.strip()
+        if value in {"C", "POSIX"}:
+            return value
+        modifier = value.find("@")
+        base = value if modifier < 0 else value[:modifier]
+        suffix = "" if modifier < 0 else value[modifier:]
+        if not re.search(r"\\.[A-Za-z0-9_-]+$", base):
+            base += ".UTF-8"
+        elif re.search(r"\\.(?:utf8|utf-8)$", base, re.IGNORECASE):
+            base = re.sub(r"\\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
+        return base + suffix
+
+    locale_conf = {
+        key: with_utf8_suffix(value)
+        for key, value in locale_conf.items()
+        if isinstance(key, str) and isinstance(value, str) and value.strip()
+    }
     lang = locale_conf.get("LANG")
-    if not isinstance(lang, str) or not lang.strip():
+    if not lang:
         lang = "en_US.UTF-8"
         locale_conf["LANG"] = lang
 
-    # Make the character classification explicitly follow LANG. This is what
-    # terminal applications (including btop) use for Unicode/UTF-8 handling.
+    # Keep the global override and character classification aligned with LANG.
+    locale_conf["LC_ALL"] = lang
     locale_conf.setdefault("LC_CTYPE", lang)
 
     install_path = libcalamares.globalstorage.value("rootMountPoint")
