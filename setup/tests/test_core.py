@@ -148,6 +148,33 @@ class SessionCatalogAndServiceTests(unittest.TestCase):
             self.assertFalse(alias.is_symlink())
             self.assertEqual(runner.call_count, 2)
 
+    def test_reconcile_clears_stale_default_when_display_manager_alias_is_missing(self):
+        class Store:
+            def __init__(self):
+                self.value = empty_system_config()
+                self.value["installed"]["greeters"] = ["sddm"]
+                self.value["settings"]["sessions"] = {"default_greeter": "sddm"}
+
+            def load_system(self):
+                return self.value, True
+
+            def save_system(self, value):
+                self.value = value
+
+        store = Store()
+        runner = lambda *args, **kwargs: SimpleNamespace(
+            returncode=0, stdout="sddm\n", stderr=""
+        )
+        with patch("n0ct_setup.inventory.require_administrator_caller"):
+            result = reconcile_installed_session_components(
+                store=store,
+                runner=runner,
+                system_root=Path(tempfile.mkdtemp()),
+            )
+
+        self.assertTrue(result["available"])
+        self.assertEqual(store.value["settings"]["sessions"]["default_greeter"], "")
+
     def test_default_greeter_rejects_missing_unit(self):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(RuntimeError, "is not installed"):
