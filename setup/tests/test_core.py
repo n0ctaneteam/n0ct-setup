@@ -25,6 +25,37 @@ from n0ct_setup.validation import (
 from n0ct_setup.xdg import apply_xdg_defaults
 
 
+class EnvironmentModelNotificationTests(unittest.TestCase):
+    @staticmethod
+    def _function_body(source, signature, next_signature):
+        start = source.index(signature)
+        end = source.index(next_signature, start)
+        return source[start:end]
+
+    def test_async_catalogue_load_notifies_environment_qml_model(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "src/modules/n0ctossettings/N0ctOSSettingsViewStep.cpp").read_text(
+            encoding="utf-8"
+        )
+        body = self._function_body(
+            source,
+            "N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)",
+            "N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)",
+        )
+        self.assertIn("emit settingsChanged();", body)
+
+    def test_persisted_selections_notify_environment_qml_model(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "src/modules/n0ctossettings/N0ctOSSettingsViewStep.cpp").read_text(
+            encoding="utf-8"
+        )
+        body = self._function_body(
+            source,
+            "N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)",
+            "N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)",
+        )
+        self.assertIn("emit settingsChanged();", body)
+
 class CatalogTests(unittest.TestCase):
     def test_catalog_has_fixed_core_stack(self):
         catalog = export_catalog()
