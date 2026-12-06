@@ -73,10 +73,37 @@ N0ctUI.PageShell {
         modal: true
         title: "Apply ZRAM changes"
         standardButtons: Dialog.NoButton
+        anchors.centerIn: Overlay.overlay
+        width: 420
+
+        background: Rectangle {
+            color: page.surfaceColor
+            border.width: 1
+            border.color: page.borderColor
+            radius: 12
+        }
+
+        header: Rectangle {
+            implicitHeight: 52
+            color: page.surfaceColor
+            radius: 12
+
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 20
+                text: zramApplyDialog.title
+                color: page.textColor
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
 
         contentItem: ColumnLayout {
-            spacing: 10
-            width: 340
+            spacing: 14
+            anchors.margins: 18
+            width: 380
 
             Label {
                 Layout.fillWidth: true
