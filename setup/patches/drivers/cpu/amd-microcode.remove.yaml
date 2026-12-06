@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "AMD CPU microcode — remove"
+  summary: "Remove the AMD CPU microcode package."
+  register: false
+packages:
+  remove:
+    - amd-ucode

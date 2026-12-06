@@ -32,7 +32,7 @@ jobs:
             qt6-svg qt6-tools xcb-util-cursor xorg-xhost os-prober \
             kcoreaddons yaml-cpp kpmcore polkit polkit-qt6 \
             libpwquality icu parted python python-jsonschema python-pyyaml \
-            python-toml boost
+            python-toml boost pciutils
 
       - name: Check out the pushed commit
         uses: actions/checkout@v4
@@ -171,6 +171,18 @@ jobs:
             'usr/share/N0ctOS/patches/sessions/greeters/greetd.add.yaml'
             'usr/share/N0ctOS/patches/zram/zram-generator.add.yaml'
             'usr/share/N0ctOS/patches/zram/zram-generator.remove.yaml'
+            'usr/lib/n0ct-setup/python/n0ct_setup/drivers.py'
+            'usr/lib/n0ct-setup/python/n0ct_setup/locale_settings.py'
+            'usr/share/N0ctOS/patches/drivers/cpu/intel-microcode.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/cpu/intel-microcode.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/cpu/amd-microcode.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/cpu/amd-microcode.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/intel-graphics.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/intel-graphics.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/amd-graphics.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/amd-graphics.remove.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/nvidia-open.add.yaml'
+            'usr/share/N0ctOS/patches/drivers/gpu/nvidia-open.remove.yaml'
           )
 
           for path in "${required[@]}"; do

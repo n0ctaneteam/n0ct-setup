@@ -116,7 +116,8 @@ LocaleViewStep::jobs() const
 void
 LocaleViewStep::onActivate()
 {
-    m_config->setCurrentLocation();  // Finalize the location
+    m_config->setCurrentLocation();  // Finalize persisted / GeoIP / fallback location
+    m_config->applyCurrentSettingsToSystem( true );  // Repair the actual installed system on Modify
     if ( !m_actualWidget )
     {
         setUpPage();
@@ -128,6 +129,7 @@ void
 LocaleViewStep::onLeave()
 {
     m_config->finalizeGlobalStorage();
+    m_config->applyCurrentSettingsToSystem();
 }
 
 void

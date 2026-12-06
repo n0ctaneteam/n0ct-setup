@@ -1,5 +1,6 @@
 """Template planning and application."""
 from copy import deepcopy
+import subprocess
 from pathlib import Path
 
 from .catalog import CONFIG
@@ -117,6 +118,29 @@ def apply_template(
                 installed_for_plan[domain] = sorted(current)
 
     plan = build_plan(template, installed=installed_for_plan)
+
+    # Driver selections from the fresh-install Drivers page are resolved into
+    # the same explicit patch batch as catalogue-backed package changes.
+    requested_driver_profiles = plan["system_settings"].get("drivers", {})
+    if requested_driver_profiles:
+        from .drivers import _patch_root, _run_package_query, driver_patch_changes
+        from .hardware import detect_hardware
+
+        driver_root = _patch_root(patches_dir)
+        package_runner = patch_runner or subprocess.run
+        hardware = detect_hardware(runner=package_runner)
+        installed_driver_packages = _run_package_query(
+            package_runner, ["pacman", "-Qq"]
+        )
+        driver_patches, final_driver_profiles = driver_patch_changes(
+            requested_driver_profiles,
+            system_config.get("settings", {}),
+            hardware,
+            installed_driver_packages,
+            driver_root,
+        )
+        plan["patches"] = list(dict.fromkeys(plan["patches"] + driver_patches))
+        plan["system_settings"]["drivers"] = final_driver_profiles
 
     # ZRAM settings are kept separate from package ownership. The one-shot
     # apply flag is consumed here and never written into system.json.

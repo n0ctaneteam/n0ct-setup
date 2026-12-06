@@ -64,8 +64,8 @@ public:  // TODO: private (but need to be public for tests)
 
     // These become all uppercase in locale.conf, but we keep them lowercase here to
     // avoid confusion with <locale.h>, which defines (e.g.) LC_NUMERIC macro.
-    QString lc_numeric, lc_time, lc_monetary, lc_paper, lc_name, lc_address, lc_telephone, lc_measurement,
-        lc_identification;
+    QString lc_ctype, lc_numeric, lc_time, lc_collate, lc_monetary, lc_messages, lc_paper, lc_name, lc_address,
+        lc_telephone, lc_measurement, lc_identification;
 
     // If the user has explicitly selected language (from the dialog)
     // or numbers format, set these to avoid implicit changes to them.

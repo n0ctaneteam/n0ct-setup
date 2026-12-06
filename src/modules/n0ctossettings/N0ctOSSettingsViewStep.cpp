@@ -283,154 +283,247 @@ N0ctOSSettingsViewStep::prettyName() const
 QString
 N0ctOSSettingsViewStep::prettyStatus() const
 {
-    if (m_pageId == QStringLiteral("drivers"))
-    {
-        if (!m_ready)
-        {
-            return tr("Hardware inventory could not be loaded.");
-        }
-        return tr("Hardware inventory loaded. Driver policy: %1. Driver packages still require reviewed N0ctOS patch mappings.")
-            .arg(m_hardwareMode == QStringLiteral("auto") ? tr("automatic recommendations") : tr("manual review"));
-    }
-    if (m_pageId == QStringLiteral("environments"))
-    {
-        if (!m_ready)
-        {
-            return tr("The N0ctOS environment catalogue could not be loaded.");
-        }
-        const int pending = environmentPendingCount();
-        return pending > 0
-            ? tr("%1 environment changes are waiting to be applied.")
-                  .arg(pending)
-            : tr("%1 curated environment profiles are available.")
-                  .arg(m_environmentProfileRows.size());
-    }
-    if (m_pageId == QStringLiteral("updates"))
-    {
-        if (!m_ready)
-        {
-            return tr("The N0ctOS catalogue could not be loaded.");
-        }
-        int optionCount = 0;
-        for (const QVariant& domainValue : m_domainRows)
-        {
-            const QVariantMap domain = domainValue.toMap();
-            if (domain.value(QStringLiteral("id")).toString() == QStringLiteral("automatic_updates"))
-            {
-                optionCount = domain.value(QStringLiteral("options")).toList().size();
-                break;
-            }
-        }
-        if (optionCount == 0)
-        {
-            return tr("No reviewed update policies are published in the current N0ctOS catalogue.");
-        }
-        return tr("%1 reviewed update policies are available.")
-            .arg(optionCount);
-    }
-    if (m_pageId != QStringLiteral("advanced"))
-    {
-        return tr("This settings page is not available yet.");
-    }
     if (!m_ready)
     {
-        return tr("N0ctOS system settings could not be loaded.");
+        return {};
     }
 
-    QStringList descriptions;
-    bool hasCatalogueChanges = false;
+    QStringList changes;
+    const auto appendSelectionDiff = [&changes](
+        const QString& label,
+        const QStringList& before,
+        const QStringList& after)
+    {
+        for (const QString& item : after)
+        {
+            if (!before.contains(item))
+            {
+                changes.append(tr("%1: add %2.")
+                    .arg(label.toHtmlEscaped(), humanize(item).toHtmlEscaped()));
+            }
+        }
+        for (const QString& item : before)
+        {
+            if (!after.contains(item))
+            {
+                changes.append(tr("%1: remove %2.")
+                    .arg(label.toHtmlEscaped(), humanize(item).toHtmlEscaped()));
+            }
+        }
+    };
+
+    if (m_pageId == QStringLiteral("drivers"))
+    {
+        if (m_mode != QStringLiteral("install"))
+        {
+            return {};
+        }
+        for (auto it = m_driverSelections.cbegin(); it != m_driverSelections.cend(); ++it)
+        {
+            QString profileLabel = it.value().toString();
+            QString deviceLabel = it.key();
+            for (const QVariant& cardValue : m_hardwareCards)
+            {
+                const QVariantMap card = cardValue.toMap();
+                if (card.value(QStringLiteral("id")).toString() != it.key())
+                {
+                    continue;
+                }
+                deviceLabel = card.value(QStringLiteral("vendor")).toString()
+                    + QStringLiteral(" ")
+                    + card.value(QStringLiteral("product")).toString();
+                for (const QVariant& optionValue : card.value(QStringLiteral("options")).toList())
+                {
+                    const QVariantMap option = optionValue.toMap();
+                    if (option.value(QStringLiteral("id")).toString() == profileLabel)
+                    {
+                        profileLabel = option.value(QStringLiteral("label")).toString();
+                        break;
+                    }
+                }
+                break;
+            }
+            changes.append(tr("%1: %2.")
+                .arg(deviceLabel.toHtmlEscaped(),
+                     (profileLabel == QStringLiteral("disabled")
+                          ? tr("disable driver packages")
+                          : profileLabel).toHtmlEscaped()));
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("environments"))
+    {
+        const QStringList before = m_mode == QStringLiteral("install") && m_environmentApplyRequested
+            ? m_initialEnvironmentSelections
+            : m_originalSelections.value(QStringLiteral("environments"));
+        const QStringList after = m_mode == QStringLiteral("install") && m_environmentApplyRequested
+            ? m_environmentQueuedSelections
+            : m_selectedSelections.value(QStringLiteral("environments"));
+        appendSelectionDiff(tr("Environments"), before, after);
+        if (m_mode == QStringLiteral("install") && m_environmentApplyRequested
+            && m_queuedEnvironmentSettings != m_originalEnvironmentSettings)
+        {
+            changes.append(tr("Apply the selected environment configuration."));
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("updates"))
+    {
+        appendSelectionDiff(
+            tr("Automatic updates"),
+            m_originalSelections.value(QStringLiteral("automatic_updates")),
+            m_selectedSelections.value(QStringLiteral("automatic_updates")));
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("power"))
+    {
+        if (m_mode == QStringLiteral("install") && m_powerApplyRequested)
+        {
+            const QJsonObject system = m_powerQueuedTemplate.value(QStringLiteral("system")).toObject();
+            const QJsonObject power = system.value(QStringLiteral("settings")).toObject()
+                .value(QStringLiteral("power")).toObject();
+            const QString profile = power.value(QStringLiteral("profile")).toString();
+            if (!profile.isEmpty())
+            {
+                changes.append(tr("Set power profile to %1.")
+                    .arg(humanize(profile).toHtmlEscaped()));
+            }
+            if (power.contains(QStringLiteral("battery_ranges"))
+                || power.contains(QStringLiteral("battery_conservation"))
+                || power.contains(QStringLiteral("cpu")))
+            {
+                changes.append(tr("Apply the selected battery and CPU power settings."));
+            }
+        }
+        else if (powerHasChanges())
+        {
+            const QString before = m_originalPowerSettings.value(QStringLiteral("profile")).toString();
+            const QString after = m_powerSettings.value(QStringLiteral("profile")).toString();
+            if (before != after && !after.isEmpty())
+            {
+                changes.append(tr("Change power profile from %1 to %2.")
+                    .arg(humanize(before).toHtmlEscaped(), humanize(after).toHtmlEscaped()));
+            }
+            if (m_originalPowerSettings.value(QStringLiteral("battery_ranges"))
+                    != m_powerSettings.value(QStringLiteral("battery_ranges"))
+                || m_originalPowerSettings.value(QStringLiteral("battery_conservation"))
+                    != m_powerSettings.value(QStringLiteral("battery_conservation"))
+                || m_originalPowerSettings.value(QStringLiteral("cpu"))
+                    != m_powerSettings.value(QStringLiteral("cpu")))
+            {
+                changes.append(tr("Update battery and CPU power settings."));
+            }
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("sessions"))
+    {
+        const QStringList domains{
+            QStringLiteral("window_managers"),
+            QStringLiteral("desktop_environments"),
+            QStringLiteral("greeters")
+        };
+        for (const QString& domain : domains)
+        {
+            const QStringList after = m_mode == QStringLiteral("install") && m_sessionsApplyRequested
+                ? m_sessionsQueuedSelections.value(domain)
+                : m_selectedSelections.value(domain);
+            appendSelectionDiff(humanize(domain), m_originalSelections.value(domain), after);
+        }
+
+        const QString queuedGreeter = m_mode == QStringLiteral("install") && m_sessionsApplyRequested
+            ? m_queuedDefaultGreeter
+            : m_defaultGreeter;
+        if (queuedGreeter != m_originalDefaultGreeter)
+        {
+            changes.append(queuedGreeter.isEmpty()
+                ? tr("Clear the default login greeter.")
+                : tr("Set %1 as the default login greeter.")
+                    .arg(humanize(queuedGreeter).toHtmlEscaped()));
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId == QStringLiteral("swap"))
+    {
+        const bool queuedInstall = m_mode == QStringLiteral("install") && m_zramApplyRequested;
+        const QStringList before = m_originalSelections.value(QStringLiteral("zram"));
+        const QStringList after = queuedInstall
+            ? jsonStringList(m_zramQueuedTemplate.value(QStringLiteral("system")).toObject()
+                  .value(QStringLiteral("add")).toObject().value(QStringLiteral("zram")))
+            : m_selectedSelections.value(QStringLiteral("zram"));
+        appendSelectionDiff(tr("ZRAM"), before, after);
+        if (queuedInstall)
+        {
+            changes.append(tr("Configure ZRAM with the %1 preset.")
+                .arg(humanize(m_zramSettings.value(QStringLiteral("preset")).toString()).toHtmlEscaped()));
+        }
+        else if (m_zramSettings != m_originalZramSettings)
+        {
+            changes.append(tr("Update ZRAM size, compression or swap-priority settings."));
+        }
+        return changes.join(QStringLiteral("<br/>"));
+    }
+
+    if (m_pageId != QStringLiteral("advanced"))
+    {
+        return {};
+    }
 
     for (const QVariant& domainValue : m_domainRows)
     {
         const QVariantMap domain = domainValue.toMap();
         const QString domainId = domain.value(QStringLiteral("id")).toString();
-        const QString domainLabel = domain.value(QStringLiteral("label")).toString();
-        const QStringList original = m_originalSelections.value(domainId);
-        const QStringList selected = m_selectedSelections.value(domainId);
-        for (const QString& option : selected)
+        if (domainId == QStringLiteral("environments")
+            || domainId == QStringLiteral("automatic_updates")
+            || domainId == QStringLiteral("zram")
+            || domainId == QStringLiteral("window_managers")
+            || domainId == QStringLiteral("desktop_environments")
+            || domainId == QStringLiteral("greeters"))
         {
-            if (!original.contains(option))
+            continue;
+        }
+        appendSelectionDiff(
+            domain.value(QStringLiteral("label")).toString(),
+            m_originalSelections.value(domainId),
+            m_selectedSelections.value(domainId));
+    }
+
+    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded)
+    {
+        QStringList kernelAdds;
+        QStringList kernelRemoves;
+        for (const QString& kernel : m_selectedKernels)
+        {
+            if (!m_installedKernels.contains(kernel))
             {
-                descriptions.append(tr("%1: enable %2.")
-                                        .arg(domainLabel.toHtmlEscaped(),
-                                             humanize(option).toHtmlEscaped()));
-                hasCatalogueChanges = true;
+                kernelAdds.append(humanize(kernel));
             }
         }
-        for (const QString& option : original)
+        for (const QString& kernel : m_installedKernels)
         {
-            if (!selected.contains(option))
+            if (!m_selectedKernels.contains(kernel))
             {
-                descriptions.append(tr("%1: disable %2.")
-                                        .arg(domainLabel.toHtmlEscaped(),
-                                             humanize(option).toHtmlEscaped()));
-                hasCatalogueChanges = true;
+                kernelRemoves.append(humanize(kernel));
             }
         }
-    }
-
-    if (!hasCatalogueChanges)
-    {
-        descriptions.append(tr("No catalogue-backed component changes are selected."));
-    }
-
-    descriptions.append(tr("Configuration profile: %1.").arg(humanize(m_profile).toHtmlEscaped()));
-    descriptions.append(tr("Hardware driver mode: %1.").arg(humanize(m_hardwareMode).toHtmlEscaped()));
-
-    QStringList kernelAdds;
-    QStringList kernelRemoves;
-    for (const QString& kernel : m_selectedKernels)
-    {
-        if (!m_installedKernels.contains(kernel))
-        {
-            kernelAdds.append(humanize(kernel));
-        }
-    }
-    for (const QString& kernel : m_installedKernels)
-    {
-        if (!m_selectedKernels.contains(kernel))
-        {
-            kernelRemoves.append(humanize(kernel));
-        }
-    }
-    if (m_mode == QStringLiteral("install"))
-    {
-        descriptions.append(tr("Requested kernel profiles for the new system: %1.")
-                                .arg([&]() {
-                                    QStringList names;
-                                    for (const QString& kernel : m_selectedKernels)
-                                    {
-                                        names.append(humanize(kernel));
-                                    }
-                                    return names.join(QStringLiteral(", ")).toHtmlEscaped();
-                                }()));
-    }
-    else if (m_kernelInventoryLoaded)
-    {
         if (!kernelAdds.isEmpty())
         {
-            descriptions.append(tr("Add kernel profiles: %1.")
-                                    .arg(kernelAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
+            changes.append(tr("Install kernel profiles: %1.")
+                .arg(kernelAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
         }
         if (!kernelRemoves.isEmpty())
         {
-            descriptions.append(tr("Remove kernel profiles: %1.")
-                                    .arg(kernelRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
+            changes.append(tr("Remove kernel profiles: %1.")
+                .arg(kernelRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
         }
-        if (kernelAdds.isEmpty() && kernelRemoves.isEmpty())
-        {
-            descriptions.append(tr("Keep the currently installed kernel selection."));
-        }
-    }
-    else
-    {
-        descriptions.append(tr(
-            "Installed kernel inventory is unavailable; no kernel package changes are inferred."));
-    }
-    QStringList headerAdds;
-    QStringList headerRemoves;
-    if (m_mode == QStringLiteral("install") || m_kernelInventoryLoaded)
-    {
+
+        QStringList headerAdds;
+        QStringList headerRemoves;
         for (const QString& kernel : m_selectedHeaders)
         {
             if (!m_installedHeaders.contains(kernel))
@@ -445,21 +538,19 @@ N0ctOSSettingsViewStep::prettyStatus() const
                 headerRemoves.append(humanize(kernel));
             }
         }
+        if (!headerAdds.isEmpty())
+        {
+            changes.append(tr("Install kernel headers: %1.")
+                .arg(headerAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
+        }
+        if (!headerRemoves.isEmpty())
+        {
+            changes.append(tr("Remove kernel headers: %1.")
+                .arg(headerRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
+        }
     }
-    if (!headerAdds.isEmpty())
-    {
-        descriptions.append(tr("Request kernel headers: %1.")
-                                .arg(headerAdds.join(QStringLiteral(", ")).toHtmlEscaped()));
-    }
-    if (!headerRemoves.isEmpty())
-    {
-        descriptions.append(tr("Remove kernel headers: %1.")
-                                .arg(headerRemoves.join(QStringLiteral(", ")).toHtmlEscaped()));
-    }
-    descriptions.append(tr(
-        "Kernel package and header changes are saved as intent only until N0ctOS publishes matching kernel patch mappings."));
 
-    return descriptions.join(QStringLiteral("<br/>"));
+    return changes.join(QStringLiteral("<br/>"));
 }
 
 bool
@@ -739,7 +830,7 @@ N0ctOSSettingsViewStep::loadHardwareData()
     const auto detectHardware = [this]()
     {
         runJsonCommandAsync(
-            {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
+            {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--mode"), m_mode, QStringLiteral("--json")},
             [this](bool success, QJsonObject hardware, const QString& error)
             {
                 if (!success)
@@ -751,8 +842,7 @@ N0ctOSSettingsViewStep::loadHardwareData()
 
                 loadHardware(hardware);
                 setStatus(
-                    tr("Hardware inventory is ready. Choose automatic recommendations or manual review. "
-                       "This page saves the policy; driver package changes require reviewed N0ctOS patch mappings."),
+                    tr("Hardware and compatible driver options are ready."),
                     true);
             });
     };
@@ -1051,7 +1141,7 @@ N0ctOSSettingsViewStep::loadBackendData()
         if (m_pageId == QStringLiteral("advanced"))
         {
             runJsonCommandAsync(
-                {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
+                {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--mode"), m_mode, QStringLiteral("--json")},
                 [this](bool hardwareOk, QJsonObject hardware, const QString& hardwareError)
                 {
                     if (hardwareOk)
@@ -1333,8 +1423,6 @@ N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
                 {QStringLiteral("profileId"), option.value(QStringLiteral("profile")).toString()},
                 {QStringLiteral("category"), option.value(QStringLiteral("category")).toString()},
                 {QStringLiteral("group"), option.value(QStringLiteral("group")).toString()},
-                {QStringLiteral("packages"), jsonStringList(option.value(QStringLiteral("packages")))},
-                {QStringLiteral("source"), option.value(QStringLiteral("source")).toString()},
                 {QStringLiteral("serviceUnit"), option.value(QStringLiteral("service_unit")).toString()},
                 {QStringLiteral("sharedId"), option.value(QStringLiteral("shared_id")).toString()},
                 {QStringLiteral("requires"), jsonStringList(option.value(QStringLiteral("requires")))},
@@ -1470,6 +1558,28 @@ N0ctOSSettingsViewStep::loadInstalledState(const QJsonObject& status)
     emit settingsChanged();
 }
 
+QVariantList
+N0ctOSSettingsViewStep::hardwareCards() const
+{
+    QVariantList result = m_hardwareCards;
+    if (m_mode != QStringLiteral("install") || m_driverSelections.isEmpty())
+    {
+        return result;
+    }
+
+    for (QVariant& value : result)
+    {
+        QVariantMap card = value.toMap();
+        const QString id = card.value(QStringLiteral("id")).toString();
+        if (m_driverSelections.contains(id))
+        {
+            card.insert(QStringLiteral("selectedId"), m_driverSelections.value(id));
+            value = card;
+        }
+    }
+    return result;
+}
+
 void
 N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)
 {
@@ -1482,6 +1592,19 @@ N0ctOSSettingsViewStep::loadHardware(const QJsonObject& hardware)
         {QStringLiteral("microcodeRecommendation"), cpu.value(QStringLiteral("microcode_recommendation")).toObject().toVariantMap()}
     };
     m_hardwareRecommendations = graphics.value(QStringLiteral("recommendations")).toArray().toVariantList();
+    m_hardwareCards = hardware.value(QStringLiteral("driver_cards")).toArray().toVariantList();
+
+    if (m_mode == QStringLiteral("install"))
+    {
+        if (auto* queue = Calamares::JobQueue::instance())
+        {
+            if (auto* storage = queue->globalStorage())
+            {
+                m_driverSelections = storage->value(
+                    QStringLiteral("n0ctos.driverProfiles")).toMap();
+            }
+        }
+    }
 
     m_hardwareDevices.clear();
     const QJsonArray devices = hardware.value(QStringLiteral("pci_devices")).toArray();
@@ -3009,6 +3132,199 @@ N0ctOSSettingsViewStep::setProfile(const QString& profile)
     }
 }
 
+bool
+N0ctOSSettingsViewStep::applyDriverChoice(const QString& cardId, const QString& profileId)
+{
+    if (m_pageId != QStringLiteral("drivers") || !m_ready || m_applying
+        || cardId.isEmpty() || profileId.isEmpty())
+    {
+        return false;
+    }
+
+    QVariantMap selectedCard;
+    for (const QVariant& value : hardwareCards())
+    {
+        const QVariantMap card = value.toMap();
+        if (card.value(QStringLiteral("id")).toString() == cardId)
+        {
+            selectedCard = card;
+            break;
+        }
+    }
+    if (selectedCard.isEmpty())
+    {
+        setErrorMessage(tr("The selected hardware device is no longer available."));
+        return false;
+    }
+
+    bool validChoice = profileId == QStringLiteral("disabled")
+        && selectedCard.value(QStringLiteral("canDisable")).toBool();
+    for (const QVariant& optionValue : selectedCard.value(QStringLiteral("options")).toList())
+    {
+        if (optionValue.toMap().value(QStringLiteral("id")).toString() == profileId)
+        {
+            validChoice = true;
+            break;
+        }
+    }
+    if (!validChoice)
+    {
+        setErrorMessage(tr("That driver profile is not compatible with the detected hardware."));
+        return false;
+    }
+
+    if (m_mode == QStringLiteral("install"))
+    {
+        auto* queue = Calamares::JobQueue::instance();
+        auto* storage = queue ? queue->globalStorage() : nullptr;
+        if (!storage)
+        {
+            setErrorMessage(tr("Could not stage the driver selection for installation."));
+            return false;
+        }
+        if (m_driverSelections.value(cardId).toString() == profileId)
+        {
+            setStatus(tr("That driver choice is already selected."), true);
+            return true;
+        }
+        m_driverSelections.insert(cardId, profileId);
+        storage->insert(QStringLiteral("n0ctos.driverProfiles"), m_driverSelections);
+        emit inventoryChanged();
+        emit settingsChanged();
+        setStatus(tr("Driver choice queued for the target system."), true);
+        return true;
+    }
+
+    setErrorMessage(QString{});
+    setStatus(tr("Applying the selected driver profile…"), false);
+    runJsonCommandAsync(
+        {QStringLiteral("driver"), QStringLiteral("set"), cardId, profileId, QStringLiteral("--json")},
+        [this, cardId, profileId](bool success, QJsonObject result, const QString& error)
+        {
+            if (!success)
+            {
+                setErrorMessage(error);
+                setStatus(tr("Driver change failed."), true);
+                return;
+            }
+            const bool changed = result.value(QStringLiteral("changed")).toBool();
+            setStatus(
+                changed
+                    ? tr("Driver profile applied successfully.")
+                    : tr("The selected driver profile is already active."),
+                true);
+            loadHardwareData();
+        });
+    return true;
+}
+
+bool
+N0ctOSSettingsViewStep::updateDriver(const QString& cardId)
+{
+    if (m_pageId != QStringLiteral("drivers") || m_mode != QStringLiteral("modify")
+        || !m_ready || m_driverUpdateProcess)
+    {
+        return false;
+    }
+
+    QStringList packages;
+    for (const QVariant& value : hardwareCards())
+    {
+        const QVariantMap card = value.toMap();
+        if (card.value(QStringLiteral("id")).toString() != cardId)
+        {
+            continue;
+        }
+        for (const QVariant& package : card.value(QStringLiteral("updatePackages")).toList())
+        {
+            const QString name = package.toString();
+            static const QRegularExpression safePackage(
+                QStringLiteral("^[A-Za-z0-9@._+-]+$"));
+            if (safePackage.match(name).hasMatch() && !packages.contains(name))
+            {
+                packages.append(name);
+            }
+        }
+        break;
+    }
+
+    if (packages.isEmpty())
+    {
+        setStatus(tr("No installed driver packages are available to update for this device."), true);
+        return false;
+    }
+
+    m_driverUpdateQueue = packages;
+    setErrorMessage(QString{});
+    setStatus(tr("Updating driver packages in the background…"), false);
+    runNextDriverUpdate();
+    return true;
+}
+
+void
+N0ctOSSettingsViewStep::runNextDriverUpdate()
+{
+    if (m_driverUpdateProcess)
+    {
+        return;
+    }
+    if (m_driverUpdateQueue.isEmpty())
+    {
+        setStatus(tr("Driver package updates completed."), true);
+        loadHardwareData();
+        return;
+    }
+
+    const QString package = m_driverUpdateQueue.takeFirst();
+    auto* process = new QProcess(this);
+    m_driverUpdateProcess = process;
+    process->setProgram(QStringLiteral("n0ct-pkg"));
+    process->setArguments({QStringLiteral("update"), package});
+
+    connect(process, &QProcess::finished, this,
+            [this, process, package](int exitCode, QProcess::ExitStatus exitStatus)
+    {
+        if (m_driverUpdateProcess != process)
+        {
+            process->deleteLater();
+            return;
+        }
+
+        const QString error = QString::fromLocal8Bit(
+            process->readAllStandardError()).trimmed();
+        m_driverUpdateProcess = nullptr;
+        process->deleteLater();
+
+        if (exitStatus != QProcess::NormalExit || exitCode != 0)
+        {
+            m_driverUpdateQueue.clear();
+            setErrorMessage(error.isEmpty()
+                ? tr("n0ct-pkg could not update %1.").arg(package)
+                : error);
+            setStatus(tr("Driver package update failed."), true);
+            return;
+        }
+
+        runNextDriverUpdate();
+    });
+
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process, package](QProcess::ProcessError error)
+    {
+        if (error != QProcess::FailedToStart || m_driverUpdateProcess != process)
+        {
+            return;
+        }
+        m_driverUpdateProcess = nullptr;
+        m_driverUpdateQueue.clear();
+        setErrorMessage(tr("Could not start n0ct-pkg: %1").arg(process->errorString()));
+        setStatus(tr("Driver package update failed."), true);
+        process->deleteLater();
+    });
+
+    process->start();
+}
+
 void
 N0ctOSSettingsViewStep::setHardwareMode(const QString& mode)
 {
@@ -3159,6 +3475,21 @@ N0ctOSSettingsViewStep::buildTemplate() const
             setup.insert(QStringLiteral("kernels"), kernels);
         }
         settings.insert(QStringLiteral("setup"), setup);
+
+        if (m_mode == QStringLiteral("install"))
+        {
+            auto* queue = Calamares::JobQueue::instance();
+            auto* storage = queue ? queue->globalStorage() : nullptr;
+            const QVariantMap queuedDrivers = storage
+                ? storage->value(QStringLiteral("n0ctos.driverProfiles")).toMap()
+                : QVariantMap{};
+            if (!queuedDrivers.isEmpty())
+            {
+                settings.insert(
+                    QStringLiteral("drivers"),
+                    QJsonObject::fromVariantMap(queuedDrivers));
+            }
+        }
     }
 
     QJsonObject system;

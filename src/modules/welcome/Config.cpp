@@ -24,6 +24,12 @@
 #include "utils/Variant.h"
 
 #include <QFutureWatcher>
+#include <QDebug>
+#include <QCoreApplication>
+#include <QFile>
+#include <QProcess>
+
+#include <unistd.h>
 
 Config::Config( QObject* parent )
     : QObject( parent )
@@ -33,9 +39,89 @@ Config::Config( QObject* parent )
 {
     initLanguages();
 
+    // The privileged UI is used for administrator Modify mode on an installed
+    // N0ctOS system. Match the product-ID lookup used by the application entrypoint.
+    if ( ::geteuid() == 0 )
+    {
+        const QStringList releaseFiles{
+            QStringLiteral( "/usr/share/N0ctOS/os-release" ),
+            QStringLiteral( "/etc/os-release" ),
+            QStringLiteral( "/usr/lib/os-release" )
+        };
+        for ( const QString& releasePath : releaseFiles )
+        {
+            QFile productRelease( releasePath );
+            if ( !productRelease.open( QIODevice::ReadOnly | QIODevice::Text ) )
+            {
+                continue;
+            }
+
+            bool foundId = false;
+            while ( !productRelease.atEnd() )
+            {
+                const QByteArray line = productRelease.readLine().trimmed();
+                if ( !line.startsWith( "ID=" ) )
+                {
+                    continue;
+                }
+
+                QByteArray value = line.mid( 3 ).trimmed();
+                const bool doubleQuoted = value.size() >= 2
+                    && value.startsWith( '"' ) && value.endsWith( '"' );
+                const bool singleQuoted = value.size() >= 2
+                    && value.startsWith( '\'' )
+                    && value.endsWith( '\'' );
+                if ( doubleQuoted || singleQuoted )
+                {
+                    value = value.mid( 1, value.size() - 2 );
+                }
+                else
+                {
+                    const qsizetype comment = value.indexOf( '#' );
+                    if ( comment >= 0 )
+                    {
+                        value = value.left( comment ).trimmed();
+                    }
+                }
+
+                m_installAgainAvailable = value.toLower() == "n0ctos";
+                foundId = true;
+                break;
+            }
+
+            // The first readable release file that declares ID wins, even
+            // when its ID is not n0ctos (for example, the live ISO).
+            if ( foundId )
+            {
+                break;
+            }
+        }
+    }
+
     CALAMARES_RETRANSLATE_SLOT( &Config::retranslate );
     // But also when the requirements model changes, update the messages
     connect( requirementsModel(), &Calamares::RequirementsModel::progressMessageChanged, this, &Config::retranslate );
+}
+
+void
+Config::launchInstallAgain()
+{
+    if ( !m_installAgainAvailable )
+    {
+        return;
+    }
+
+    const bool started = QProcess::startDetached(
+        QCoreApplication::applicationFilePath(),
+        { QStringLiteral( "--install-again" ) } );
+    if ( started )
+    {
+        QCoreApplication::quit();
+    }
+    else
+    {
+        qWarning() << "Could not launch the N0ctOS fresh-install profile.";
+    }
 }
 
 void

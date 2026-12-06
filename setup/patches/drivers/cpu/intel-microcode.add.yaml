@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Intel CPU microcode — install"
+  summary: "Install the Intel CPU microcode update."
+  register: false
+packages:
+  add:
+    - intel-ucode

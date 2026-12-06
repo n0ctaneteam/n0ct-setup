@@ -10,7 +10,9 @@ from .account_ops import available_shells, create_local_account, delete_local_ac
 from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
+from .drivers import apply_driver_choice, detect_driver_cards
 from .kernels import detect_kernels, resolve_kernel_selection
+from .locale_settings import apply_locale_settings, read_locale_settings, save_locale_settings
 from .inventory import (
     detect_installed_environment_components,
     detect_installed_session_components,
@@ -116,6 +118,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     detect = commands.add_parser("detect", help="inspect hardware or installed kernel state")
     detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "environments", "sessions", "power", "zram"), default="hardware")
+    detect.add_argument("--mode", choices=("install", "modify"), default="modify",
+                        help="interpret hardware/package state for a fresh target or the running system")
     detect.add_argument("--json", action="store_true", required=True)
 
     reconcile = commands.add_parser("reconcile", help="synchronize detected installed components into system.json")
@@ -128,6 +132,26 @@ def build_parser() -> argparse.ArgumentParser:
     kernel_plan.add_argument("--add", action="append", default=[], help="kernel profile to add; may be repeated")
     kernel_plan.add_argument("--remove", action="append", default=[], help="kernel profile to remove; may be repeated")
     kernel_plan.add_argument("--json", action="store_true", required=True)
+
+    driver = commands.add_parser("driver", help="manage hardware-specific driver profiles")
+    driver_commands = driver.add_subparsers(dest="driver_command", required=True)
+    driver_set = driver_commands.add_parser("set", help="apply a compatible driver profile")
+    driver_set.add_argument("card_id")
+    driver_set.add_argument("profile_id")
+    driver_set.add_argument("--json", action="store_true", required=True)
+
+    locale = commands.add_parser("locale", help="read, persist or apply system locale and timezone")
+    locale_commands = locale.add_subparsers(dest="locale_command", required=True)
+    locale_save = locale_commands.add_parser("save", help="persist locale settings for a target system")
+    locale_save.add_argument("--timezone", required=True)
+    locale_save.add_argument("--values-json", required=True)
+    locale_save.add_argument("--target-root", type=Path, default=Path("/"))
+    locale_save.add_argument("--json", action="store_true", required=True)
+    locale_apply = locale_commands.add_parser("apply", help="apply the saved or explicitly supplied locale and timezone")
+    locale_apply.add_argument("--timezone")
+    locale_apply.add_argument("--values-json")
+    locale_apply.add_argument("--dry-run", action="store_true")
+    locale_apply.add_argument("--json", action="store_true", required=True)
 
     power = commands.add_parser("power", help="apply or restore N0ctOS power settings")
     power_commands = power.add_subparsers(dest="power_command", required=True)
@@ -205,6 +229,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "detect":
             if args.kind == "hardware":
                 result = detect_hardware()
+                system, _ = ConfigStore().load_system()
+                result["driver_cards"] = detect_driver_cards(
+                    result,
+                    system_config=system,
+                    mode=args.mode,
+                )
             elif args.kind == "kernels":
                 result = detect_kernels()
             elif args.kind == "environments":
@@ -288,6 +318,44 @@ def main(argv: list[str] | None = None) -> int:
             )
             _emit(result, True)
             return 0
+        if args.command == "driver":
+            if args.driver_command == "set":
+                _emit(
+                    apply_driver_choice(args.card_id, args.profile_id),
+                    args.json,
+                )
+                return 0
+        if args.command == "locale":
+            if args.locale_command == "save":
+                values = json.loads(args.values_json)
+                result = save_locale_settings(
+                    values,
+                    args.timezone,
+                    target_root=args.target_root,
+                )
+                _emit(result, True)
+                return 0
+
+            if args.locale_command == "apply":
+                if args.values_json or args.timezone:
+                    if not args.values_json or not args.timezone:
+                        raise ValueError("locale apply requires both --values-json and --timezone")
+                    values = json.loads(args.values_json)
+                    timezone = args.timezone
+                else:
+                    saved = read_locale_settings()
+                    if saved is None:
+                        values = {"LANG": "en_US.UTF-8", "LC_CTYPE": "en_US.UTF-8"}
+                        timezone = "Asia/Kolkata"
+                    else:
+                        values, timezone = saved
+                result = apply_locale_settings(
+                    values,
+                    timezone,
+                    dry_run=args.dry_run,
+                )
+                _emit(result, True)
+                return 0
         if args.command == "power":
             if args.power_command == "restore":
                 system, exists = ConfigStore().load_system()

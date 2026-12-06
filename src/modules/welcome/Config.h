@@ -62,6 +62,7 @@ class Config : public QObject
     Q_PROPERTY( QString donateUrl MEMBER m_donateUrl NOTIFY donateUrlChanged FINAL )
 
     Q_PROPERTY( bool isNextEnabled MEMBER m_isNextEnabled NOTIFY isNextEnabledChanged FINAL )
+    Q_PROPERTY( bool installAgainAvailable READ installAgainAvailable CONSTANT FINAL )
 
 public:
     Config( QObject* parent = nullptr );
@@ -93,10 +94,12 @@ public:
     QString aboutMessage() const;
     QString genericWelcomeMessage() const;
     QString warningMessage() const;
+    bool installAgainAvailable() const { return m_installAgainAvailable; }
 
 public slots:
     Calamares::Locale::TranslationsModel* languagesModel() const;
     void retranslate();
+    Q_INVOKABLE void launchInstallAgain();
 
     ///@brief The **global** requirements model, from ModuleManager
     Calamares::RequirementsModel* requirementsModel() const;
@@ -130,6 +133,7 @@ private:
     QString m_countryCode;
     int m_localeIndex = 0;
     bool m_isNextEnabled = false;
+    bool m_installAgainAvailable = false;
 
     QString m_genericWelcomeMessage;
     QString m_warningMessage;

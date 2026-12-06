@@ -668,7 +668,7 @@ N0ctOSUsersViewStep::prettyStatus() const
 
     if (pending.isEmpty())
     {
-        return m_statusMessage;
+        return {};
     }
 
     return m_statusMessage + QStringLiteral("<br/><b>")

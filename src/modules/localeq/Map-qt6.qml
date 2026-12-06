@@ -83,7 +83,7 @@ Column {
                 var responseJSON = JSON.parse(xhr.responseText)
                 var tz2 = responseJSON.timezoneId
 
-                config.setCurrentLocation(tz2)
+                config.setCurrentLocationExplicitly(tz2)
             }
         }
 
@@ -103,7 +103,7 @@ Column {
         var lonC = map.center.longitude
         var tz = config.zonesModel.lookup(latC, lonC)
         console.log("Offline lookup", latC, lonC)
-        config.setCurrentLocation(tz.region, tz.zone)
+        config.setCurrentLocationExplicitly(tz.region, tz.zone)
     }
 
     Rectangle {
@@ -266,7 +266,8 @@ Column {
                 /* If you want an extra (and accurate) GeoIP lookup,
                  * enable this one and disable the offline lookup in
                  * onActivate().
-                Component.onCompleted: getIpOnline();
+                // Automatic timezone selection is owned by Config:
+                // system.json -> Calamares GeoIP -> Asia/Kolkata fallback.;
                  */
             }
         }

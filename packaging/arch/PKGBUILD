@@ -23,6 +23,7 @@ depends=(
     'libpwquality'
     'icu'
     'python'
+    'pciutils'
     'python-jsonschema'
     'python-pyyaml'
     'python-toml'

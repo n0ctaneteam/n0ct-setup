@@ -3,16 +3,31 @@ import subprocess
 from pathlib import Path
 
 from .catalog import CONFIG
+from .patches import packages_from_add_patches
+from .paths import DEFAULT_PATCHES_DIR
 from .store import ConfigStore
 from .users import require_administrator_caller
 
 
-def detect_installed_environment_components(catalog: dict = CONFIG, runner=subprocess.run) -> dict:
+def _inventory_patch_root(patches_dir: Path) -> Path:
+    """Use the installed N0ctOS patch tree, or the source tree in development."""
+    root = Path(patches_dir)
+    if root.is_dir():
+        return root
+    source_root = Path(__file__).resolve().parent.parent / "patches"
+    return source_root if source_root.is_dir() else root
+
+def detect_installed_environment_components(
+    catalog: dict = CONFIG,
+    runner=subprocess.run,
+    patches_dir: Path = DEFAULT_PATCHES_DIR,
+) -> dict:
     """Match environment components against packages in pacman's local database.
 
     Package state is separate from system.json ownership. Packages installed
     manually are still reported as installed in the setup UI.
     """
+    patches_dir = _inventory_patch_root(patches_dir)
     options = catalog.get("domains", {}).get("environments", {}).get("options", {})
     try:
         result = runner(
@@ -35,7 +50,10 @@ def detect_installed_environment_components(catalog: dict = CONFIG, runner=subpr
     shared_matches = {}
 
     for identifier, option in options.items():
-        packages = option.get("packages", [])
+        packages = packages_from_add_patches(
+            option.get("patches", {}).get("add", []),
+            patches_dir=patches_dir,
+        )
         if not packages or not set(packages).issubset(installed_packages):
             continue
         shared_id = option.get("shared_id")
@@ -60,6 +78,7 @@ def reconcile_installed_environment_components(
     store: ConfigStore | None = None,
     catalog: dict = CONFIG,
     runner=subprocess.run,
+    patches_dir: Path = DEFAULT_PATCHES_DIR,
 ) -> dict:
     """Persist newly detected environment packages as installed ownership.
 
@@ -70,7 +89,7 @@ def reconcile_installed_environment_components(
     require_administrator_caller()
     store = store or ConfigStore()
     system, _ = store.load_system()
-    inventory = detect_installed_environment_components(catalog=catalog, runner=runner)
+    inventory = detect_installed_environment_components(catalog=catalog, runner=runner, patches_dir=patches_dir)
     if not inventory.get("available"):
         return {
             "available": False,
@@ -109,8 +128,10 @@ def detect_installed_session_components(
     catalog: dict = CONFIG,
     runner=subprocess.run,
     system_root: Path = Path("/"),
+    patches_dir: Path = DEFAULT_PATCHES_DIR,
 ) -> dict:
     """Match supported sessions and greeters against pacman's local database."""
+    patches_dir = _inventory_patch_root(patches_dir)
     try:
         result = runner(
             ["pacman", "-Qq"],
@@ -144,8 +165,11 @@ def detect_installed_session_components(
         components[domain] = sorted(
             identifier
             for identifier, option in options.items()
-            if option.get("packages")
-            and set(option["packages"]).issubset(installed_packages)
+            if (packages := packages_from_add_patches(
+                option.get("patches", {}).get("add", []),
+                patches_dir=patches_dir,
+            ))
+            and set(packages).issubset(installed_packages)
         )
 
     default_greeter = None
@@ -170,6 +194,7 @@ def reconcile_installed_session_components(
     catalog: dict = CONFIG,
     runner=subprocess.run,
     system_root: Path = Path("/"),
+    patches_dir: Path = DEFAULT_PATCHES_DIR,
 ) -> dict:
     """Persist detected session packages and the active display-manager alias."""
     require_administrator_caller()
@@ -179,6 +204,7 @@ def reconcile_installed_session_components(
         catalog=catalog,
         runner=runner,
         system_root=system_root,
+        patches_dir=patches_dir,
     )
     if not inventory.get("available"):
         return {

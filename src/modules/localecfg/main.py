@@ -16,160 +16,280 @@
 import os
 import re
 import shutil
-
+import sys
+from pathlib import Path
 
 import libcalamares
 
 import gettext
-_ = gettext.translation("calamares-python",
-                        localedir=libcalamares.utils.gettext_path(),
-                        languages=libcalamares.utils.gettext_languages(),
-                        fallback=True).gettext
+_ = gettext.translation(
+    "calamares-python",
+    localedir=libcalamares.utils.gettext_path(),
+    languages=libcalamares.utils.gettext_languages(),
+    fallback=True,
+).gettext
 
 
 def pretty_name():
     return _("Configuring locales.")
 
 
-RE_IS_COMMENT = re.compile("^ *#")
+RE_IS_COMMENT = re.compile(r"^ *#")
+RE_TRAILING_COMMENT = re.compile(r"#.*$")
+RE_REST_OF_LINE = re.compile(r"\s.*$")
+
+
 def is_comment(line):
-    """
-    Does the @p line look like a comment? Whitespace, followed by a #
-    is a comment-only line.
-    """
+    """Return true when a locale.gen line is commented out."""
     return bool(RE_IS_COMMENT.match(line))
 
-RE_TRAILING_COMMENT = re.compile("#.*$")
-RE_REST_OF_LINE = re.compile("\\s.*$")
+
 def extract_locale(line):
-    """
-    Extracts a locale from the @p line, and returns a pair of
-    (extracted-locale, uncommented line). The locale is the
-    first word of the line after uncommenting (in the human-
-    readable text explanation at the top of most /etc/locale.gen
-    files, the locales may be bogus -- either "" or e.g. "Configuration")
-    """
-    # Remove leading spaces and comment signs
-    line = RE_IS_COMMENT.sub("", line)
-    uncommented = line.strip()
+    """Return (locale identifier, uncommented locale.gen line)."""
+    uncommented = RE_IS_COMMENT.sub("", line).strip()
     fields = RE_TRAILING_COMMENT.sub("", uncommented).strip().split()
     if len(fields) != 2:
-        # Not exactly two fields, can't be a proper locale line
         return "", uncommented
-    else:
-        # Drop all but first field
-        locale = RE_REST_OF_LINE.sub("", uncommented)
-        return locale, uncommented
+    return fields[0], uncommented
 
 
-def rewrite_locale_gen(srcfilename, destfilename, locale_conf):
-    """
-    Copies a locale.gen file from @p srcfilename to @p destfilename
-    (this may be the same name), enabling those locales that can
-    be found in the map @p locale_conf. Also always enables en_US.UTF-8.
-    """
-    en_us_locale = 'en_US.UTF-8'
-
-    # Get entire source-file contents
-    text = []
+def _supported_locale_lines(filename):
+    """Read canonical UTF-8 locale.gen lines from the target's SUPPORTED file."""
+    result = {}
     try:
-        with open(srcfilename, "r") as gen:
-            text = gen.readlines()
+        with open(filename, "r", encoding="utf-8", errors="replace") as supported:
+            for raw_line in supported:
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                fields = line.split()
+                if len(fields) >= 2 and "utf" in fields[0].lower():
+                    result[fields[0]] = "{} {}".format(fields[0], fields[1])
     except FileNotFoundError:
-        # That's ok, the file doesn't exist so assume empty
+        pass
+    return result
+
+
+def rewrite_locale_gen(
+    srcfilename,
+    destfilename,
+    locale_conf,
+    supported_filename=None,
+):
+    """Enable selected UTF-8 locales and always include en_US.UTF-8.
+
+    Existing target locale.gen entries are preserved. When the target file is
+    missing or does not list a requested locale, use the target's
+    /usr/share/i18n/SUPPORTED database to add the canonical entry.
+    """
+    en_us_locale = "en_US.UTF-8"
+    locale_values = {
+        value.strip()
+        for value in locale_conf.values()
+        if isinstance(value, str) and value.strip()
+    }
+    locale_values.add(en_us_locale)
+
+    source_lines = []
+    try:
+        with open(srcfilename, "r", encoding="utf-8", errors="replace") as source:
+            source_lines = source.readlines()
+    except FileNotFoundError:
         pass
 
-    # we want unique values, so locale_values should have 1 or 2 items
-    locale_values = set(locale_conf.values())
-    locale_values.add(en_us_locale)  # Always enable en_US as well
+    supported_lines = (
+        _supported_locale_lines(supported_filename)
+        if supported_filename
+        else {}
+    )
 
-    enabled_locales = {}
+    output_lines = []
     seen_locales = set()
+    enabled_locales = {}
 
-    # Write source out again, enabling some
-    with open(destfilename, "w") as gen:
-        for line in text:
-            c = is_comment(line)
-            locale, uncommented = extract_locale(line)
-
-            # Non-comment lines are preserved, and comment lines
-            # may be enabled if they match a desired locale
-            if not c:
+    for line in source_lines:
+        locale, uncommented = extract_locale(line)
+        if not is_comment(line):
+            if locale:
                 seen_locales.add(locale)
-            else:
-                for locale_value in locale_values:
-                    if locale.startswith(locale_value):
-                        enabled_locales[locale] = uncommented
-            gen.write(line)
+            output_lines.append(line)
+            continue
 
-        gen.write("\n###\n#\n# Locales enabled by Calamares\n")
-        for locale, line in enabled_locales.items():
-            if locale not in seen_locales:
-                gen.write(line + "\n")
-                seen_locales.add(locale)
+        if locale:
+            for desired in locale_values:
+                if locale == desired or locale.startswith(desired + "@"):
+                    enabled_locales[locale] = uncommented
+        output_lines.append(line)
 
-        for locale in locale_values:
-            if locale not in seen_locales:
-                gen.write("# Missing: %s\n" % locale)
+    for desired in sorted(locale_values):
+        if desired in seen_locales:
+            continue
+        if desired in supported_lines:
+            enabled_locales[desired] = supported_lines[desired]
+        else:
+            # Keep an explicit diagnostic in locale.gen; the required LANG
+            # locale is checked below and will stop the installation if absent.
+            output_lines.append("# Missing from target locale database: {}\n".format(desired))
+
+    for locale, line in sorted(enabled_locales.items()):
+        if locale not in seen_locales:
+            output_lines.append(line + "\n")
+            seen_locales.add(locale)
+
+    missing = sorted(locale for locale in locale_values if locale not in seen_locales)
+    if en_us_locale in missing:
+        raise RuntimeError(
+            "The target system does not provide en_US.UTF-8 in /usr/share/i18n/SUPPORTED "
+            "or /etc/locale.gen."
+        )
+
+    target_directory = os.path.dirname(destfilename)
+    if target_directory:
+        os.makedirs(target_directory, exist_ok=True)
+    with open(destfilename, "w", encoding="utf-8") as destination:
+        destination.writelines(output_lines)
+
+    return missing
+
+
+def _default_locale_conf():
+    return {
+        "LANG": "en_US.UTF-8",
+        "LC_NUMERIC": "en_US.UTF-8",
+        "LC_TIME": "en_US.UTF-8",
+        "LC_MONETARY": "en_US.UTF-8",
+        "LC_PAPER": "en_US.UTF-8",
+        "LC_NAME": "en_US.UTF-8",
+        "LC_ADDRESS": "en_US.UTF-8",
+        "LC_TELEPHONE": "en_US.UTF-8",
+        "LC_MEASUREMENT": "en_US.UTF-8",
+        "LC_IDENTIFICATION": "en_US.UTF-8",
+    }
+
+
+def _persist_locale_configuration(install_path, locale_conf):
+    """Persist locale and timezone in the target N0ctOS system.json."""
+    candidates = [
+        Path("/usr/lib/n0ct-setup/python"),
+        Path(__file__).resolve().parents[3] / "setup",
+    ]
+    for candidate in candidates:
+        if candidate.is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
+
+    try:
+        from n0ct_setup.locale_settings import save_locale_settings
+    except ImportError as error:
+        raise RuntimeError(
+            "The N0ctOS configuration backend is unavailable; cannot persist locale settings."
+        ) from error
+
+    region = libcalamares.globalstorage.value("locationRegion") or "Asia"
+    zone = libcalamares.globalstorage.value("locationZone") or "Kolkata"
+    return save_locale_settings(
+        locale_conf,
+        "{}/{}".format(region, zone),
+        target_root=Path(install_path),
+    )
 
 
 def run():
-    """ Create locale """
-    import libcalamares
-
+    """Generate the selected target locales and write the target locale defaults."""
     locale_conf = libcalamares.globalstorage.value("localeConf")
+    if not isinstance(locale_conf, dict) or not locale_conf:
+        locale_conf = _default_locale_conf()
+    else:
+        locale_conf = dict(locale_conf)
 
-    if not locale_conf:
-        locale_conf = {
-            'LANG': 'en_US.UTF-8',
-            'LC_NUMERIC': 'en_US.UTF-8',
-            'LC_TIME': 'en_US.UTF-8',
-            'LC_MONETARY': 'en_US.UTF-8',
-            'LC_PAPER': 'en_US.UTF-8',
-            'LC_NAME': 'en_US.UTF-8',
-            'LC_ADDRESS': 'en_US.UTF-8',
-            'LC_TELEPHONE': 'en_US.UTF-8',
-            'LC_MEASUREMENT': 'en_US.UTF-8',
-            'LC_IDENTIFICATION': 'en_US.UTF-8'
-        }
+    lang = locale_conf.get("LANG")
+    if not isinstance(lang, str) or not lang.strip():
+        lang = "en_US.UTF-8"
+        locale_conf["LANG"] = lang
+
+    # Make the character classification explicitly follow LANG. This is what
+    # terminal applications (including btop) use for Unicode/UTF-8 handling.
+    locale_conf.setdefault("LC_CTYPE", lang)
 
     install_path = libcalamares.globalstorage.value("rootMountPoint")
+    if not install_path:
+        libcalamares.utils.warning(
+            "rootMountPoint is empty, {!s}".format(install_path)
+        )
+        return (
+            _("Configuration Error"),
+            _("No root mount point is given for <pre>{!s}</pre> to use.").format("localecfg"),
+        )
 
-    if install_path is None:
-        libcalamares.utils.warning("rootMountPoint is empty, {!s}".format(install_path))
-        return (_("Configuration Error"),
-                _("No root mount point is given for <pre>{!s}</pre> to use." ).format("localecfg"))
-
-    target_locale_gen = "{!s}/etc/locale.gen".format(install_path)
+    install_path = os.path.abspath(install_path)
+    target_locale_gen = os.path.join(install_path, "etc", "locale.gen")
     target_locale_gen_bak = target_locale_gen + ".bak"
-    target_locale_conf_path = "{!s}/etc/locale.conf".format(install_path)
-    target_etc_default_path = "{!s}/etc/default".format(install_path)
+    target_locale_conf_path = os.path.join(install_path, "etc", "locale.conf")
+    target_supported = os.path.join(
+        install_path, "usr", "share", "i18n", "SUPPORTED"
+    )
+    target_etc_default_path = os.path.join(install_path, "etc", "default")
 
-    # restore backup if available
     if os.path.exists(target_locale_gen_bak):
+        os.makedirs(os.path.dirname(target_locale_gen), exist_ok=True)
         shutil.copy2(target_locale_gen_bak, target_locale_gen)
-        libcalamares.utils.debug("Restored backup {!s} -> {!s}"
-            .format(target_locale_gen_bak, target_locale_gen))
+        libcalamares.utils.debug(
+            "Restored backup {!s} -> {!s}".format(
+                target_locale_gen_bak, target_locale_gen
+            )
+        )
 
-    # run locale-gen if detected; this *will* cause an exception
-    # if the live system has locale.gen, but the target does not:
-    # in that case, fix your installation filesystem.
-    if os.path.exists('/etc/locale.gen'):
-        rewrite_locale_gen(target_locale_gen, target_locale_gen, locale_conf)
-        libcalamares.utils.target_env_call(['locale-gen'])
-        libcalamares.utils.debug('{!s} done'.format(target_locale_gen))
+    try:
+        missing = rewrite_locale_gen(
+            target_locale_gen,
+            target_locale_gen,
+            locale_conf,
+            supported_filename=target_supported,
+        )
+    except (OSError, RuntimeError) as error:
+        return (
+            _("Locale configuration failed"),
+            _("Could not prepare UTF-8 locales for the target system: <pre>{!s}</pre>").format(error),
+        )
 
-    # write /etc/locale.conf
-    with open(target_locale_conf_path, "w") as lcf:
-        for k, v in locale_conf.items():
-            lcf.write("{!s}={!s}\n".format(k, v))
-        libcalamares.utils.debug('{!s} done'.format(target_locale_conf_path))
+    # Do not test /etc/locale.gen in the live installer: it says nothing about
+    # the target root. Generate locales inside the target every time.
+    locale_gen_status = libcalamares.utils.target_env_call(["locale-gen"])
+    if locale_gen_status not in (0, None):
+        return (
+            _("Locale generation failed"),
+            _("The target system's locale-gen command failed with exit status {!s}. "
+              "The system locale was not committed.").format(locale_gen_status),
+        )
 
-    # write /etc/default/locale if /etc/default exists and is a dir
+    if missing:
+        libcalamares.utils.warning(
+            "Some requested locales are not available in the target locale database: {!s}".format(
+                ", ".join(missing)
+            )
+        )
+
+    os.makedirs(os.path.dirname(target_locale_conf_path), exist_ok=True)
+    with open(target_locale_conf_path, "w", encoding="utf-8") as locale_file:
+        for key, value in locale_conf.items():
+            locale_file.write("{!s}={!s}\n".format(key, value))
+    libcalamares.utils.debug("{!s} done".format(target_locale_conf_path))
+
     if os.path.isdir(target_etc_default_path):
-        with open(os.path.join(target_etc_default_path, "locale"), "w") as edl:
-            for k, v in locale_conf.items():
-                edl.write("{!s}={!s}\n".format(k, v))
-        libcalamares.utils.debug('{!s} done'.format(target_etc_default_path))
+        default_locale_file = os.path.join(target_etc_default_path, "locale")
+        with open(default_locale_file, "w", encoding="utf-8") as locale_file:
+            for key, value in locale_conf.items():
+                locale_file.write("{!s}={!s}\n".format(key, value))
+        libcalamares.utils.debug("{!s} done".format(default_locale_file))
+
+    try:
+        saved = _persist_locale_configuration(install_path, locale_conf)
+        libcalamares.utils.debug(
+            "Persisted N0ctOS locale/timezone settings to {!s}".format(saved["path"])
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        return (
+            _("Locale configuration could not be saved"),
+            _("The locale was generated, but N0ctOS could not save its system settings: <pre>{!s}</pre>").format(error),
+        )
 
     return None

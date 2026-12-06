@@ -48,6 +48,7 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QVariantList hardwareDevices READ hardwareDevices NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantList hardwareRecommendations READ hardwareRecommendations NOTIFY inventoryChanged)
     Q_PROPERTY(QVariantMap hardwareSummary READ hardwareSummary NOTIFY inventoryChanged)
+    Q_PROPERTY(QVariantList hardwareCards READ hardwareCards NOTIFY inventoryChanged)
     Q_PROPERTY(QStringList customKernels READ customKernels NOTIFY inventoryChanged)
     Q_PROPERTY(QString mode READ mode CONSTANT)
     Q_PROPERTY(QString pageId READ pageId NOTIFY pageChanged)
@@ -95,6 +96,7 @@ public:
     QVariantList hardwareDevices() const { return m_hardwareDevices; }
     QVariantList hardwareRecommendations() const { return m_hardwareRecommendations; }
     QVariantMap hardwareSummary() const { return m_hardwareSummary; }
+    QVariantList hardwareCards() const;
     QStringList customKernels() const { return m_customKernels; }
     QString mode() const { return m_mode; }
     QString pageId() const { return m_pageId; }
@@ -134,6 +136,8 @@ public:
     Q_INVOKABLE void setKernelHeaders(const QString& kernel, bool enabled);
     Q_INVOKABLE void setProfile(const QString& profile);
     Q_INVOKABLE void setHardwareMode(const QString& mode);
+    Q_INVOKABLE bool applyDriverChoice(const QString& cardId, const QString& profileId);
+    Q_INVOKABLE bool updateDriver(const QString& cardId);
 
 protected:
     QObject* getConfig() override { return this; }
@@ -159,6 +163,7 @@ private:
     void loadCatalog(const QJsonObject& catalog);
     void loadInstalledState(const QJsonObject& status);
     void loadHardware(const QJsonObject& hardware);
+    void runNextDriverUpdate();
     void loadKernels(const QJsonObject& kernels);
     QJsonObject buildTemplate() const;
     void setStatus(const QString& message, bool ready);
@@ -223,6 +228,10 @@ private:
     QVariantList m_hardwareDevices;
     QVariantList m_hardwareRecommendations;
     QVariantMap m_hardwareSummary;
+    QVariantList m_hardwareCards;
+    QVariantMap m_driverSelections;
+    QStringList m_driverUpdateQueue;
+    QProcess* m_driverUpdateProcess = nullptr;
     QStringList m_customKernels;
 
     QMap<QString, QStringList> m_originalSelections;

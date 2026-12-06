@@ -109,7 +109,7 @@ LocalePage::LocalePage( Config* config, QWidget* parent )
     connect( m_tzWidget,
              &TimeZoneWidget::locationChanged,
              config,
-             QOverload< const Calamares::Locale::TimeZoneData* >::of( &Config::setCurrentLocation ) );
+             QOverload< const Calamares::Locale::TimeZoneData* >::of( &Config::setCurrentLocationExplicitly ) );
 
     connect( m_regionCombo, QOverload< int >::of( &QComboBox::currentIndexChanged ), this, &LocalePage::regionChanged );
     connect( m_zoneCombo, QOverload< int >::of( &QComboBox::currentIndexChanged ), this, &LocalePage::zoneChanged );
@@ -162,8 +162,8 @@ LocalePage::zoneChanged( int currentIndex )
 {
     if ( !m_blockTzWidgetSet )
     {
-        m_config->setCurrentLocation( m_regionCombo->currentData().toString(),
-                                      m_zoneCombo->itemData( currentIndex ).toString() );
+        m_config->setCurrentLocationExplicitly( m_regionCombo->currentData().toString(),
+                                                m_zoneCombo->itemData( currentIndex ).toString() );
     }
 }
 

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Intel graphics stack — install"
+  summary: "Install Vulkan support for the detected Intel graphics adapter."
+  register: false
+packages:
+  add:
+    - vulkan-intel

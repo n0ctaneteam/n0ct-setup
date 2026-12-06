@@ -73,7 +73,8 @@ LocaleQmlViewStep::jobs() const
 void
 LocaleQmlViewStep::onActivate()
 {
-    m_config->setCurrentLocation();  // Finalize the location
+    m_config->setCurrentLocation();  // Finalize persisted / GeoIP / fallback location
+    m_config->applyCurrentSettingsToSystem( true );  // Repair the actual installed system on Modify
     QmlViewStep::onActivate();
 }
 
@@ -81,6 +82,7 @@ void
 LocaleQmlViewStep::onLeave()
 {
     m_config->finalizeGlobalStorage();
+    m_config->applyCurrentSettingsToSystem();
 }
 
 void

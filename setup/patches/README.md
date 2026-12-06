@@ -1,7 +1,9 @@
 # Environment patch mappings
 
-These files are the package and system-operation implementation for the
-catalogue in `setup/n0ct_setup/catalog.py`.
+These files are the authoritative implementation of selectable system
+components. The catalogue in `setup/n0ct_setup/catalog.py` contains UI
+metadata and references to these patches; it must not duplicate package names
+or package-source classifications.
 
 - Catalogue add/remove references are relative to `/usr/share/N0ctOS/patches`.
 - CMake installs this directory into that shared N0ctOS patch tree.
@@ -12,9 +14,14 @@ catalogue in `setup/n0ct_setup/catalog.py`.
   repeated patch paths, and passes the ordered list to one explicit
   `n0ct-patch` batch. Explicit runs are not registered in patch history; the
   source of truth for selected environments is `system.json`.
-- Pacman/AUR package names are plain NPK package targets in the patch's
-  `packages` field. AUR targets are delegated to `n0ct-pkg` / its configured
-  AUR helper.
+- Package membership and package targets are read from the referenced
+  `.add.yaml` file's `packages.add` section. Installed-state detection derives
+  its package set from those files and compares it with pacman's local
+  database. Patches with no package operations (for example, upstream
+  installer downloads) remain valid non-package components.
+- The patch's package operations are dispatched unchanged through
+  `n0ct-patch`; package operations are delegated to N0ctOS / `n0ct-pkg`
+  according to the patch implementation.
 - Official Minecraft mod-loader installers and the vanilla server JAR are
   downloaded from their respective upstream metadata feeds at apply time.
   Installer files are stored under `/opt/n0ctos/minecraft`; removing a

@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "NVIDIA open kernel modules — install"
+  summary: "Install the NVIDIA open kernel module stack and userspace utilities."
+  register: false
+packages:
+  add:
+    - nvidia-open-dkms
+    - nvidia-utils

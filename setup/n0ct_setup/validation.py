@@ -44,6 +44,67 @@ def _reject_identity_fields(value: Any, location: str = "$") -> None:
         raise ValueError(f"{location}: account-specific home/runtime paths are not allowed in configuration")
 
 
+
+
+LOCALE_KEYS = {
+    "LANG", "LC_CTYPE", "LC_NUMERIC", "LC_TIME", "LC_COLLATE",
+    "LC_MONETARY", "LC_MESSAGES", "LC_PAPER", "LC_NAME", "LC_ADDRESS",
+    "LC_TELEPHONE", "LC_MEASUREMENT", "LC_IDENTIFICATION",
+}
+LOCALE_VALUE_RE = re.compile(
+    r"^(?:C|POSIX|[A-Za-z]{2,3}_[A-Za-z]{2,3})(?:\.[A-Za-z0-9_-]+)?(?:@[A-Za-z0-9_-]+)?$"
+)
+TIMEZONE_VALUE_RE = re.compile(r"^[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+.-]+)+$")
+
+
+def _validate_locale_settings(value: Any, name: str) -> dict:
+    locale = _require_object(value, name)
+    _check_keys(locale, LOCALE_KEYS, name)
+    if "LANG" not in locale:
+        raise ValueError(f"{name} must include LANG")
+    for key, item in locale.items():
+        if not isinstance(item, str) or not LOCALE_VALUE_RE.fullmatch(item):
+            raise ValueError(f"{name}.{key} is not a valid locale identifier: {item!r}")
+    if "LC_CTYPE" in locale and not locale["LC_CTYPE"]:
+        raise ValueError(f"{name}.LC_CTYPE must not be empty")
+    return locale
+
+
+def _validate_timezone(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not TIMEZONE_VALUE_RE.fullmatch(value):
+        raise ValueError(f"{name} must be a valid IANA timezone identifier")
+    if any(part in ("", ".", "..") for part in value.split("/")):
+        raise ValueError(f"{name} contains an invalid timezone path")
+    return value
+
+
+def _validate_locale_and_timezone(settings: dict, name: str) -> None:
+    has_locale = "locale" in settings
+    has_timezone = "timezone" in settings
+    if has_locale != has_timezone:
+        raise ValueError(f"{name}.locale and {name}.timezone must be stored together")
+    if has_locale:
+        _validate_locale_settings(settings["locale"], f"{name}.locale")
+        _validate_timezone(settings["timezone"], f"{name}.timezone")
+
+
+def _validate_driver_settings(value: Any, name: str) -> dict:
+    drivers = _require_object(value, name)
+    from .drivers import _profile_map
+
+    allowed_profiles = set(_profile_map())
+    for card_id, profile_id in drivers.items():
+        if not isinstance(card_id, str) or not (
+            card_id == "cpu" or re.fullmatch(r"gpu-[A-Fa-f0-9:._-]+", card_id)
+        ):
+            raise ValueError(f"{name} contains an unsupported hardware card ID: {card_id!r}")
+        if not isinstance(profile_id, str) or (
+            profile_id not in allowed_profiles and profile_id != "disabled"
+        ):
+            raise ValueError(f"{name}.{card_id} contains an unsupported driver profile: {profile_id!r}")
+    return drivers
+
+
 def _validate_sessions_settings(value: Any, name: str) -> dict:
     sessions = _require_object(value, name)
     _check_keys(sessions, {"default_greeter"}, name)
@@ -121,8 +182,11 @@ def validate_system_config(value: Any) -> dict:
         installed.setdefault(domain, [])
         _check_string_list(installed[domain], f"system.json.installed.{domain}")
     settings = _require_object(value.get("settings", {}), "system.json.settings")
+    _validate_locale_and_timezone(settings, "system.json.settings")
     if "sessions" in settings:
         _validate_sessions_settings(settings["sessions"], "system.json.settings.sessions")
+    if "drivers" in settings:
+        _validate_driver_settings(settings["drivers"], "system.json.settings.drivers")
     if "zram" in settings:
         from .zram import normalize_zram_settings
 
@@ -183,8 +247,11 @@ def validate_template(value: Any, catalog: dict = CONFIG) -> dict:
                 )
         selections_by_action[action] = selections
     system_settings = _require_object(system.get("settings", {}), "template.system.settings")
+    _validate_locale_and_timezone(system_settings, "template.system.settings")
     if "sessions" in system_settings:
         _validate_sessions_settings(system_settings["sessions"], "template.system.settings.sessions")
+    if "drivers" in system_settings:
+        _validate_driver_settings(system_settings["drivers"], "template.system.settings.drivers")
     if "zram" in system_settings:
         from .zram import normalize_zram_settings
 
