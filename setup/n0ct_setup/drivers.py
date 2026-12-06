@@ -151,8 +151,8 @@ def detect_driver_cards(
         recommended_id = recommended_option["id"] if recommended_option else ""
         selected = active or recommended_option
         packages = selected["packages"] if selected else []
-        update_packages = [name for name in packages if name in installed]
-        updates_available = any(name in outdated for name in update_packages)
+        update_packages = [name for name in packages if name in installed and name in outdated]
+        updates_available = bool(update_packages)
 
         if extra_state:
             state = extra_state
