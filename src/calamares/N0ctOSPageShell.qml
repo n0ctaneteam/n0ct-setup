@@ -8,8 +8,16 @@ Control {
     property string title: ""
     property string subtitle: ""
     property string iconText: "◈"
+    property bool actionVisible: false
+    property string actionText: "Apply"
+    property string actionStatus: ""
+    property bool actionEnabled: false
+    property bool actionBusy: false
+    property string errorText: ""
     property bool progressVisible: false
     property string progressText: ""
+
+    signal applyRequested()
 
     readonly property color backgroundColor: "#0B0D17"
     readonly property color surfaceColor: "#131626"
@@ -56,74 +64,85 @@ Control {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 2
-        spacing: 10
+        spacing: 9
 
-        Rectangle {
+        RowLayout {
+            id: headingRow
             Layout.fillWidth: true
-            Layout.preferredHeight: 78
-            radius: 14
-            color: root.surfaceColor
-            border.width: 1
-            border.color: root.borderColor
+            spacing: 20
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 18
-                spacing: 13
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 3
 
-                Rectangle {
-                    Layout.preferredWidth: 48
-                    Layout.preferredHeight: 48
-                    radius: 13
-                    color: "#211D34"
-                    border.width: 1
-                    border.color: "#51416B"
-
-                    Label {
-                        anchors.centerIn: parent
-                        text: root.iconText
-                        color: root.accentColor
-                        font.pixelSize: 23
-                        font.weight: Font.DemiBold
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    text: root.title
+                    color: root.textColor
+                    font.pixelSize: 22
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
                 }
 
-                ColumnLayout {
+                Label {
                     Layout.fillWidth: true
-                    spacing: 3
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: root.title
-                        color: root.textColor
-                        font.pixelSize: 21
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: root.subtitle
-                        color: root.mutedColor
-                        font.pixelSize: 11
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                    }
+                    text: root.subtitle
+                    color: root.mutedColor
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
                 }
             }
+
+            ColumnLayout {
+                visible: root.actionVisible
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                Layout.minimumWidth: 150
+                Layout.maximumWidth: 230
+                spacing: 3
+
+                Button {
+                    Layout.fillWidth: true
+                    text: root.actionText
+                    highlighted: true
+                    enabled: root.actionEnabled && !root.actionBusy
+                    onClicked: root.applyRequested()
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.actionStatus.length > 0
+                    text: root.actionStatus
+                    color: root.actionEnabled ? root.primaryColor : root.mutedColor
+                    font.pixelSize: 9
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: root.errorText.length > 0
+            text: root.errorText
+            color: root.primaryColor
+            font.pixelSize: 10
+            wrapMode: Text.WordWrap
         }
 
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.progressVisible
             spacing: 3
+
             ProgressBar {
                 Layout.fillWidth: true
                 indeterminate: true
                 implicitHeight: 6
             }
+
             Label {
                 Layout.fillWidth: true
                 text: root.progressText
