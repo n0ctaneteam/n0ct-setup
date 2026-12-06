@@ -161,6 +161,30 @@ N0ctOSSettingsViewStep::N0ctOSSettingsViewStep(QObject* parent)
         ? QStringLiteral("modify")
         : QStringLiteral("install");
 
+    // Refresh the power inventory while the power page is alive. The timer
+    // updates telemetry only; it never resets pending user settings.
+    m_powerRefreshTimer = new QTimer(this);
+    m_powerRefreshTimer->setInterval(5000);
+    connect(m_powerRefreshTimer, &QTimer::timeout, this, [this]()
+    {
+        if (m_pageId != QStringLiteral("power") || !m_ready || m_applying)
+        {
+            return;
+        }
+        runJsonCommandAsync(
+            {QStringLiteral("detect"), QStringLiteral("power"), QStringLiteral("--json")},
+            [this](bool success, QJsonObject inventory, const QString& error)
+            {
+                if (!success)
+                {
+                    cWarning() << "N0ctOS live power refresh failed:" << error;
+                    return;
+                }
+                m_powerCapabilities = inventory.toVariantMap();
+                m_powerBatteries = inventory.value(QStringLiteral("batteries")).toArray().toVariantList();
+                emit inventoryChanged();
+            });
+    });
 }
 
 void
@@ -742,6 +766,10 @@ N0ctOSSettingsViewStep::loadPowerData()
 
         emit inventoryChanged();
         emit settingsChanged();
+        if (m_powerRefreshTimer && !m_powerRefreshTimer->isActive())
+        {
+            m_powerRefreshTimer->start();
+        }
 
         if (m_powerBatteries.isEmpty()
             && !m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
