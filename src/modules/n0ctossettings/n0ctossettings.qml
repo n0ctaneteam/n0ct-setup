@@ -1448,7 +1448,8 @@ N0ctUI.PageShell {
                     spacing: 12
 
                     Button {
-                        text: config.applying ? "Applying…" : "Apply power settings"
+                        text: config.applying ? "Applying…"
+                            : (config.powerHasChanges ? "Apply power settings" : "Power settings applied")
                         highlighted: true
                         enabled: config.ready && !config.applying && config.powerHasChanges
                             && (config.powerCapabilities.conflicts || []).length === 0
