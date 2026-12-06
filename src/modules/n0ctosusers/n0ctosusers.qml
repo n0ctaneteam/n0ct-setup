@@ -8,6 +8,8 @@ N0ctUI.PageShell {
     title: config.pageTitle
     subtitle: config.pageSubtitle
     iconText: config.pageIcon
+    progressVisible: config.applying || !config.ready
+    progressText: config.statusMessage
 
     property bool loadingAccountFields: false
 
@@ -493,8 +495,8 @@ N0ctUI.PageShell {
                             font.weight: Font.DemiBold
                         }
                         Button {
-                            text: "Apply"
-                            enabled: config.ready
+                            text: config.applying ? "Applying…" : "Apply"
+                            enabled: config.ready && !config.applying
                             onClicked: config.applyPreferences()
                         }
                     }
