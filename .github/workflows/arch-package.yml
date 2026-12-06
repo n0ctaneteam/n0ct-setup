@@ -182,8 +182,6 @@ jobs:
             'usr/share/N0ctOS/patches/drivers/gpu/amd-graphics.remove.yaml'
             'usr/share/N0ctOS/patches/drivers/gpu/nvidia-open.add.yaml'
             'usr/share/N0ctOS/patches/drivers/gpu/nvidia-open.remove.yaml'
-            'usr/share/N0ctOS/patches/drivers/gpu/nvidia-proprietary.add.yaml'
-            'usr/share/N0ctOS/patches/drivers/gpu/nvidia-proprietary.remove.yaml'
           )
 
           for path in "${required[@]}"; do
