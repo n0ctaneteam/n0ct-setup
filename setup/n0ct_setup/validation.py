@@ -126,7 +126,8 @@ def validate_system_config(value: Any) -> dict:
     if "zram" in settings:
         from .zram import normalize_zram_settings
 
-        if "_apply_now" in settings["zram"] if isinstance(settings["zram"], dict) else False:
+        saved_zram_settings = settings["zram"]
+        if isinstance(saved_zram_settings, dict) and "_apply_now" in saved_zram_settings:
             raise ValueError("system.json.settings.zram must not contain transient _apply_now")
         try:
             normalize_zram_settings(settings["zram"])
