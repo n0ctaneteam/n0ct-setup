@@ -153,6 +153,8 @@ private:
     void loadHardwareData();
     void loadPowerData();
     void loadZramInventory(bool refreshStatus = false);
+    void syncZramGlobalStorage();
+    void saveZramGlobalStorage();
     bool startBackgroundApply(const QJsonObject& settingsTemplate, const QString& successMessage);
     void loadCatalog(const QJsonObject& catalog);
     void loadInstalledState(const QJsonObject& status);
