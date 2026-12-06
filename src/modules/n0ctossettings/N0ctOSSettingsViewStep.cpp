@@ -2109,18 +2109,38 @@ N0ctOSSettingsViewStep::startBackgroundApply(
         {
             if (m_pageId == QStringLiteral("environments"))
             {
-                const QStringList applied = m_selectedSelections.value(QStringLiteral("environments"));
-                m_originalSelections.insert(QStringLiteral("environments"), applied);
-                m_selectedSelections.insert(QStringLiteral("environments"), applied);
-                m_originalEnvironmentSettings = m_environmentSettings;
+                // Read the committed system.json instead of assuming the
+                // requested state was persisted. This keeps selection,
+                // installed labels and pending counts aligned with reality.
+                setStatus(tr("Environment changes applied. Refreshing installed state…"), false);
+                runJsonCommandAsync(
+                    {QStringLiteral("status"), QStringLiteral("--json")},
+                    [this](bool statusOk, QJsonObject status, const QString& statusError)
+                    {
+                        if (!statusOk)
+                        {
+                            setStatus(
+                                tr("Packages changed, but the saved environment state could not be refreshed: %1")
+                                    .arg(statusError),
+                                true);
+                            return;
+                        }
+
+                        loadInstalledState(status);
+                        emit settingsChanged();
+                        setStatus(m_applySuccessMessage, true);
+                    });
             }
-            else if (m_pageId == QStringLiteral("power"))
+            else
             {
-                m_originalPowerSettings = m_powerSettings;
-                m_powerProfileEdited = false;
+                if (m_pageId == QStringLiteral("power"))
+                {
+                    m_originalPowerSettings = m_powerSettings;
+                    m_powerProfileEdited = false;
+                }
+                emit settingsChanged();
+                setStatus(m_applySuccessMessage, true);
             }
-            emit settingsChanged();
-            setStatus(m_applySuccessMessage, true);
         }
         else
         {
