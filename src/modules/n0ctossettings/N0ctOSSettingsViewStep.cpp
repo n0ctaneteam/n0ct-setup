@@ -21,10 +21,13 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUuid>
 #include <QCoreApplication>
 
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <chrono>
 
 namespace
@@ -502,6 +505,137 @@ N0ctOSSettingsViewStep::setConfigurationMap(const QVariantMap& configurationMap)
     }
     emit pageChanged();
 
+    // Let Calamares create the shared QML component before inspecting hardware
+    // or starting the Python backend. Doing detection synchronously here keeps
+    // the QmlViewStep waiting widget on screen and can block every settings page.
+    Calamares::QmlViewStep::setConfigurationMap(configurationMap);
+
+    QTimer::singleShot(0, this, [this]()
+    {
+        loadPageData();
+    });
+}
+
+
+void
+N0ctOSSettingsViewStep::runJsonCommandAsync(
+    const QStringList& arguments,
+    JsonCallback callback)
+{
+    const quint64 generation = m_loadGeneration;
+    auto completed = std::make_shared<bool>(false);
+    auto* process = new QProcess(this);
+    auto* timeout = new QTimer(process);
+    timeout->setSingleShot(true);
+
+    m_loadProcess = process;
+    process->setProgram(m_setupExecutable);
+    process->setArguments(arguments);
+
+    connect(timeout, &QTimer::timeout, process,
+            [this, process, callback, completed, generation]()
+    {
+        if (*completed || generation != m_loadGeneration)
+        {
+            return;
+        }
+
+        *completed = true;
+        if (m_loadProcess == process)
+        {
+            m_loadProcess = nullptr;
+        }
+        process->kill();
+        callback(
+            false,
+            QJsonObject{},
+            tr("n0ct-setup timed out while loading page data."));
+    });
+
+    connect(process, &QProcess::finished, this,
+            [this, process, timeout, callback, completed, generation](
+                int exitCode, QProcess::ExitStatus exitStatus)
+    {
+        timeout->stop();
+
+        const QByteArray standardOutput = process->readAllStandardOutput();
+        const QString standardError = QString::fromLocal8Bit(
+            process->readAllStandardError()).trimmed();
+
+        if (m_loadProcess == process)
+        {
+            m_loadProcess = nullptr;
+        }
+
+        if (!*completed && generation == m_loadGeneration)
+        {
+            *completed = true;
+            if (exitStatus != QProcess::NormalExit || exitCode != 0)
+            {
+                callback(
+                    false,
+                    QJsonObject{},
+                    standardError.isEmpty()
+                        ? tr("n0ct-setup exited with status %1.").arg(exitCode)
+                        : standardError);
+            }
+            else
+            {
+                QJsonParseError parseError;
+                const QJsonDocument document = QJsonDocument::fromJson(
+                    standardOutput, &parseError);
+                if (parseError.error != QJsonParseError::NoError || !document.isObject())
+                {
+                    callback(
+                        false,
+                        QJsonObject{},
+                        tr("n0ct-setup returned invalid JSON: %1").arg(parseError.errorString()));
+                }
+                else
+                {
+                    callback(true, document.object(), QString{});
+                }
+            }
+        }
+
+        process->deleteLater();
+    });
+
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process, timeout, callback, completed, generation](QProcess::ProcessError error)
+    {
+        if (error != QProcess::FailedToStart || *completed || generation != m_loadGeneration)
+        {
+            return;
+        }
+
+        *completed = true;
+        timeout->stop();
+        if (m_loadProcess == process)
+        {
+            m_loadProcess = nullptr;
+        }
+        callback(false, QJsonObject{}, process->errorString());
+        process->deleteLater();
+    });
+
+    timeout->start(45000);
+    process->start();
+}
+
+void
+N0ctOSSettingsViewStep::loadPageData()
+{
+    ++m_loadGeneration;
+    if (m_loadProcess)
+    {
+        m_loadProcess->kill();
+        m_loadProcess->deleteLater();
+        m_loadProcess = nullptr;
+    }
+
+    setStatus(tr("Loading page data…"), false);
+
     if (m_pageId == QStringLiteral("advanced")
         || m_pageId == QStringLiteral("updates")
         || m_pageId == QStringLiteral("environments"))
@@ -518,318 +652,315 @@ N0ctOSSettingsViewStep::setConfigurationMap(const QVariantMap& configurationMap)
     }
     else
     {
-        setStatus(tr("To be added."), true);
+        setStatus(tr("This settings page is ready."), true);
     }
-    Calamares::QmlViewStep::setConfigurationMap(configurationMap);
 }
 
-bool
-N0ctOSSettingsViewStep::runJsonCommand(
-    const QStringList& arguments,
-    QJsonObject* result,
-    QString* error) const
-{
-    QProcess process;
-    process.setProgram(m_setupExecutable);
-    process.setArguments(arguments);
-    process.start();
-
-    if (!process.waitForStarted(3000))
-    {
-        if (error)
-        {
-            *error = process.errorString();
-        }
-        return false;
-    }
-
-    if (!process.waitForFinished(30000))
-    {
-        process.kill();
-        process.waitForFinished();
-        if (error)
-        {
-            *error = tr("n0ct-setup timed out while loading configuration data.");
-        }
-        return false;
-    }
-
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-    {
-        if (error)
-        {
-            *error = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
-            if (error->isEmpty())
-            {
-                *error = tr("n0ct-setup exited with status %1.").arg(process.exitCode());
-            }
-        }
-        return false;
-    }
-
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(process.readAllStandardOutput(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject())
-    {
-        if (error)
-        {
-            *error = tr("n0ct-setup returned invalid JSON: %1").arg(parseError.errorString());
-        }
-        return false;
-    }
-
-    if (result)
-    {
-        *result = document.object();
-    }
-    return true;
-}
 
 void
 N0ctOSSettingsViewStep::loadHardwareData()
 {
     setStatus(tr("Inspecting CPU and PCI hardware…"), false);
 
-    if (m_mode == QStringLiteral("modify"))
+    const auto detectHardware = [this]()
     {
-        QJsonObject status;
-        QString statusError;
-        if (!runJsonCommand({QStringLiteral("status"), QStringLiteral("--json")}, &status, &statusError))
-        {
-            setStatus(tr("Could not read the existing driver policy: %1").arg(statusError), false);
-            return;
-        }
-        loadInstalledState(status);
-    }
-
-    QJsonObject hardware;
-    QString hardwareError;
-    if (!runJsonCommand(
+        runJsonCommandAsync(
             {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
-            &hardware,
-            &hardwareError))
+            [this](bool success, QJsonObject hardware, const QString& error)
+            {
+                if (!success)
+                {
+                    setStatus(tr("Hardware detection failed: %1").arg(error), true);
+                    cWarning() << "N0ctOS hardware detection failed:" << error;
+                    return;
+                }
+
+                loadHardware(hardware);
+                setStatus(
+                    tr("Hardware inventory is ready. Choose automatic recommendations or manual review. "
+                       "This page saves the policy; driver package changes require reviewed N0ctOS patch mappings."),
+                    true);
+            });
+    };
+
+    if (m_mode != QStringLiteral("modify"))
     {
-        setStatus(tr("Hardware detection failed: %1").arg(hardwareError), false);
+        detectHardware();
         return;
     }
 
-    loadHardware(hardware);
-    setStatus(
-        tr("Hardware inventory is ready. Choose automatic recommendations or manual review. "
-           "This page saves the policy; driver package changes require reviewed N0ctOS patch mappings."),
-        true);
+    runJsonCommandAsync(
+        {QStringLiteral("status"), QStringLiteral("--json")},
+        [this, detectHardware](bool success, QJsonObject status, const QString& error)
+        {
+            if (!success)
+            {
+                setStatus(tr("Could not read the existing driver policy: %1").arg(error), true);
+                cWarning() << "Could not read existing N0ctOS driver policy:" << error;
+                return;
+            }
+
+            loadInstalledState(status);
+            detectHardware();
+        });
 }
+
 
 void
 N0ctOSSettingsViewStep::loadPowerData()
 {
     setStatus(tr("Detecting batteries, CPU policies and available power profiles…"), false);
 
-    QJsonObject inventory;
-    QString error;
-    if (!runJsonCommand(
-            {QStringLiteral("detect"), QStringLiteral("power"), QStringLiteral("--json")},
-            &inventory,
-            &error))
+    const auto finishWithStatus = [this](const QJsonObject& inventory)
     {
-        setStatus(tr("Could not inspect power hardware: %1").arg(error), false);
-        return;
-    }
+        m_powerCapabilities = inventory.toVariantMap();
+        m_powerBatteries = inventory.value(QStringLiteral("batteries")).toArray().toVariantList();
 
-    m_powerCapabilities = inventory.toVariantMap();
-    m_powerBatteries = inventory.value(QStringLiteral("batteries")).toArray().toVariantList();
-
-    if (m_mode == QStringLiteral("modify"))
-    {
-        QJsonObject status;
-        QString statusError;
-        if (!runJsonCommand({QStringLiteral("status"), QStringLiteral("--json")}, &status, &statusError))
+        const QStringList profiles = jsonStringList(inventory.value(QStringLiteral("profiles")));
+        QString selectedProfile = m_powerSettings.value(QStringLiteral("profile")).toString();
+        if (selectedProfile.isEmpty())
         {
-            setStatus(tr("Could not load saved power settings: %1").arg(statusError), false);
-            return;
+            const QString current = inventory.value(QStringLiteral("current_profile")).toString();
+            if (profiles.contains(current))
+            {
+                selectedProfile = current;
+            }
+            else if (profiles.contains(QStringLiteral("balanced")))
+            {
+                selectedProfile = QStringLiteral("balanced");
+            }
+            else if (!profiles.isEmpty())
+            {
+                selectedProfile = profiles.first();
+            }
         }
-        loadInstalledState(status);
-    }
-
-    const QStringList profiles = jsonStringList(inventory.value(QStringLiteral("profiles")));
-    QString selectedProfile = m_powerSettings.value(QStringLiteral("profile")).toString();
-    if (selectedProfile.isEmpty())
-    {
-        const QString current = inventory.value(QStringLiteral("current_profile")).toString();
-        if (profiles.contains(current))
+        if (!selectedProfile.isEmpty())
         {
-            selectedProfile = current;
+            m_powerSettings.insert(QStringLiteral("profile"), selectedProfile);
         }
-        else if (profiles.contains(QStringLiteral("balanced")))
-        {
-            selectedProfile = QStringLiteral("balanced");
-        }
-        else if (!profiles.isEmpty())
-        {
-            selectedProfile = profiles.first();
-        }
-    }
-    if (!selectedProfile.isEmpty())
-    {
-        m_powerSettings.insert(QStringLiteral("profile"), selectedProfile);
-    }
-    m_originalPowerSettings = m_powerSettings;
+        m_originalPowerSettings = m_powerSettings;
 
-    emit inventoryChanged();
-    emit settingsChanged();
+        emit inventoryChanged();
+        emit settingsChanged();
 
-    if (m_powerBatteries.isEmpty() && !m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
-                                            .value(QStringLiteral("available")).toBool())
-    {
-        setStatus(tr("No battery or CPU frequency controls were exposed by this hardware."), true);
-    }
-    else if (!m_powerCapabilities.value(QStringLiteral("conflicts")).toStringList().isEmpty())
-    {
-        setStatus(
-            tr("Power hardware was detected, but another power manager is active. Disable the conflicting manager before applying N0ctOS controls."),
-            true);
-    }
-    else
-    {
-        setStatus(tr("Power hardware inventory is ready. Review profiles and supported battery limits, then Apply."), true);
-    }
+        if (m_powerBatteries.isEmpty()
+            && !m_powerCapabilities.value(QStringLiteral("cpu")).toMap()
+                    .value(QStringLiteral("available")).toBool())
+        {
+            setStatus(tr("No battery or CPU frequency controls were exposed by this hardware."), true);
+        }
+        else if (!m_powerCapabilities.value(QStringLiteral("conflicts")).toList().isEmpty())
+        {
+            setStatus(
+                tr("Power hardware was detected, but another power manager is active. "
+                   "Disable the conflicting manager before applying N0ctOS controls."),
+                true);
+        }
+        else
+        {
+            setStatus(
+                tr("Power hardware inventory is ready. Review profiles and supported battery limits, then Apply."),
+                true);
+        }
+    };
+
+    runJsonCommandAsync(
+        {QStringLiteral("detect"), QStringLiteral("power"), QStringLiteral("--json")},
+        [this, finishWithStatus](bool success, QJsonObject inventory, const QString& error)
+        {
+            if (!success)
+            {
+                setStatus(tr("Could not inspect power hardware: %1").arg(error), true);
+                cWarning() << "N0ctOS power detection failed:" << error;
+                return;
+            }
+
+            if (m_mode != QStringLiteral("modify"))
+            {
+                finishWithStatus(inventory);
+                return;
+            }
+
+            runJsonCommandAsync(
+                {QStringLiteral("status"), QStringLiteral("--json")},
+                [this, inventory, finishWithStatus](bool statusOk, QJsonObject status, const QString& statusError)
+                {
+                    if (!statusOk)
+                    {
+                        setStatus(tr("Could not load saved power settings: %1").arg(statusError), true);
+                        cWarning() << "Could not load saved N0ctOS power settings:" << statusError;
+                        return;
+                    }
+
+                    loadInstalledState(status);
+                    finishWithStatus(inventory);
+                });
+        });
 }
+
 
 void
 N0ctOSSettingsViewStep::loadBackendData()
 {
     setStatus(tr("Loading the N0ctOS component catalogue…"), false);
 
-    QJsonObject catalog;
-    QString error;
-    if (!runJsonCommand({QStringLiteral("catalog"), QStringLiteral("--json")}, &catalog, &error))
+    const auto finishPage = [this]()
     {
-        setStatus(tr("Could not load the N0ctOS component catalogue: %1").arg(error), false);
-        cWarning() << "N0ctOS settings catalogue unavailable:" << error;
-        return;
-    }
-    loadCatalog(catalog);
-
-    if (m_mode == QStringLiteral("modify"))
-    {
-        QJsonObject status;
-        QString statusError;
-        if (runJsonCommand({QStringLiteral("status"), QStringLiteral("--json")}, &status, &statusError))
+        if (m_pageId == QStringLiteral("advanced"))
         {
-            loadInstalledState(status);
-            if (m_pageId == QStringLiteral("environments"))
-            {
-                QJsonObject physicalInventory;
-                QString inventoryError;
-                if (runJsonCommand(
-                        {QStringLiteral("detect"), QStringLiteral("environments"), QStringLiteral("--json")},
-                        &physicalInventory,
-                        &inventoryError)
-                    && physicalInventory.value(QStringLiteral("available")).toBool())
+            runJsonCommandAsync(
+                {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
+                [this](bool hardwareOk, QJsonObject hardware, const QString& hardwareError)
                 {
-                    QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
-                    for (const QString& component : jsonStringList(
-                             physicalInventory.value(QStringLiteral("components"))))
+                    if (hardwareOk)
                     {
-                        if (!installed.contains(component))
-                        {
-                            installed.append(component);
-                        }
+                        loadHardware(hardware);
                     }
-                    // Package state is detected from pacman's local database.
-                    // Merge it into the displayed baseline without writing
-                    // ownership into system.json until Apply succeeds.
-                    m_originalSelections.insert(QStringLiteral("environments"), installed);
-                    m_selectedSelections.insert(QStringLiteral("environments"), installed);
-                }
-                else if (!inventoryError.isEmpty())
-                {
-                    cWarning() << "Could not detect installed environment packages:" << inventoryError;
-                }
-            }
-        }
-        else
-        {
-            cWarning() << "Could not load existing N0ctOS settings:" << statusError;
-            setStatus(tr("Could not read the existing N0ctOS configuration: %1").arg(statusError), false);
+                    else
+                    {
+                        cWarning() << "N0ctOS hardware inventory is unavailable:" << hardwareError;
+                    }
+
+                    runJsonCommandAsync(
+                        {QStringLiteral("detect"), QStringLiteral("kernels"), QStringLiteral("--json")},
+                        [this, hardwareOk](bool kernelsOk, QJsonObject kernels, const QString& kernelError)
+                        {
+                            if (kernelsOk)
+                            {
+                                loadKernels(kernels);
+                            }
+                            else
+                            {
+                                cWarning() << "N0ctOS kernel inventory is unavailable:" << kernelError;
+                                if (m_mode == QStringLiteral("install"))
+                                {
+                                    m_selectedKernels = {QStringLiteral("linux-zen")};
+                                    m_selectedHeaders = m_selectedKernels;
+                                    emit settingsChanged();
+                                }
+                            }
+
+                            const QString status = !hardwareOk && !kernelsOk
+                                ? tr("Settings are ready, but hardware and kernel inventories could not be loaded.")
+                                : (!hardwareOk
+                                    ? tr("Settings are ready. Hardware inventory could not be loaded.")
+                                    : (!kernelsOk
+                                        ? tr("Settings are ready. Kernel inventory could not be loaded.")
+                                        : tr("Settings are ready. Review the selections before continuing.")));
+                            setStatus(status, true);
+                        });
+                });
             return;
         }
-    }
 
-    if (m_pageId == QStringLiteral("advanced"))
-    {
-        QJsonObject hardware;
-        QString hardwareError;
-        if (runJsonCommand(
-                {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
-                &hardware,
-                &hardwareError))
+        const QString domainId = m_pageId == QStringLiteral("updates")
+            ? QStringLiteral("automatic_updates")
+            : QStringLiteral("environments");
+        int optionCount = 0;
+        for (const QVariant& domainValue : m_domainRows)
         {
-            loadHardware(hardware);
-        }
-        else
-        {
-            cWarning() << "N0ctOS hardware inventory is unavailable:" << hardwareError;
-        }
-
-        QJsonObject kernels;
-        QString kernelError;
-        if (runJsonCommand(
-                {QStringLiteral("detect"), QStringLiteral("kernels"), QStringLiteral("--json")},
-                &kernels,
-                &kernelError))
-        {
-            loadKernels(kernels);
-        }
-        else
-        {
-            cWarning() << "N0ctOS kernel inventory is unavailable:" << kernelError;
-            if (m_mode == QStringLiteral("install"))
+            const QVariantMap domain = domainValue.toMap();
+            if (domain.value(QStringLiteral("id")).toString() == domainId)
             {
-                m_selectedKernels = {QStringLiteral("linux-zen")};
-                m_selectedHeaders = m_selectedKernels;
+                optionCount = domain.value(QStringLiteral("options")).toList().size();
+                break;
             }
         }
 
-        setStatus(tr("Settings are ready. Review the selections before continuing."), true);
-        return;
-    }
-
-    const QString domainId = m_pageId == QStringLiteral("updates")
-        ? QStringLiteral("automatic_updates")
-        : QStringLiteral("environments");
-    int optionCount = 0;
-    for (const QVariant& domainValue : m_domainRows)
-    {
-        const QVariantMap domain = domainValue.toMap();
-        if (domain.value(QStringLiteral("id")).toString() == domainId)
+        if (m_pageId == QStringLiteral("environments"))
         {
-            optionCount = domain.value(QStringLiteral("options")).toList().size();
-            break;
+            setStatus(
+                tr("Loaded %1 environment profiles. Select components and settings, then use Apply to reconcile the system.")
+                    .arg(m_environmentProfileRows.size()),
+                true);
         }
-    }
+        else if (optionCount == 0)
+        {
+            setStatus(
+                tr("No reviewed update policies are published yet. No update timer or background service will be created."),
+                true);
+        }
+        else
+        {
+            setStatus(
+                tr("Loaded %1 reviewed update policies. Select a policy and continue to apply it.")
+                    .arg(optionCount),
+                true);
+        }
+    };
 
-    if (m_pageId == QStringLiteral("environments"))
+    const auto loadModifyInventory = [this, finishPage]()
     {
-        setStatus(
-            tr("Loaded %1 environment profiles. Select components and settings, then use Apply to reconcile the system.")
-                .arg(m_environmentProfileRows.size()),
-            true);
-        return;
-    }
+        if (m_mode != QStringLiteral("modify"))
+        {
+            finishPage();
+            return;
+        }
 
-    if (optionCount == 0)
-    {
-        setStatus(tr("No reviewed update policies are published yet. No update timer or background service will be created."), true);
-    }
-    else
-    {
-        setStatus(
-            tr("Loaded %1 reviewed update policies. Select a policy and continue to apply it.")
-                .arg(optionCount),
-            true);
-    }
+        runJsonCommandAsync(
+            {QStringLiteral("status"), QStringLiteral("--json")},
+            [this, finishPage](bool statusOk, QJsonObject status, const QString& statusError)
+            {
+                if (!statusOk)
+                {
+                    setStatus(tr("Could not read the existing N0ctOS configuration: %1").arg(statusError), true);
+                    cWarning() << "Could not load existing N0ctOS settings:" << statusError;
+                    return;
+                }
+
+                loadInstalledState(status);
+                if (m_pageId != QStringLiteral("environments"))
+                {
+                    finishPage();
+                    return;
+                }
+
+                runJsonCommandAsync(
+                    {QStringLiteral("detect"), QStringLiteral("environments"), QStringLiteral("--json")},
+                    [this, finishPage](bool inventoryOk, QJsonObject physicalInventory, const QString& inventoryError)
+                    {
+                        if (inventoryOk && physicalInventory.value(QStringLiteral("available")).toBool())
+                        {
+                            QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
+                            for (const QString& component : jsonStringList(
+                                     physicalInventory.value(QStringLiteral("components"))))
+                            {
+                                if (!installed.contains(component))
+                                {
+                                    installed.append(component);
+                                }
+                            }
+                            // Display the physical package state without writing ownership
+                            // until the requested patch batch has succeeded.
+                            m_originalSelections.insert(QStringLiteral("environments"), installed);
+                            m_selectedSelections.insert(QStringLiteral("environments"), installed);
+                        }
+                        else if (!inventoryError.isEmpty())
+                        {
+                            cWarning() << "Could not detect installed environment packages:" << inventoryError;
+                        }
+
+                        finishPage();
+                    });
+            });
+    };
+
+    runJsonCommandAsync(
+        {QStringLiteral("catalog"), QStringLiteral("--json")},
+        [this, loadModifyInventory](bool success, QJsonObject catalog, const QString& error)
+        {
+            if (!success)
+            {
+                setStatus(tr("Could not load the N0ctOS component catalogue: %1").arg(error), true);
+                cWarning() << "N0ctOS settings catalogue unavailable:" << error;
+                return;
+            }
+
+            loadCatalog(catalog);
+            loadModifyInventory();
+        });
 }
+
 
 void
 N0ctOSSettingsViewStep::loadCatalog(const QJsonObject& catalog)
