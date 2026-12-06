@@ -55,21 +55,45 @@ jobs:
           users_cpp=src/modules/n0ctosusers/N0ctOSUsersViewStep.cpp
           settings_cpp=src/modules/n0ctossettings/N0ctOSSettingsViewStep.cpp
           settings_qml=src/modules/n0ctossettings/n0ctossettings.qml
+          users_qml=src/modules/n0ctosusers/n0ctosusers.qml
+          keyboard_qml=src/modules/keyboardq/keyboardq.qml
+          keyboard_qml6=src/modules/keyboardq/keyboardq-qt6.qml
+          locale_qml=src/modules/localeq/localeq.qml
+          locale_qml6=src/modules/localeq/localeq-qt6.qml
+          locale_map_qml=src/modules/localeq/Map.qml
+          summary_qml=src/modules/summaryq/summaryq.qml
+          sidebar_qml=src/calamares/calamares-sidebar.qml
           shared_shell=src/calamares/N0ctOSPageShell.qml
           welcome_config=src/modules/welcome/Config.cpp
           welcome_page=src/modules/welcome/WelcomePage.cpp
           welcome_ui=src/modules/welcome/WelcomePage.ui
 
-          # Parse both QML sources before compiling or publishing the package.
+          # Parse all touched QML pages before compiling or publishing the package.
           qmlformat=/usr/lib/qt6/bin/qmlformat
           test -x "$qmlformat"
-          "$qmlformat" "$settings_qml" >/dev/null
-          "$qmlformat" "$shared_shell" >/dev/null
+          qml_sources=(
+            "$settings_qml" "$users_qml" "$keyboard_qml" "$keyboard_qml6"
+            "$locale_qml" "$locale_qml6" "$locale_map_qml" "$summary_qml"
+            "$sidebar_qml" "$shared_shell"
+          )
+          for qml_source in "${qml_sources[@]}"; do
+            "$qmlformat" "$qml_source" >/dev/null
+          done
+
           # Syntax formatting alone does not validate component-scope identifiers.
           qmllint=/usr/lib/qt6/bin/qmllint
           test -x "$qmllint"
-          "$qmllint" --only-explicit-categories --syntax.duplicate-ids=error "$settings_qml"
-          "$qmllint" --only-explicit-categories --syntax.duplicate-ids=error "$shared_shell"
+          for qml_source in "$settings_qml" "$users_qml" "$summary_qml" "$sidebar_qml" "$shared_shell"; do
+            "$qmllint" --only-explicit-categories --syntax.duplicate-ids=error "$qml_source"
+          done
+
+          # No custom page may configure a nullable attached scrollbar sub-property.
+          if grep -REn --include='*.qml' 'ScrollBar[.](vertical|horizontal)[.]policy' src/modules src/calamares; then
+            printf '%s\\n' 'A custom QML page still configures a nullable attached ScrollBar object.' >&2
+            exit 1
+          fi
+          grep -Fq 'ScrollBar.vertical: ScrollBar {' "$sidebar_qml"
+          grep -Fq 'ScrollBar.horizontal: ScrollBar {' "$sidebar_qml"
 
           grep -Fq 'startInDesktopSession' "$users_cpp"
           grep -Fq 'PKEXEC_UID' "$users_cpp"
@@ -117,6 +141,17 @@ jobs:
           grep -Fq 'QStandardPaths::findExecutable' "$welcome_config"
           grep -Fq 'pkexec' "$welcome_config"
           grep -Fq 'Install Again action' "$welcome_config"
+          grep -Fq 'confirmCancelInstallation()' "$welcome_config"
+          grep -Fq 'quitConfirmed()' "$welcome_config"
+
+          # Summary bulk-apply must serialize completion across settings and user pages.
+          grep -Fq 'applyPendingChanges()' src/modules/summary/Config.cpp
+          grep -Fq 'pendingApplyFinished' "$settings_cpp"
+          grep -Fq 'pendingApplyFinished' "$users_cpp"
+
+          # Locale persistence explicitly records the UTF-8 global locale.
+          grep -Fq 'LC_ALL' src/modules/locale/LocaleConfiguration.cpp
+          grep -Fq 'LC_ALL' src/modules/localecfg/main.py
 
       - name: Build package as an unprivileged user
         shell: bash
