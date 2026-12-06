@@ -13,12 +13,15 @@
 #include "utils/System.h"
 #include "utils/Variant.h"
 
+#include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMessageBox>
 #include <QProcess>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimer>
@@ -562,6 +565,13 @@ N0ctOSSettingsViewStep::isNextEnabled() const
         && (m_pageId != QStringLiteral("power") || !powerHasChanges())
         && (m_pageId != QStringLiteral("sessions") || !sessionHasChanges())
         && (m_pageId != QStringLiteral("swap") || !zramHasChanges());
+}
+
+bool
+N0ctOSSettingsViewStep::shouldValidateBeforeExecution() const
+{
+    // Settings pages are optional and can be intentionally skipped from the sidebar.
+    return false;
 }
 
 bool
@@ -2263,6 +2273,91 @@ N0ctOSSettingsViewStep::setPowerMaxPerformance(int percentage)
     emit settingsChanged();
 }
 
+void
+N0ctOSSettingsViewStep::applyPendingChanges()
+{
+    if (m_applying)
+    {
+        emit pendingApplyFinished(false, tr("A settings operation is already running."));
+        return;
+    }
+    if (!m_ready)
+    {
+        emit pendingApplyFinished(false, tr("This settings page is still loading. Try again when it is ready."));
+        return;
+    }
+
+    bool hasChanges = false;
+    if (m_pageId == QStringLiteral("environments"))
+    {
+        hasChanges = environmentPendingCount() > 0
+            || m_environmentSettings != m_originalEnvironmentSettings;
+    }
+    else if (m_pageId == QStringLiteral("power"))
+    {
+        hasChanges = powerHasChanges();
+    }
+    else if (m_pageId == QStringLiteral("sessions"))
+    {
+        hasChanges = sessionHasChanges();
+    }
+    else if (m_pageId == QStringLiteral("swap"))
+    {
+        hasChanges = zramHasChanges();
+    }
+
+    if (!hasChanges)
+    {
+        emit pendingApplyFinished(true, tr("%1 has no unapplied changes.").arg(pageTitle()));
+        return;
+    }
+
+    // Modify-mode applications are serialized by Summary::Config. Keep the
+    // completion pending until the n0ct-setup process reports its actual result.
+    m_bulkApplyInProgress = m_mode == QStringLiteral("modify");
+
+    bool accepted = false;
+    if (m_pageId == QStringLiteral("environments"))
+    {
+        accepted = applyEnvironmentChanges();
+    }
+    else if (m_pageId == QStringLiteral("power"))
+    {
+        accepted = applyPowerChanges();
+    }
+    else if (m_pageId == QStringLiteral("sessions"))
+    {
+        accepted = applySessionChanges();
+    }
+    else if (m_pageId == QStringLiteral("swap"))
+    {
+        accepted = m_mode == QStringLiteral("modify")
+            ? confirmAndApplyZramChanges()
+            : applyZramChanges(false);
+    }
+    else
+    {
+        m_bulkApplyInProgress = false;
+        emit pendingApplyFinished(true, tr("%1 is already staged for Setup.").arg(pageTitle()));
+        return;
+    }
+
+    if (!accepted)
+    {
+        m_bulkApplyInProgress = false;
+        emit pendingApplyFinished(false, tr("Could not apply changes on %1.").arg(pageTitle()));
+        return;
+    }
+
+    if (m_mode == QStringLiteral("install") || !m_applying)
+    {
+        m_bulkApplyInProgress = false;
+        emit pendingApplyFinished(true, m_statusMessage.isEmpty()
+            ? tr("%1 changes were staged.").arg(pageTitle())
+            : m_statusMessage);
+    }
+}
+
 bool
 N0ctOSSettingsViewStep::powerHasChanges() const
 {
@@ -2299,6 +2394,121 @@ N0ctOSSettingsViewStep::applyPowerChanges()
     return startBackgroundApply(
         settingsTemplate,
         tr("Power profile and supported battery limits applied successfully."));
+}
+
+bool
+N0ctOSSettingsViewStep::confirmAndApplyZramChanges()
+{
+    if (m_mode == QStringLiteral("install"))
+    {
+        return applyZramChanges(false);
+    }
+
+    QMessageBox dialog(
+        QMessageBox::Warning,
+        tr("Apply ZRAM changes"),
+        tr("Choose when to activate the new ZRAM configuration. Applying now only attempts setup when no ZRAM block device exists. Existing devices are left untouched."),
+        QMessageBox::NoButton,
+        QApplication::activeWindow());
+    auto* applyNow = dialog.addButton(tr("Apply now"), QMessageBox::AcceptRole);
+    auto* afterReboot = dialog.addButton(tr("After reboot"), QMessageBox::ActionRole);
+    dialog.addButton(QMessageBox::Cancel);
+    dialog.setDefaultButton(qobject_cast<QPushButton*>(afterReboot));
+    dialog.setEscapeButton(dialog.button(QMessageBox::Cancel));
+    dialog.setWindowModality(Qt::ApplicationModal);
+    dialog.exec();
+
+    if (dialog.clickedButton() == applyNow)
+    {
+        return applyZramChanges(true);
+    }
+    if (dialog.clickedButton() == afterReboot)
+    {
+        return applyZramChanges(false);
+    }
+
+    setStatus(tr("ZRAM changes were left unapplied."), true);
+    return true;
+}
+
+bool
+N0ctOSSettingsViewStep::confirmDriverChoice(const QString& cardId, const QString& profileId)
+{
+    QVariantMap selectedCard;
+    QString profileLabel = profileId == QStringLiteral("disabled")
+        ? tr("Disable driver packages")
+        : profileId;
+
+    for (const QVariant& value : hardwareCards())
+    {
+        const QVariantMap card = value.toMap();
+        if (card.value(QStringLiteral("id")).toString() != cardId)
+        {
+            continue;
+        }
+
+        selectedCard = card;
+        for (const QVariant& optionValue : card.value(QStringLiteral("options")).toList())
+        {
+            const QVariantMap option = optionValue.toMap();
+            if (option.value(QStringLiteral("id")).toString() == profileId)
+            {
+                profileLabel = option.value(QStringLiteral("label")).toString();
+                break;
+            }
+        }
+        break;
+    }
+
+    if (selectedCard.isEmpty())
+    {
+        setErrorMessage(tr("The selected hardware device is no longer available."));
+        return false;
+    }
+
+    const QString device = selectedCard.value(QStringLiteral("vendor")).toString()
+        + QStringLiteral(" · ")
+        + selectedCard.value(QStringLiteral("product")).toString();
+
+    QMessageBox warning(
+        QMessageBox::Warning,
+        tr("Driver change warning"),
+        tr("Changing a kernel or graphics driver can interrupt the desktop, networking, or boot process."),
+        QMessageBox::NoButton,
+        QApplication::activeWindow());
+    warning.setInformativeText(
+        tr("Device: %1\nSelected action: %2\n\nOnly continue when this profile is intended for the detected hardware.")
+            .arg(device, profileLabel));
+    auto* continueButton = warning.addButton(tr("I understand, continue"), QMessageBox::AcceptRole);
+    warning.addButton(QMessageBox::Cancel);
+    warning.setDefaultButton(warning.button(QMessageBox::Cancel));
+    warning.setWindowModality(Qt::ApplicationModal);
+    warning.exec();
+    if (warning.clickedButton() != continueButton)
+    {
+        return false;
+    }
+
+    QMessageBox confirm(
+        QMessageBox::Question,
+        tr("Confirm driver operation"),
+        tr("Apply %1 for %2?").arg(profileLabel, device),
+        QMessageBox::NoButton,
+        QApplication::activeWindow());
+    confirm.setInformativeText(m_mode == QStringLiteral("install")
+        ? tr("This choice will be staged and applied to the target system during installation.")
+        : tr("The corresponding N0ctOS add/remove patch files will be applied to this system."));
+    auto* confirmButton = confirm.addButton(tr("Confirm change"), QMessageBox::AcceptRole);
+    confirm.addButton(QMessageBox::Cancel);
+    confirm.setDefaultButton(confirm.button(QMessageBox::Cancel));
+    confirm.setWindowModality(Qt::ApplicationModal);
+    confirm.exec();
+    if (confirm.clickedButton() != confirmButton)
+    {
+        return false;
+    }
+
+    return applyDriverChoice(cardId, profileId);
 }
 
 bool
@@ -2836,6 +3046,16 @@ N0ctOSSettingsViewStep::startBackgroundApply(
                 : tr("Changes were not saved. Review the error above."), true);
         }
 
+        if (m_bulkApplyInProgress)
+        {
+            const bool succeeded = exitStatus == QProcess::NormalExit && exitCode == 0;
+            m_bulkApplyInProgress = false;
+            const QString message = succeeded
+                ? m_applySuccessMessage
+                : tr("The settings operation failed. Review the error shown on the page.");
+            emit pendingApplyFinished(succeeded, message);
+        }
+
         process->deleteLater();
     });
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error)
@@ -2852,6 +3072,11 @@ N0ctOSSettingsViewStep::startBackgroundApply(
         m_applyTemporaryPath.clear();
         setErrorMessage(tr("Could not start n0ct-setup: %1").arg(detail));
         setStatus(tr("Apply could not be started. Review the error above."), true);
+        if (m_bulkApplyInProgress)
+        {
+            m_bulkApplyInProgress = false;
+            emit pendingApplyFinished(false, detail);
+        }
         process->deleteLater();
     });
 
