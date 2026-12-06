@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Hyprland — add"
+  summary: "Install Hyprland through the N0ctOS session manager."
+  register: false
+packages:
+  add:
+    - "hyprland"
