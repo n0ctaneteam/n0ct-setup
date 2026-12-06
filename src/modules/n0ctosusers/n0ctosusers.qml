@@ -13,7 +13,9 @@ N0ctUI.PageShell {
     statusVisible: true
     actionVisible: config.pageId === "apps"
     actionBusy: config.applying
-    actionText: config.applying ? "Applying…" : "Apply changes"
+    actionText: config.applying
+        ? "Applying…"
+        : (config.preferencesHaveChanges ? "Apply changes" : "Applied")
     actionEnabled: config.ready && !config.applying && config.preferencesHaveChanges
     actionStatus: config.applying
         ? config.statusMessage
