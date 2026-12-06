@@ -113,7 +113,7 @@ class SessionCatalogAndServiceTests(unittest.TestCase):
                 "sddm",
             ]
             runner = lambda *args, **kwargs: SimpleNamespace(
-                returncode=0, stdout="\\n".join(packages) + "\\n", stderr=""
+                returncode=0, stdout=chr(10).join(packages) + chr(10), stderr=""
             )
             detected = detect_installed_session_components(
                 runner=runner,
