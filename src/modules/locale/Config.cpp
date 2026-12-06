@@ -498,10 +498,10 @@ getLocaleGenLines( const QVariantMap& configurationMap, QStringList& localeGenLi
 static inline void
 getAdjustLiveTimezone( const QVariantMap& configurationMap, bool& adjustLiveTimezone )
 {
-    const bool runningSystem = Calamares::Settings::instance()
-        && !Calamares::Settings::instance()->doChroot();
+    const bool targetInstall = Calamares::Settings::instance()
+        && Calamares::Settings::instance()->doChroot();
     adjustLiveTimezone
-        = Calamares::getBool( configurationMap, "adjustLiveTimezone", runningSystem );
+        = Calamares::getBool( configurationMap, "adjustLiveTimezone", targetInstall );
 #ifdef DEBUG_TIMEZONES
     if ( adjustLiveTimezone )
     {
@@ -636,12 +636,20 @@ Config::applyCurrentSettingsToSystem()
         return false;
     }
 
-    const QJsonObject locale = QJsonObject::fromVariantMap( localeConfiguration().toMap() );
+    const QVariantMap localeMap = localeConfiguration().toMap();
+    const QJsonObject locale = QJsonObject::fromVariantMap( localeMap );
     const QString timezone = currentTimezoneCode();
     if ( timezone.isEmpty() )
     {
         cWarning() << "Cannot reconcile system locale without a selected timezone.";
         return false;
+    }
+
+    if ( m_hasPersistedLocaleSettings
+        && m_originalSystemTimezone == timezone
+        && m_originalSystemLocale == localeMap )
+    {
+        return true;
     }
 
     QProcess process;
@@ -664,6 +672,9 @@ Config::applyCurrentSettingsToSystem()
         return false;
     }
 
+    m_originalSystemTimezone = timezone;
+    m_originalSystemLocale = localeMap;
+    m_hasPersistedLocaleSettings = true;
     cInfo() << "Applied and persisted N0ctOS locale/timezone settings.";
     return true;
 }
