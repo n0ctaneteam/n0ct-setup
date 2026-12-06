@@ -149,6 +149,14 @@ jobs:
           grep -Fq 'pendingApplyFinished' "$settings_cpp"
           grep -Fq 'pendingApplyFinished' "$users_cpp"
 
+          # Unvisited Location and Keyboard pages use their persisted/detected
+          # defaults; Welcome, Partition, and fresh-install Accounts remain required.
+          grep -Fq 'shouldValidateBeforeExecution() const' src/modules/locale/LocaleViewStep.cpp
+          grep -Fq 'shouldValidateBeforeExecution() const' src/modules/keyboard/KeyboardViewStep.cpp
+          grep -Fq 'shouldValidateBeforeExecution() const' src/modules/localeq/LocaleQmlViewStep.cpp
+          grep -Fq 'shouldValidateBeforeExecution() const' src/modules/keyboardq/KeyboardQmlViewStep.cpp
+          grep -Fq 'm_config->setCurrentLocation();' src/modules/locale/LocaleViewStep.cpp
+
           # Locale persistence explicitly records the UTF-8 global locale.
           grep -Fq 'LC_ALL' src/modules/locale/LocaleConfiguration.cpp
           grep -Fq 'LC_ALL' src/modules/localecfg/main.py
