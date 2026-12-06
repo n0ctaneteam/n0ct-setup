@@ -269,8 +269,8 @@ Config::setCurrentLocation( const QString& regionName, const QString& zoneName )
     }
     else
     {
-        // Recursive, but America/New_York always exists.
-        setCurrentLocation( QStringLiteral( "America" ), QStringLiteral( "New_York" ) );
+        // Never silently fall back to the North American timezone.
+        setCurrentLocation( QStringLiteral( "Asia" ), QStringLiteral( "Kolkata" ) );
     }
 }
 
