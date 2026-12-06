@@ -27,6 +27,7 @@
 #include <QDebug>
 #include <QCoreApplication>
 #include <QFile>
+#include <QMessageBox>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -112,6 +113,19 @@ void
 Config::launchInstallAgain()
 {
     if ( !m_installAgainAvailable )
+    {
+        return;
+    }
+
+    QMessageBox confirmation(
+        QMessageBox::Warning,
+        tr("Start a fresh installation?"),
+        tr("N0ctOS Setup will close the current session and open the fresh-install workflow. Any unapplied changes in this setup session will be lost."),
+        QMessageBox::Yes | QMessageBox::No,
+        QApplication::activeWindow());
+    confirmation.setDefaultButton(QMessageBox::No);
+    confirmation.setWindowModality(Qt::ApplicationModal);
+    if (confirmation.exec() != QMessageBox::Yes)
     {
         return;
     }
