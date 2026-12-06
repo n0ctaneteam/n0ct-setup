@@ -115,11 +115,17 @@ def detect_driver_cards(
         for profile in _vendor_profiles(category, vendor_id):
             patch = profile["patch"] + ".add.yaml"
             packages = packages_from_add_patches([patch], patches_dir=root)
+            recommended = bool(
+                category == "gpu"
+                and vendor_id != "0x10de"
+                and profile is _vendor_profiles(category, vendor_id)[0]
+            ) or bool(category == "cpu" and profile is _vendor_profiles(category, vendor_id)[0])
             rows.append({
                 "id": profile["id"],
-                "label": profile["label"],
+                "label": profile["label"] + (" · Recommended" if recommended else ""),
                 "description": profile["description"],
                 "packages": packages,
+                "recommended": recommended,
                 "installed": bool(packages) and set(packages).issubset(installed),
             })
         return rows
@@ -141,8 +147,9 @@ def detect_driver_cards(
         if active is None:
             active = next((item for item in options if item["installed"]), None)
         selected_id = active["id"] if active else ""
-        recommended_id = options[0]["id"] if options else ""
-        selected = active or next((item for item in options if item["id"] == recommended_id), None)
+        recommended_option = next((item for item in options if item["recommended"]), None)
+        recommended_id = recommended_option["id"] if recommended_option else ""
+        selected = active or recommended_option
         packages = selected["packages"] if selected else []
         update_packages = [name for name in packages if name in installed]
         updates_available = any(name in outdated for name in update_packages)
@@ -180,7 +187,9 @@ def detect_driver_cards(
             "recommendedId": recommended_id,
             "packages": packages,
             "packageLabel": ", ".join(packages) if packages else (
-                f"Kernel module · {driver}" if driver else "Kernel-managed"
+                "Choose a compatible NVIDIA driver" if category == "gpu" and vendor_id == "0x10de"
+                else f"Kernel module · {driver}" if driver
+                else "Kernel-managed"
             ),
             "updatePackages": update_packages,
             "updatesAvailable": updates_available,
