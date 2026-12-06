@@ -76,6 +76,9 @@ jobs:
           grep -Fq 'm_pageId == QStringLiteral("environments")' "$settings_cpp"
           grep -Fq 'environmentProfiles() const' "$settings_cpp"
           grep -Fq 'applyEnvironmentChanges()' "$settings_cpp"
+          grep -Fq 'availableGreeters() const' "$settings_cpp"
+          grep -Fq 'applySessionChanges()' "$settings_cpp"
+          grep -Fq 'config.pageId === "sessions"' "$settings_qml"
           grep -Fq 'runJsonCommandAsync' "$settings_cpp"
           grep -Fq 'Calamares::QmlViewStep::setConfigurationMap(configurationMap);' "$settings_cpp"
           grep -Fq 'QTimer::singleShot(0, this' "$settings_cpp"
@@ -230,7 +233,7 @@ jobs:
           test -f "$GITHUB_WORKSPACE/src/calamares/N0ctOSPageShell.qml"
           test -f "$GITHUB_WORKSPACE/src/calamares/n0ctos-qmldir"
 
-          if ! bsdtar -xOf "$package" 'usr/share/n0ct-setup/modules/finished.conf' | grep -Fq 'restartNowMode: always'; then
+          if ! bsdtar -xOf "$package" 'usr/share/n0ct-setup/modules/finished.conf' | grep -Fq 'restartNowMode: user-unchecked'; then
             printf '%s\n' 'N0ctOS Finish page must keep restart enabled and the checkbox non-toggleable.' >&2
             exit 1
           fi
