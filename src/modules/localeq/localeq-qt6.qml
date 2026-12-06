@@ -121,7 +121,9 @@ Page {
                 id: scroll1
                 anchors.fill: parent
                 contentHeight: 800
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.horizontal: ScrollBar {
+                    policy: ScrollBar.AlwaysOff
+                }
 
                 ListView {
                     id: list1
@@ -192,7 +194,9 @@ Page {
                 id: scroll2
                 anchors.fill: parent
                 contentHeight: 800
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.horizontal: ScrollBar {
+                    policy: ScrollBar.AlwaysOff
+                }
 
                 ListView {
                     id: list2
