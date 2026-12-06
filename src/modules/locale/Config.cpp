@@ -511,6 +511,121 @@ getGeoIP( const QVariantMap& configurationMap, std::unique_ptr< Calamares::GeoIP
     }
 }
 
+bool
+Config::loadSavedSystemLocaleSettings()
+{
+    if ( !Calamares::Settings::instance() || Calamares::Settings::instance()->doChroot() )
+    {
+        return false;
+    }
+
+    QFile configFile( QStringLiteral( "/usr/share/N0ctOS/local/data/system.json" ) );
+    if ( !configFile.open( QIODevice::ReadOnly | QIODevice::Text ) )
+    {
+        cDebug() << "No saved N0ctOS system locale settings found.";
+        return false;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson( configFile.readAll(), &parseError );
+    if ( parseError.error != QJsonParseError::NoError || !document.isObject() )
+    {
+        cWarning() << "Could not parse N0ctOS system.json locale settings:" << parseError.errorString();
+        return false;
+    }
+
+    const QJsonObject settings = document.object().value( QStringLiteral( "settings" ) ).toObject();
+    const QString timezone = settings.value( QStringLiteral( "timezone" ) ).toString();
+    const QJsonObject locale = settings.value( QStringLiteral( "locale" ) ).toObject();
+    const QString lang = locale.value( QStringLiteral( "LANG" ) ).toString();
+    const auto timezoneParts = Calamares::GeoIP::splitTZString( timezone );
+    if ( !timezoneParts.isValid() || lang.isEmpty() )
+    {
+        cWarning() << "N0ctOS system.json has incomplete locale/timezone settings.";
+        return false;
+    }
+
+    if ( !m_zonesModel->find( timezoneParts.region(), timezoneParts.zone() ) )
+    {
+        cWarning() << "Saved N0ctOS timezone is not in the installed timezone database:" << timezone;
+        return false;
+    }
+
+    const QString formats = locale.value( QStringLiteral( "LC_NUMERIC" ) ).toString( lang );
+    m_selectedLocaleConfiguration = LocaleConfiguration( lang, formats );
+    m_selectedLocaleConfiguration.explicit_lang = true;
+    m_selectedLocaleConfiguration.explicit_lc = true;
+    m_selectedLocaleConfiguration.lc_ctype = locale.value( QStringLiteral( "LC_CTYPE" ) ).toString( lang );
+    m_selectedLocaleConfiguration.lc_numeric = formats;
+    m_selectedLocaleConfiguration.lc_time = locale.value( QStringLiteral( "LC_TIME" ) ).toString( formats );
+    m_selectedLocaleConfiguration.lc_collate = locale.value( QStringLiteral( "LC_COLLATE" ) ).toString( lang );
+    m_selectedLocaleConfiguration.lc_monetary = locale.value( QStringLiteral( "LC_MONETARY" ) ).toString( formats );
+    m_selectedLocaleConfiguration.lc_messages = locale.value( QStringLiteral( "LC_MESSAGES" ) ).toString( lang );
+    m_selectedLocaleConfiguration.lc_paper = locale.value( QStringLiteral( "LC_PAPER" ) ).toString( formats );
+    m_selectedLocaleConfiguration.lc_name = locale.value( QStringLiteral( "LC_NAME" ) ).toString( formats );
+    m_selectedLocaleConfiguration.lc_address = locale.value( QStringLiteral( "LC_ADDRESS" ) ).toString( formats );
+    m_selectedLocaleConfiguration.lc_telephone = locale.value( QStringLiteral( "LC_TELEPHONE" ) ).toString( formats );
+    m_selectedLocaleConfiguration.lc_measurement = locale.value( QStringLiteral( "LC_MEASUREMENT" ) ).toString( formats );
+    m_selectedLocaleConfiguration.lc_identification = locale.value( QStringLiteral( "LC_IDENTIFICATION" ) ).toString( formats );
+
+    m_startingTimezone = timezoneParts;
+    m_hasPersistedLocaleSettings = true;
+    cInfo() << "Loaded persisted N0ctOS locale and timezone:" << lang << timezone;
+    return true;
+}
+
+bool
+Config::applyCurrentSettingsToSystem()
+{
+    if ( !Calamares::Settings::instance() || Calamares::Settings::instance()->doChroot() )
+    {
+        return true;  // Fresh install applies settings to its target in localecfg.
+    }
+    if ( ::geteuid() != 0 )
+    {
+        cWarning() << "Skipping system locale reconciliation: administrator privileges are required.";
+        return false;
+    }
+
+    const QString executable = QStandardPaths::findExecutable( QStringLiteral( "n0ct-setup" ) );
+    if ( executable.isEmpty() )
+    {
+        cWarning() << "Cannot reconcile system locale: n0ct-setup is not in PATH.";
+        return false;
+    }
+
+    const QJsonObject locale = QJsonObject::fromVariantMap( localeConfiguration().toMap() );
+    const QString timezone = currentTimezoneCode();
+    if ( timezone.isEmpty() )
+    {
+        cWarning() << "Cannot reconcile system locale without a selected timezone.";
+        return false;
+    }
+
+    QProcess process;
+    process.start(
+        executable,
+        {
+            QStringLiteral( "locale" ),
+            QStringLiteral( "apply" ),
+            QStringLiteral( "--timezone" ),
+            timezone,
+            QStringLiteral( "--values-json" ),
+            QString::fromUtf8( QJsonDocument( locale ).toJson( QJsonDocument::Compact ) ),
+            QStringLiteral( "--json" )
+        } );
+    if ( !process.waitForStarted( 5000 ) || !process.waitForFinished( 180000 )
+        || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0 )
+    {
+        cWarning() << "Could not reconcile saved N0ctOS locale/timezone:"
+                   << QString::fromLocal8Bit( process.readAllStandardError() );
+        return false;
+    }
+
+    cInfo() << "Applied and persisted N0ctOS locale/timezone settings.";
+    return true;
+}
+
 void
 Config::setConfigurationMap( const QVariantMap& configurationMap )
 {
@@ -519,7 +634,11 @@ Config::setConfigurationMap( const QVariantMap& configurationMap )
     getLocaleGenLines( configurationMap, m_localeGenLines );
     getAdjustLiveTimezone( configurationMap, m_adjustLiveTimezone );
     getStartingTimezone( configurationMap, m_startingTimezone );
-    getGeoIP( configurationMap, m_geoip );
+    m_hasPersistedLocaleSettings = loadSavedSystemLocaleSettings();
+    if ( !m_hasPersistedLocaleSettings )
+    {
+        getGeoIP( configurationMap, m_geoip );
+    }
 
 #ifndef BUILD_AS_TEST
     if ( m_geoip && m_geoip->isValid() )
