@@ -11,7 +11,12 @@ from .catalog import export_catalog
 from .engine import apply_template, build_plan
 from .hardware import detect_hardware
 from .kernels import detect_kernels, resolve_kernel_selection
-from .inventory import detect_installed_environment_components, reconcile_installed_environment_components
+from .inventory import (
+    detect_installed_environment_components,
+    detect_installed_session_components,
+    reconcile_installed_environment_components,
+    reconcile_installed_session_components,
+)
 from .power import apply_power_settings, detect_power
 from .paths import SCHEMA_DIR
 from .startup import run_startup
@@ -109,11 +114,11 @@ def build_parser() -> argparse.ArgumentParser:
     create_user.add_argument("--json", action="store_true", required=True)
 
     detect = commands.add_parser("detect", help="inspect hardware or installed kernel state")
-    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "environments", "power"), default="hardware")
+    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "environments", "sessions", "power"), default="hardware")
     detect.add_argument("--json", action="store_true", required=True)
 
     reconcile = commands.add_parser("reconcile", help="synchronize detected installed components into system.json")
-    reconcile.add_argument("kind", choices=("environments",))
+    reconcile.add_argument("kind", choices=("environments", "sessions"))
     reconcile.add_argument("--json", action="store_true", required=True)
 
     kernel_plan = commands.add_parser("kernel-plan", help="resolve a kernel selection without changing packages")
@@ -203,6 +208,8 @@ def main(argv: list[str] | None = None) -> int:
                 result = detect_kernels()
             elif args.kind == "environments":
                 result = detect_installed_environment_components()
+            elif args.kind == "sessions":
+                result = detect_installed_session_components()
             else:
                 result = detect_power()
             _emit(result, True)
@@ -210,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "reconcile":
             if args.kind == "environments":
                 _emit(reconcile_installed_environment_components(), True)
+                return 0
+            if args.kind == "sessions":
+                _emit(reconcile_installed_session_components(), True)
                 return 0
         if args.command == "kernel-plan":
             inventory = detect_kernels() if args.mode == "modify" else None
