@@ -48,3 +48,6 @@ jobs:
       - name: "build"
         shell: bash
         run: ./ci/build.sh
+      - name: "run settings QML runtime smoke test"
+        shell: bash
+        run: ctest --test-dir "$BUILDDIR" --output-on-failure -R '^n0ctossettings_qml_smoke
