@@ -2483,7 +2483,7 @@ N0ctOSSettingsViewStep::confirmDriverChoice(const QString& cardId, const QString
             .arg(device, profileLabel));
     auto* continueButton = warning.addButton(tr("I understand, continue"), QMessageBox::AcceptRole);
     warning.addButton(QMessageBox::Cancel);
-    warning.setDefaultButton(warning.button(QMessageBox::Cancel));
+    warning.setDefaultButton(qobject_cast<QPushButton*>(warning.button(QMessageBox::Cancel)));
     warning.setWindowModality(Qt::ApplicationModal);
     warning.exec();
     if (warning.clickedButton() != continueButton)
@@ -2502,7 +2502,7 @@ N0ctOSSettingsViewStep::confirmDriverChoice(const QString& cardId, const QString
         : tr("The corresponding N0ctOS add/remove patch files will be applied to this system."));
     auto* confirmButton = confirm.addButton(tr("Confirm change"), QMessageBox::AcceptRole);
     confirm.addButton(QMessageBox::Cancel);
-    confirm.setDefaultButton(confirm.button(QMessageBox::Cancel));
+    confirm.setDefaultButton(qobject_cast<QPushButton*>(confirm.button(QMessageBox::Cancel)));
     confirm.setWindowModality(Qt::ApplicationModal);
     confirm.exec();
     if (confirm.clickedButton() != confirmButton)
