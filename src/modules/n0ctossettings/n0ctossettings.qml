@@ -189,8 +189,12 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "advanced"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -566,8 +570,12 @@ N0ctUI.PageShell {
         cellWidth: width / Math.max(1, Math.floor(width / 360))
         cellHeight: 448
         model: config.hardwareCards
-        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
 
         delegate: Rectangle {
             width: driversGrid.cellWidth - 12
@@ -767,8 +775,12 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "updates"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -854,8 +866,12 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "environments"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -1421,8 +1437,12 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "power"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -1907,8 +1927,12 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "swap"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
@@ -2316,8 +2340,12 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "sessions"
         contentWidth: availableWidth
-        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AlwaysOff
+        }
         background: Rectangle { color: "transparent" }
 
         ColumnLayout {
