@@ -242,7 +242,8 @@ Column {
                 /* If you want an extra (and accurate) GeoIP lookup,
                  * enable this one and disable the offline lookup in
                  * onActivate().
-                Component.onCompleted: getIpOnline();
+                // Automatic timezone selection is owned by Config:
+                // system.json -> Calamares GeoIP -> Asia/Kolkata fallback.;
                  */
             }
         }
