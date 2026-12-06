@@ -55,6 +55,13 @@ jobs:
           users_cpp=src/modules/n0ctosusers/N0ctOSUsersViewStep.cpp
           settings_cpp=src/modules/n0ctossettings/N0ctOSSettingsViewStep.cpp
           settings_qml=src/modules/n0ctossettings/n0ctossettings.qml
+          shared_shell=src/calamares/N0ctOSPageShell.qml
+
+          # Parse both QML sources before compiling or publishing the package.
+          qmlformat=/usr/lib/qt6/bin/qmlformat
+          test -x "$qmlformat"
+          "$qmlformat" "$settings_qml" >/dev/null
+          "$qmlformat" "$shared_shell" >/dev/null
 
           grep -Fq 'startInDesktopSession' "$users_cpp"
           grep -Fq 'PKEXEC_UID' "$users_cpp"
