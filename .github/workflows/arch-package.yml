@@ -62,6 +62,11 @@ jobs:
           test -x "$qmlformat"
           "$qmlformat" "$settings_qml" >/dev/null
           "$qmlformat" "$shared_shell" >/dev/null
+          # Syntax formatting alone does not validate component-scope identifiers.
+          qmllint=/usr/lib/qt6/bin/qmllint
+          test -x "$qmllint"
+          "$qmllint" --only-explicit-categories --syntax.duplicate-ids=error "$settings_qml"
+          "$qmllint" --only-explicit-categories --syntax.duplicate-ids=error "$shared_shell"
 
           grep -Fq 'startInDesktopSession' "$users_cpp"
           grep -Fq 'PKEXEC_UID' "$users_cpp"
