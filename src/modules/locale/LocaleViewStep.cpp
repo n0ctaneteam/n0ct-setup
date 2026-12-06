@@ -107,6 +107,14 @@ LocaleViewStep::isAtEnd() const
     return true;
 }
 
+bool
+LocaleViewStep::shouldValidateBeforeExecution() const
+{
+    // Persisted location or the configured fallback is valid when the user
+    // intentionally skips the optional Location page.
+    return false;
+}
+
 Calamares::JobList
 LocaleViewStep::jobs() const
 {
@@ -128,6 +136,9 @@ LocaleViewStep::onActivate()
 void
 LocaleViewStep::onLeave()
 {
+    // onLeave is also called for pages skipped by direct navigation to Summary.
+    // Ensure the persisted location / configured fallback is materialized first.
+    m_config->setCurrentLocation();
     m_config->finalizeGlobalStorage();
     m_config->applyCurrentSettingsToSystem();
 }
