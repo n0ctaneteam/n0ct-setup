@@ -272,7 +272,7 @@ class ZramApplyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "proc").mkdir(parents=True)
-            (root / "proc/swaps").write_text("Filename Type Size Used Priority\\n")
+            (root / "proc/swaps").write_text("Filename Type Size Used Priority\n")
             calls = []
 
             def runner(command, **kwargs):
