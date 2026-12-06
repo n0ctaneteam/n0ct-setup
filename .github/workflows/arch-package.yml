@@ -83,7 +83,9 @@ jobs:
           grep -Fq 'config.pageId === "updates"' "$settings_qml"
           grep -Fq 'config.pageId === "environments"' "$settings_qml"
           grep -Fq 'environmentCategory' "$settings_qml"
-          grep -Fq 'expandedEnvironmentProfileId' "$settings_qml"
+          grep -Fq 'property var expandedEnvironmentProfileIds: []' "$settings_qml"
+          grep -Fq 'page.expandedEnvironmentProfileIds.indexOf(profileKey) >= 0' "$settings_qml"
+          grep -Fq 'expandedProfiles.splice(expandedIndex, 1)' "$settings_qml"
           grep -Fq '⚠' "$settings_qml"
 
       - name: Build package as an unprivileged user

@@ -167,22 +167,42 @@ N0ctOSSettingsViewStep::N0ctOSSettingsViewStep(QObject* parent)
     m_powerRefreshTimer->setInterval(5000);
     connect(m_powerRefreshTimer, &QTimer::timeout, this, [this]()
     {
-        if (m_pageId != QStringLiteral("power") || !m_ready || m_applying)
+        if (m_pageId != QStringLiteral("power") || !m_ready || m_applying || m_powerRefreshInFlight)
         {
             return;
         }
+
+        m_powerRefreshInFlight = true;
         runJsonCommandAsync(
             {QStringLiteral("detect"), QStringLiteral("power"), QStringLiteral("--json")},
             [this](bool success, QJsonObject inventory, const QString& error)
             {
+                m_powerRefreshInFlight = false;
                 if (!success)
                 {
                     cWarning() << "N0ctOS live power refresh failed:" << error;
                     return;
                 }
+
                 m_powerCapabilities = inventory.toVariantMap();
                 m_powerBatteries = inventory.value(QStringLiteral("batteries")).toArray().toVariantList();
+
+                // In Modify mode the live system is authoritative. Adopt profile
+                // changes made by other controllers (for example Quickshell), but
+                // never overwrite a profile the user is currently editing here.
+                if (m_mode == QStringLiteral("modify") && !m_powerProfileEdited)
+                {
+                    const QStringList profiles = jsonStringList(inventory.value(QStringLiteral("profiles")));
+                    const QString current = inventory.value(QStringLiteral("current_profile")).toString();
+                    if (profiles.contains(current))
+                    {
+                        m_powerSettings.insert(QStringLiteral("profile"), current);
+                        m_originalPowerSettings.insert(QStringLiteral("profile"), current);
+                    }
+                }
+
                 emit inventoryChanged();
+                emit settingsChanged();
             });
     });
 }
@@ -741,10 +761,18 @@ N0ctOSSettingsViewStep::loadPowerData()
         m_powerBatteries = inventory.value(QStringLiteral("batteries")).toArray().toVariantList();
 
         const QStringList profiles = jsonStringList(inventory.value(QStringLiteral("profiles")));
+        const QString current = inventory.value(QStringLiteral("current_profile")).toString();
         QString selectedProfile = m_powerSettings.value(QStringLiteral("profile")).toString();
-        if (selectedProfile.isEmpty())
+
+        // In Modify mode show and track the actual active system profile rather
+        // than a stale value from system.json. Fresh installs retain their
+        // target selection semantics and use the live profile only as a default.
+        if (m_mode == QStringLiteral("modify") && profiles.contains(current))
         {
-            const QString current = inventory.value(QStringLiteral("current_profile")).toString();
+            selectedProfile = current;
+        }
+        else if (selectedProfile.isEmpty())
+        {
             if (profiles.contains(current))
             {
                 selectedProfile = current;
@@ -762,6 +790,7 @@ N0ctOSSettingsViewStep::loadPowerData()
         {
             m_powerSettings.insert(QStringLiteral("profile"), selectedProfile);
         }
+        m_powerProfileEdited = false;
         m_originalPowerSettings = m_powerSettings;
 
         emit inventoryChanged();
@@ -925,51 +954,76 @@ N0ctOSSettingsViewStep::loadBackendData()
             return;
         }
 
-        runJsonCommandAsync(
-            {QStringLiteral("status"), QStringLiteral("--json")},
-            [this, finishPage](bool statusOk, QJsonObject status, const QString& statusError)
-            {
-                if (!statusOk)
+        const auto loadStoredState = [this, finishPage](bool environmentReconciled, const QString& reconcileError)
+        {
+            runJsonCommandAsync(
+                {QStringLiteral("status"), QStringLiteral("--json")},
+                [this, finishPage, environmentReconciled, reconcileError](
+                    bool statusOk, QJsonObject status, const QString& statusError)
                 {
-                    setStatus(tr("Could not read the existing N0ctOS configuration: %1").arg(statusError), true);
-                    cWarning() << "Could not load existing N0ctOS settings:" << statusError;
-                    return;
-                }
-
-                loadInstalledState(status);
-                if (m_pageId != QStringLiteral("environments"))
-                {
-                    finishPage();
-                    return;
-                }
-
-                runJsonCommandAsync(
-                    {QStringLiteral("detect"), QStringLiteral("environments"), QStringLiteral("--json")},
-                    [this, finishPage](bool inventoryOk, QJsonObject physicalInventory, const QString& inventoryError)
+                    if (!statusOk)
                     {
-                        if (inventoryOk && physicalInventory.value(QStringLiteral("available")).toBool())
-                        {
-                            QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
-                            for (const QString& component : jsonStringList(
-                                     physicalInventory.value(QStringLiteral("components"))))
-                            {
-                                if (!installed.contains(component))
-                                {
-                                    installed.append(component);
-                                }
-                            }
-                            // Display the physical package state without writing ownership
-                            // until the requested patch batch has succeeded.
-                            m_originalSelections.insert(QStringLiteral("environments"), installed);
-                            m_selectedSelections.insert(QStringLiteral("environments"), installed);
-                        }
-                        else if (!inventoryError.isEmpty())
-                        {
-                            cWarning() << "Could not detect installed environment packages:" << inventoryError;
-                        }
+                        setStatus(tr("Could not read the existing N0ctOS configuration: %1").arg(statusError), true);
+                        cWarning() << "Could not load existing N0ctOS settings:" << statusError;
+                        return;
+                    }
 
+                    loadInstalledState(status);
+                    if (m_pageId != QStringLiteral("environments") || environmentReconciled)
+                    {
                         finishPage();
-                    });
+                        return;
+                    }
+
+                    if (!reconcileError.isEmpty())
+                    {
+                        cWarning() << "Could not reconcile installed environment ownership:" << reconcileError;
+                    }
+
+                    // Read-only fallback keeps the current UI useful when the
+                    // package database is unavailable or reconciliation is denied.
+                    runJsonCommandAsync(
+                        {QStringLiteral("detect"), QStringLiteral("environments"), QStringLiteral("--json")},
+                        [this, finishPage](bool inventoryOk, QJsonObject physicalInventory, const QString& inventoryError)
+                        {
+                            if (inventoryOk && physicalInventory.value(QStringLiteral("available")).toBool())
+                            {
+                                QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
+                                for (const QString& component : jsonStringList(
+                                         physicalInventory.value(QStringLiteral("components"))))
+                                {
+                                    if (!installed.contains(component))
+                                    {
+                                        installed.append(component);
+                                    }
+                                }
+                                m_originalSelections.insert(QStringLiteral("environments"), installed);
+                                m_selectedSelections.insert(QStringLiteral("environments"), installed);
+                            }
+                            else if (!inventoryError.isEmpty())
+                            {
+                                cWarning() << "Could not detect installed environment packages:" << inventoryError;
+                            }
+
+                            finishPage();
+                        });
+                });
+        };
+
+        if (m_pageId != QStringLiteral("environments"))
+        {
+            loadStoredState(false, QString{});
+            return;
+        }
+
+        runJsonCommandAsync(
+            {QStringLiteral("reconcile"), QStringLiteral("environments"), QStringLiteral("--json")},
+            [loadStoredState](bool success, QJsonObject result, const QString& error)
+            {
+                const bool reconciled = success && result.value(QStringLiteral("available")).toBool();
+                loadStoredState(
+                    reconciled,
+                    success ? QStringLiteral("environment package inventory was unavailable") : error);
             });
     };
 
@@ -1607,6 +1661,12 @@ N0ctOSSettingsViewStep::setPowerProfile(const QString& profile)
         return;
     }
     m_powerSettings.insert(QStringLiteral("profile"), profile);
+    const QString current = m_powerCapabilities.value(QStringLiteral("current_profile")).toString();
+    m_powerProfileEdited = profile != current;
+    if (!m_powerProfileEdited && !current.isEmpty())
+    {
+        m_originalPowerSettings.insert(QStringLiteral("profile"), current);
+    }
     emit settingsChanged();
 }
 
@@ -2052,6 +2112,7 @@ N0ctOSSettingsViewStep::startBackgroundApply(
             else if (m_pageId == QStringLiteral("power"))
             {
                 m_originalPowerSettings = m_powerSettings;
+                m_powerProfileEdited = false;
             }
             emit settingsChanged();
             setStatus(m_applySuccessMessage, true);

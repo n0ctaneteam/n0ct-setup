@@ -15,7 +15,8 @@ N0ctUI.PageShell {
     progressText: config.statusMessage
 
     property string environmentCategory: "all"
-    property string expandedEnvironmentProfileId: ""
+    // Keep independent card expansion state across backend model refreshes.
+    property var expandedEnvironmentProfileIds: []
 
     function visibleEnvironmentProfiles() {
         var profiles = config.environmentProfiles || []
@@ -830,7 +831,6 @@ N0ctUI.PageShell {
                         page.environmentCategory = "development"
                     else
                         page.environmentCategory = "professional"
-                    page.expandedEnvironmentProfileId = ""
                 }
 
                 TabButton {
@@ -942,22 +942,25 @@ N0ctUI.PageShell {
                     }
 
                     Rectangle {
+                    id: environmentCard
                     property var profileInfo: environmentProfileEntry.profileInfo
-                    // Use a non-empty stable key even if a future catalogue row omits its ID.
+                    // Expansion is keyed per profile so delegates can be safely rebuilt.
                     property string profileKey: String(profileInfo.id || (profileInfo.category + "-" + profileInfo.label))
-                    property bool expanded: profileKey.length > 0
-                        && page.expandedEnvironmentProfileId === profileKey
+                    property bool isExpanded: page.expandedEnvironmentProfileIds.indexOf(profileKey) >= 0
 
                     Layout.fillWidth: true
+                    clip: true
                     implicitHeight: environmentCardLayout.implicitHeight + 28
                     radius: 14
                     color: page.surfaceColor
-                    border.width: expanded ? 2 : 1
-                    border.color: expanded ? page.secondaryColor : page.borderColor
+                    border.width: environmentCard.isExpanded ? 2 : 1
+                    border.color: environmentCard.isExpanded ? page.secondaryColor : page.borderColor
 
                     ColumnLayout {
                         id: environmentCardLayout
-                        anchors.fill: parent
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
                         anchors.margins: 14
                         spacing: 10
 
@@ -982,20 +985,20 @@ N0ctUI.PageShell {
                                     color: page.mutedColor
                                     font.pixelSize: 10
                                     wrapMode: Text.WordWrap
-                                    maximumLineCount: expanded ? 5 : 2
+                                    maximumLineCount: environmentCard.isExpanded ? 5 : 2
                                     elide: Text.ElideRight
                                 }
                             }
 
                             Label {
-                                visible: !expanded && profileInfo.hasChanges
+                                visible: !environmentCard.isExpanded && profileInfo.hasChanges
                                 text: "⚠"
                                 color: page.primaryColor
                                 font.pixelSize: 17
                             }
 
                             Label {
-                                visible: expanded && profileInfo.hasChanges
+                                visible: environmentCard.isExpanded && profileInfo.hasChanges
                                 text: "CHANGES"
                                 color: page.primaryColor
                                 font.pixelSize: 9
@@ -1003,21 +1006,28 @@ N0ctUI.PageShell {
                             }
 
                             Label {
-                                visible: !expanded && profileInfo.selectedCount > 0
+                                visible: !environmentCard.isExpanded && profileInfo.selectedCount > 0
                                 text: profileInfo.selectedCount + " selected"
                                 color: page.accentColor
                                 font.pixelSize: 10
                             }
 
                             ToolButton {
-                                text: expanded ? "⌃" : "⌄"
-                                onClicked: page.expandedEnvironmentProfileId =
-                                    expanded ? "" : profileKey
+                                text: environmentCard.isExpanded ? "⌃" : "⌄"
+                                onClicked: {
+                                    var expandedProfiles = page.expandedEnvironmentProfileIds.slice(0)
+                                    var expandedIndex = expandedProfiles.indexOf(environmentCard.profileKey)
+                                    if (expandedIndex >= 0)
+                                        expandedProfiles.splice(expandedIndex, 1)
+                                    else
+                                        expandedProfiles.push(environmentCard.profileKey)
+                                    page.expandedEnvironmentProfileIds = expandedProfiles
+                                }
                             }
                         }
 
                         Label {
-                            visible: !expanded
+                            visible: !environmentCard.isExpanded
                             Layout.fillWidth: true
                             text: profileInfo.selectedCount + " selected  ·  "
                                   + profileInfo.installedCount + " installed"
@@ -1032,8 +1042,11 @@ N0ctUI.PageShell {
                         }
 
                         ColumnLayout {
-                            visible: expanded
+                            visible: environmentCard.isExpanded
                             Layout.fillWidth: true
+                            Layout.minimumHeight: 0
+                            Layout.preferredHeight: environmentCard.isExpanded ? implicitHeight : 0
+                            Layout.maximumHeight: environmentCard.isExpanded ? 1000000 : 0
                             spacing: 14
 
                             RowLayout {

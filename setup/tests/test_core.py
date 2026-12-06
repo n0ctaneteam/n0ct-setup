@@ -10,6 +10,7 @@ from n0ct_setup.engine import apply_template
 from n0ct_setup.resolver import resolve_selections
 from n0ct_setup.startup import run_startup
 from n0ct_setup.hardware import detect_hardware
+from n0ct_setup.inventory import reconcile_installed_environment_components
 from n0ct_setup.kernels import detect_kernels, resolve_kernel_selection
 from n0ct_setup.paths import preferences_path
 from n0ct_setup.store import ConfigStore
@@ -1061,6 +1062,71 @@ class DomainResolverTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "cannot be added and removed"):
             validate_template(template, catalog=self.catalog())
+
+
+class EnvironmentInventoryReconciliationTests(unittest.TestCase):
+    def test_detected_components_are_persisted_without_overwriting_other_state(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            system_file = Path(temporary) / "system.json"
+            store = ConfigStore(system_file)
+            initial = empty_system_config()
+            initial["installed"]["environments"] = ["gaming-lutris"]
+            initial["settings"]["unrelated"] = {"keep": True}
+            store.save_system(initial)
+
+            catalog = {
+                "domains": {
+                    "environments": {
+                        "options": {
+                            "gaming-steam": {"packages": ["steam"]},
+                            "gaming-lutris": {"packages": ["lutris"]},
+                        },
+                    },
+                },
+            }
+
+            def runner(command, **kwargs):
+                return SimpleNamespace(returncode=0, stdout="steam\nlutris\n", stderr="")
+
+            with patch("n0ct_setup.inventory.require_administrator_caller"):
+                result = reconcile_installed_environment_components(
+                    store=store,
+                    catalog=catalog,
+                    runner=runner,
+                )
+
+            saved, exists = store.load_system()
+            self.assertTrue(exists)
+            self.assertTrue(result["available"])
+            self.assertEqual(result["added"], ["gaming-steam"])
+            self.assertEqual(
+                saved["installed"]["environments"],
+                ["gaming-lutris", "gaming-steam"],
+            )
+            self.assertEqual(saved["settings"]["unrelated"], {"keep": True})
+
+    def test_unavailable_package_inventory_does_not_modify_system_config(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            system_file = Path(temporary) / "system.json"
+            store = ConfigStore(system_file)
+            initial = empty_system_config()
+            initial["installed"]["environments"] = ["gaming-lutris"]
+            store.save_system(initial)
+
+            def unavailable(command, **kwargs):
+                return SimpleNamespace(returncode=1, stdout="", stderr="package database unavailable")
+
+            with patch("n0ct_setup.inventory.require_administrator_caller"):
+                result = reconcile_installed_environment_components(
+                    store=store,
+                    catalog={"domains": {"environments": {"options": {}}}},
+                    runner=unavailable,
+                )
+
+            saved, _ = store.load_system()
+            self.assertFalse(result["available"])
+            self.assertFalse(result["updated"])
+            self.assertEqual(saved["installed"]["environments"], ["gaming-lutris"])
 
 
 class SharedEnvironmentResolverTests(unittest.TestCase):

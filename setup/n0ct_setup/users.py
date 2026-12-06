@@ -47,7 +47,7 @@ def require_administrator_caller() -> int:
     """Require root elevation and an administrator original caller."""
     caller_uid = invoking_uid()
     if os.geteuid() != 0 or not _is_administrator(caller_uid):
-        raise PermissionError("account creation requires an administrator (wheel/sudo) account")
+        raise PermissionError("this operation requires an administrator (wheel/sudo) account")
     return caller_uid
 
 
