@@ -64,7 +64,7 @@ def apply_template(
     system_config, _ = store.load_system()
     system_request = template.get("system", {})
     requested_environment_adds = set(system_request.get("add", {}).get("environments", []))
-    requested_environment_removes = system_request.get("remove", {}).get("environments", [])
+    requested_environment_removes = set(system_request.get("remove", {}).get("environments", []))
     installed_for_plan = deepcopy(system_config["installed"])
     if requested_environment_removes:
         inventory = detect_installed_environment_components()
@@ -78,10 +78,16 @@ def apply_template(
             installed_for_plan["environments"] = sorted(current)
     plan = build_plan(template, installed=installed_for_plan)
 
+    # Explicit environment removals are also state removals. Do not rely solely
+    # on resolver output here: stale ownership can survive a previous apply even
+    # when the package-removal patch itself succeeds.
+    has_environment_state_changes = bool(
+        requested_environment_adds or requested_environment_removes
+    )
     has_system_changes = any(
         changes["add"] or changes["remove"]
         for changes in plan["system_changes"].values()
-    ) or bool(plan["system_settings"])
+    ) or bool(plan["system_settings"]) or has_environment_state_changes
     preference_changes = plan["preference_changes"]
     has_preference_changes = bool(preference_changes)
 
@@ -131,6 +137,17 @@ def apply_template(
                 if identifier not in current:
                     current.append(identifier)
             installed_state[domain] = current
+
+        # Treat the UI's explicit environment removal list as authoritative for
+        # ownership persistence. The package patch has already completed above;
+        # failed removals therefore never reach this commit.
+        if requested_environment_removes:
+            removed = requested_environment_removes
+            installed_state["environments"] = [
+                item for item in installed_state.get("environments", [])
+                if item not in removed
+            ]
+
         merged_settings = _merge_dict(
             system_config.get("settings", {}),
             plan["system_settings"],
