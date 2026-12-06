@@ -64,7 +64,6 @@ SummaryModel::setSummaryList( const Calamares::ViewStepList& steps, bool withWid
     for ( Calamares::ViewStep* step : steps )
     {
         QString text = step->prettyStatus();
-        QWidget* widget = withWidgets ? step->createSummaryWidget() : nullptr;
 
         // Never call jobs() while building the summary: some view modules
         // create one-shot jobs and move pending data into them. The summary
@@ -80,6 +79,7 @@ SummaryModel::setSummaryList( const Calamares::ViewStepList& steps, bool withWid
             continue;
         }
 
+        QWidget* widget = withWidgets ? step->createSummaryWidget() : nullptr;
         m_summary << StepSummary { step->prettyName(), text, widget };
     }
     endResetModel();
