@@ -31,6 +31,9 @@
       "properties": {
         "environments": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
         "sessions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "window_managers": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "desktop_environments": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "greeters": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
         "applications": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
         "power_profiles": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
         "automatic_updates": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
