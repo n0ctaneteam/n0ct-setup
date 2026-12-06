@@ -1,0 +1,9 @@
+meta:
+  scope: system
+  name: "NVIDIA proprietary kernel modules — remove"
+  summary: "Remove the NVIDIA proprietary DKMS kernel module stack and userspace utilities."
+  register: false
+packages:
+  remove:
+    - nvidia-dkms
+    - nvidia-utils
