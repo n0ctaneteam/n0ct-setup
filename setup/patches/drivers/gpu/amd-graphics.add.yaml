@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "AMD graphics stack — install"
+  summary: "Install Vulkan support for the detected AMD graphics adapter."
+  register: false
+packages:
+  add:
+    - vulkan-radeon
