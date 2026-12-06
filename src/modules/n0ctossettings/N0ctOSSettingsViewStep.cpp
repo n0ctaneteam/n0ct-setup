@@ -830,7 +830,7 @@ N0ctOSSettingsViewStep::loadHardwareData()
     const auto detectHardware = [this]()
     {
         runJsonCommandAsync(
-            {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
+            {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--mode"), m_mode, QStringLiteral("--json")},
             [this](bool success, QJsonObject hardware, const QString& error)
             {
                 if (!success)
@@ -1141,7 +1141,7 @@ N0ctOSSettingsViewStep::loadBackendData()
         if (m_pageId == QStringLiteral("advanced"))
         {
             runJsonCommandAsync(
-                {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--json")},
+                {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--mode"), m_mode, QStringLiteral("--json")},
                 [this](bool hardwareOk, QJsonObject hardware, const QString& hardwareError)
                 {
                     if (hardwareOk)
