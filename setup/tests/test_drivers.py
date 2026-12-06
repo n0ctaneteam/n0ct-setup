@@ -88,6 +88,7 @@ class DriverProfileTests(unittest.TestCase):
             ["nvidia-open", "nvidia-proprietary"],
         )
         self.assertEqual(nvidia["selectedId"], "nvidia-open")
+        self.assertEqual(nvidia["recommendedId"], "")
         self.assertTrue(nvidia["updatesAvailable"])
         self.assertEqual(nvidia["updatePackages"], ["nvidia-utils"])
 
@@ -125,6 +126,20 @@ class DriverProfileTests(unittest.TestCase):
                 set(),
                 PATCH_ROOT,
             )
+
+    def test_driver_configuration_rejects_unknown_or_non_string_profiles(self):
+        from n0ct_setup.validation import empty_system_config, validate_system_config
+
+        system = empty_system_config()
+        system["settings"]["drivers"] = {"gpu-0000:01:00.0": "nvidia-open"}
+        self.assertEqual(
+            validate_system_config(system)["settings"]["drivers"]["gpu-0000:01:00.0"],
+            "nvidia-open",
+        )
+
+        system["settings"]["drivers"] = {"gpu-0000:01:00.0": ["nvidia-open"]}
+        with self.assertRaisesRegex(ValueError, "unsupported driver profile"):
+            validate_system_config(system)
 
     def test_non_package_patch_has_no_package_inventory(self):
         packages = packages_from_add_patches(
