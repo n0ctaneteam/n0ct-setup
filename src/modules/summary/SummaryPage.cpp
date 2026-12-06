@@ -26,6 +26,7 @@
 #include <QBoxLayout>
 #include <QFrame>
 #include <QLabel>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QSizePolicy>
 
@@ -53,6 +54,36 @@ SummaryPage::SummaryPage( Config* config, QWidget* parent )
     connect( config, &Config::messageChanged, headerLabel, &QLabel::setText );
     layout->addWidget( headerLabel );
     layout->addWidget( m_scrollArea );
+
+    auto* actionBar = new QHBoxLayout;
+    auto* applyStatus = new QLabel( config->applyStatus(), this );
+    applyStatus->setObjectName( "summaryApplyStatus" );
+    applyStatus->setWordWrap( true );
+    applyStatus->setStyleSheet(
+        QStringLiteral( "QLabel#summaryApplyStatus { color: #b7b0d0; background: transparent; }" ) );
+    actionBar->addWidget( applyStatus, 1 );
+
+    auto* applyAllButton = new QPushButton( tr( "Apply all pending changes" ), this );
+    applyAllButton->setObjectName( "summaryApplyAllButton" );
+    applyAllButton->setEnabled( !config->applying() );
+    applyAllButton->setStyleSheet(
+        QStringLiteral(
+            "QPushButton#summaryApplyAllButton { color: #f0edff; background: #171b2b; "
+            "border: 1px solid #00d6e6; border-radius: 8px; padding: 8px 14px; font-weight: 600; }"
+            "QPushButton#summaryApplyAllButton:hover { background: #25213a; }"
+            "QPushButton#summaryApplyAllButton:disabled { color: #8b86a2; border-color: #51416b; }" ) );
+    actionBar->addWidget( applyAllButton, 0 );
+    layout->addLayout( actionBar );
+
+    connect( applyAllButton, &QPushButton::clicked, config, &Config::applyPendingChanges );
+    connect( config, &Config::applyStatusChanged, applyStatus, &QLabel::setText );
+    connect( config, &Config::applyingChanged, applyAllButton, [ applyAllButton ]( bool applying )
+    {
+        applyAllButton->setEnabled( !applying );
+        applyAllButton->setText( applying ? QObject::tr( "Applying…" )
+                                           : QObject::tr( "Apply all pending changes" ) );
+    } );
+
     m_scrollArea->setWidgetResizable( true );
     m_scrollArea->setAttribute( Qt::WA_TranslucentBackground );
     m_scrollArea->setAutoFillBackground( false );
