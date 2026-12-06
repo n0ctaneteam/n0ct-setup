@@ -127,7 +127,7 @@ Control {
             Layout.fillWidth: true
             visible: root.errorText.length > 0
             text: root.errorText
-            color: root.primaryColor
+            color: root.accentColor
             font.pixelSize: 10
             wrapMode: Text.WordWrap
         }
