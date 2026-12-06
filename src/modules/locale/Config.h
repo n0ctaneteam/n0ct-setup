@@ -199,6 +199,8 @@ private:
     std::unique_ptr< QFutureWatcher< Calamares::GeoIP::RegionZonePair > > m_geoipWatcher;
     bool m_hasPersistedLocaleSettings = false;
     bool m_userSelectedLocation = false;
+    QString m_originalSystemTimezone;
+    QVariantMap m_originalSystemLocale;
 };
 
 
