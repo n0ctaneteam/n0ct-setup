@@ -2291,7 +2291,7 @@ N0ctUI.PageShell {
                         Layout.fillWidth: true
                         text: config.mode === "install"
                             ? "The selector lists greeters selected above for installation."
-                            : "The selector lists greeters currently detected as installed. Changing the default updates systemd's display-manager alias; it does not restart your current session."
+                            : "The selector lists installed greeters and any new greeters selected above. Changing the default updates systemd's display-manager alias; it does not restart your current session."
                         color: page.mutedColor
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap
