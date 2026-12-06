@@ -2,6 +2,8 @@
 import subprocess
 
 from .catalog import CONFIG
+from .store import ConfigStore
+from .users import require_administrator_caller
 
 
 def detect_installed_environment_components(catalog: dict = CONFIG, runner=subprocess.run) -> dict:
@@ -49,4 +51,46 @@ def detect_installed_environment_components(catalog: dict = CONFIG, runner=subpr
         "available": True,
         "components": sorted(set(matches)),
         "package_count": len(installed_packages),
+    }
+
+
+
+def reconcile_installed_environment_components(
+    store: ConfigStore | None = None,
+    catalog: dict = CONFIG,
+    runner=subprocess.run,
+) -> dict:
+    """Persist newly detected environment packages as installed ownership.
+
+    This reconciliation is additive: it records packages already present on the
+    machine, but never deletes stored ownership merely because detection is
+    temporarily incomplete or a package was removed outside this application.
+    """
+    require_administrator_caller()
+    store = store or ConfigStore()
+    system, _ = store.load_system()
+    inventory = detect_installed_environment_components(catalog=catalog, runner=runner)
+    if not inventory.get("available"):
+        return {
+            "available": False,
+            "components": [],
+            "added": [],
+            "updated": False,
+            "package_count": inventory.get("package_count", 0),
+        }
+
+    installed = system.setdefault("installed", {})
+    current = set(installed.get("environments", []))
+    detected = set(inventory.get("components", []))
+    added = sorted(detected - current)
+    if added:
+        installed["environments"] = sorted(current | detected)
+        store.save_system(system)
+
+    return {
+        "available": True,
+        "components": sorted(detected),
+        "added": added,
+        "updated": bool(added),
+        "package_count": inventory.get("package_count", 0),
     }
