@@ -4,7 +4,11 @@ from copy import deepcopy
 from .catalog import CONFIG
 from .patches import dispatch_explicit_batch
 from .resolver import resolve_selections
-from .inventory import detect_installed_environment_components
+from .inventory import (
+    detect_installed_environment_components,
+    detect_installed_session_components,
+)
+from .sessions import set_default_greeter
 from .power import apply_power_settings, enable_power_restore
 from .store import ConfigStore
 from .users import require_administrator_caller, resolve_user_context
@@ -65,7 +69,26 @@ def apply_template(
     system_request = template.get("system", {})
     requested_environment_adds = set(system_request.get("add", {}).get("environments", []))
     requested_environment_removes = set(system_request.get("remove", {}).get("environments", []))
+    session_domains = ("window_managers", "desktop_environments", "greeters")
+    requested_session_adds = {
+        domain: set(system_request.get("add", {}).get(domain, []))
+        for domain in session_domains
+    }
+    requested_session_removes = {
+        domain: set(system_request.get("remove", {}).get(domain, []))
+        for domain in session_domains
+    }
+    has_session_state_changes = any(
+        requested_session_adds[domain] or requested_session_removes[domain]
+        for domain in session_domains
+    )
+
     installed_for_plan = deepcopy(system_config["installed"])
+    session_inventory = {
+        "available": False,
+        "components": {domain: [] for domain in session_domains},
+    }
+
     if requested_environment_removes:
         inventory = detect_installed_environment_components()
         if inventory.get("available"):
@@ -76,6 +99,21 @@ def apply_template(
             current = set(installed_for_plan.get("environments", []))
             current.update(discovered)
             installed_for_plan["environments"] = sorted(current)
+
+    if has_session_state_changes:
+        session_inventory = detect_installed_session_components()
+        if session_inventory.get("available"):
+            for domain in session_domains:
+                # Treat physically installed sessions as a removal baseline,
+                # but keep requested additions explicit so ownership is recorded.
+                discovered = (
+                    set(session_inventory.get("components", {}).get(domain, []))
+                    - requested_session_adds[domain]
+                )
+                current = set(installed_for_plan.get(domain, []))
+                current.update(discovered)
+                installed_for_plan[domain] = sorted(current)
+
     plan = build_plan(template, installed=installed_for_plan)
 
     # Explicit environment removals are also state removals. Do not rely solely
@@ -87,7 +125,18 @@ def apply_template(
     has_system_changes = any(
         changes["add"] or changes["remove"]
         for changes in plan["system_changes"].values()
-    ) or bool(plan["system_settings"]) or has_environment_state_changes
+    ) or bool(plan["system_settings"]) or has_environment_state_changes or has_session_state_changes
+
+    session_settings = plan["system_settings"].get("sessions", {})
+    if "default_greeter" in session_settings:
+        default_greeter = session_settings.get("default_greeter") or ""
+        final_greeters = set(installed_for_plan.get("greeters", []))
+        final_greeters.difference_update(plan["system_changes"]["greeters"]["remove"])
+        final_greeters.update(plan["system_changes"]["greeters"]["add"])
+        if default_greeter and default_greeter not in final_greeters:
+            raise ValueError(
+                f"default greeter {default_greeter!r} must be selected and installed"
+            )
     preference_changes = plan["preference_changes"]
     has_preference_changes = bool(preference_changes)
 
@@ -138,15 +187,43 @@ def apply_template(
                     current.append(identifier)
             installed_state[domain] = current
 
-        # Treat the UI's explicit environment removal list as authoritative for
-        # ownership persistence. The package patch has already completed above;
-        # failed removals therefore never reach this commit.
+        # Persist explicitly removed environment IDs only after n0ct-patch has
+        # returned successfully. This also repairs stale state left by earlier
+        # successful package removals.
         if requested_environment_removes:
-            removed = requested_environment_removes
             installed_state["environments"] = [
                 item for item in installed_state.get("environments", [])
-                if item not in removed
+                if item not in requested_environment_removes
             ]
+
+        # Reconcile session ownership from the package database, while keeping
+        # the user's explicit removals authoritative. This supports sessions
+        # installed outside the settings UI without resurrecting removed IDs.
+        if session_inventory.get("available"):
+            for domain in session_domains:
+                current = set(installed_state.get(domain, []))
+                current.update(
+                    set(session_inventory.get("components", {}).get(domain, []))
+                    - requested_session_removes[domain]
+                )
+                installed_state[domain] = sorted(current)
+
+        for domain in session_domains:
+            if requested_session_adds[domain]:
+                current = set(installed_state.get(domain, []))
+                current.update(requested_session_adds[domain])
+                installed_state[domain] = sorted(current)
+            if requested_session_removes[domain]:
+                installed_state[domain] = [
+                    item for item in installed_state.get(domain, [])
+                    if item not in requested_session_removes[domain]
+                ]
+
+        if "sessions" in plan["system_settings"] and "default_greeter" in session_settings:
+            set_default_greeter(
+                session_settings.get("default_greeter") or "",
+                target_system=target_system,
+            )
 
         merged_settings = _merge_dict(
             system_config.get("settings", {}),
@@ -161,6 +238,8 @@ def apply_template(
             )
         if "power" in plan["system_settings"]:
             merged_settings["power"] = deepcopy(plan["system_settings"]["power"])
+        if "sessions" in plan["system_settings"]:
+            merged_settings["sessions"] = deepcopy(plan["system_settings"]["sessions"])
         system_config["settings"] = merged_settings
         store.save_system(system_config)
 
