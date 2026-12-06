@@ -186,6 +186,8 @@ public Q_SLOTS:
      * Asks for confirmation if necessary. Terminates the application.
      */
     void quit();
+    /// Quit after a caller has already obtained confirmation from the user.
+    void quitConfirmed();
     bool quitEnabled() const
     {
         return m_quitEnabled;  ///< Is the quit-button to be enabled
