@@ -17,7 +17,6 @@ def _patches(path: str) -> dict:
 def _session_option(
     label: str,
     description: str,
-    packages: list[str],
     patch_path: str,
     *,
     service_unit: str | None = None,
@@ -25,8 +24,6 @@ def _session_option(
     option = {
         "label": label,
         "description": description,
-        "packages": packages,
-        "source": "pacman",
         "requires": [],
         "conflicts": [],
         "patches": {
@@ -50,8 +47,8 @@ _SESSION_DOMAINS = {
             "hyprland": _session_option(
                 "Hyprland",
                 "Dynamic tiling Wayland compositor.",
-                ["hyprland"],
                 "window-managers/hyprland",
+                
             ),
         },
     },
@@ -65,35 +62,14 @@ _SESSION_DOMAINS = {
             "gnome": _session_option(
                 "GNOME",
                 "The GNOME Shell desktop, settings tools and file manager. GDM remains a separate greeter choice.",
-                [
-                    "gnome-shell",
-                    "gnome-session",
-                    "gnome-settings-daemon",
-                    "gnome-control-center",
-                    "nautilus",
-                    "gnome-keyring",
-                ],
                 "desktop-environments/gnome",
+                
             ),
             "cosmic": _session_option(
                 "COSMIC",
                 "The COSMIC desktop session, compositor, panel, settings and core desktop applications. The active login manager is selected separately.",
-                [
-                    "cosmic-session",
-                    "cosmic-comp",
-                    "cosmic-panel",
-                    "cosmic-settings",
-                    "cosmic-settings-daemon",
-                    "cosmic-files",
-                    "cosmic-launcher",
-                    "cosmic-bg",
-                    "cosmic-applets",
-                    "cosmic-idle",
-                    "cosmic-workspaces",
-                    "cosmic-icon-theme",
-                    "xdg-desktop-portal-cosmic",
-                ],
                 "desktop-environments/cosmic",
+                
             ),
         },
     },
@@ -107,23 +83,23 @@ _SESSION_DOMAINS = {
             "sddm": _session_option(
                 "SDDM",
                 "Qt-based display manager for X11 and Wayland sessions.",
-                ["sddm"],
                 "greeters/sddm",
                 service_unit="sddm.service",
+                
             ),
             "gdm": _session_option(
                 "GDM",
                 "GNOME Display Manager.",
-                ["gdm"],
                 "greeters/gdm",
                 service_unit="gdm.service",
+                
             ),
             "greetd": _session_option(
                 "greetd + tuigreet",
                 "Lightweight greetd login service with the tuigreet console frontend.",
-                ["greetd", "greetd-tuigreet"],
                 "greeters/greetd",
                 service_unit="greetd.service",
+                
             ),
         },
     },
@@ -136,8 +112,6 @@ def _component(
     description: str,
     profile: str,
     group: str,
-    packages: list[str],
-    source: str = "pacman",
     *,
     shared_id: str | None = None,
     requires: list[str] | None = None,
@@ -154,8 +128,6 @@ def _component(
         "profile": profile,
         "category": category,
         "group": group,
-        "packages": packages,
-        "source": source,
         "shared_id": shared_id,
         "requires": requires or [],
         "conflicts": conflicts or [],
@@ -190,7 +162,7 @@ def _group(identifier: str, label: str, *components: str) -> dict:
     return {"id": identifier, "label": label, "components": list(components)}
 
 
-# Shared editor packages use the same resource ID and patch files in every
+# Shared editor components use the same resource ID and patch files in every
 # language profile. The UI shows them as owned by the profile that selected
 # them, and the resolver retains them until their last owner is removed.
 _SHARED_VSCODE = "development-vscode"
@@ -202,430 +174,830 @@ _ENVIRONMENT_COMPONENTS = {
     # Gaming
     # ------------------------------------------------------------------
     "gaming-steam": _component(
-        "gaming-steam", "Steam", "Steam client and its native Linux integration.",
-        "gaming.core", "platforms", ["steam"], recommended=True,
+        "gaming-steam",
+        "Steam",
+        "Steam client and its native Linux integration.",
+        "gaming.core",
+        "platforms",
+        recommended=True,
         warning="The multilib repository must be enabled for Steam's 32-bit runtime dependencies.",
+        
     ),
     "gaming-lutris": _component(
-        "gaming-lutris", "Lutris", "Open-source game launcher and library manager.",
-        "gaming.core", "platforms", ["lutris"],
+        "gaming-lutris",
+        "Lutris",
+        "Open-source game launcher and library manager.",
+        "gaming.core",
+        "platforms",
+        
     ),
     "gaming-heroic": _component(
-        "gaming-heroic", "Heroic Games Launcher", "Launcher for supported Epic, GOG and Amazon libraries.",
-        "gaming.core", "platforms", ["heroic-games-launcher-bin"], "aur",
+        "gaming-heroic",
+        "Heroic Games Launcher",
+        "Launcher for supported Epic, GOG and Amazon libraries.",
+        "gaming.core",
+        "platforms",
         upstream_url="https://heroicgameslauncher.com/",
+        
     ),
     "gaming-bottles": _component(
-        "gaming-bottles", "Bottles", "Manage isolated Wine environments for Windows applications and games.",
-        "gaming.core", "platforms", ["bottles"], "aur",
+        "gaming-bottles",
+        "Bottles",
+        "Manage isolated Wine environments for Windows applications and games.",
+        "gaming.core",
+        "platforms",
         upstream_url="https://usebottles.com/",
+        
     ),
     "gaming-wine": _component(
-        "gaming-wine", "Wine", "Windows compatibility layer for Linux.",
-        "gaming.core", "compatibility", ["wine"],
+        "gaming-wine",
+        "Wine",
+        "Windows compatibility layer for Linux.",
+        "gaming.core",
+        "compatibility",
         conflicts=["environments.gaming-wine-staging"],
+        
     ),
     "gaming-wine-staging": _component(
-        "gaming-wine-staging", "Wine Staging", "Experimental Wine patches for compatibility testing.",
-        "gaming.core", "compatibility", ["wine-staging"],
+        "gaming-wine-staging",
+        "Wine Staging",
+        "Experimental Wine patches for compatibility testing.",
+        "gaming.core",
+        "compatibility",
         conflicts=["environments.gaming-wine"],
+        
     ),
     "gaming-winetricks": _component(
-        "gaming-winetricks", "Winetricks", "Manage common runtime libraries and settings in Wine prefixes.",
-        "gaming.core", "compatibility", ["winetricks"],
+        "gaming-winetricks",
+        "Winetricks",
+        "Manage common runtime libraries and settings in Wine prefixes.",
+        "gaming.core",
+        "compatibility",
         requires=["environments.gaming-wine"],
+        
     ),
     "gaming-proton-ge": _component(
-        "gaming-proton-ge", "Proton-GE", "Community Proton build for additional game compatibility.",
-        "gaming.core", "compatibility", ["proton-ge-custom-bin"], "aur",
+        "gaming-proton-ge",
+        "Proton-GE",
+        "Community Proton build for additional game compatibility.",
+        "gaming.core",
+        "compatibility",
         upstream_url="https://github.com/GloriousEggroll/proton-ge-custom",
+        
     ),
     "gaming-gamescope": _component(
-        "gaming-gamescope", "Gamescope", "Micro-compositor for game scaling, frame pacing and nested sessions.",
-        "gaming.core", "performance", ["gamescope"],
+        "gaming-gamescope",
+        "Gamescope",
+        "Micro-compositor for game scaling, frame pacing and nested sessions.",
+        "gaming.core",
+        "performance",
+        
     ),
     "gaming-gamemode": _component(
-        "gaming-gamemode", "GameMode", "Per-game performance tuning service.",
-        "gaming.core", "performance", ["gamemode"],
+        "gaming-gamemode",
+        "GameMode",
+        "Per-game performance tuning service.",
+        "gaming.core",
+        "performance",
+        
     ),
     "gaming-mangohud": _component(
-        "gaming-mangohud", "MangoHud", "In-game performance and hardware monitoring overlay.",
-        "gaming.core", "performance", ["mangohud"],
+        "gaming-mangohud",
+        "MangoHud",
+        "In-game performance and hardware monitoring overlay.",
+        "gaming.core",
+        "performance",
+        
     ),
     "gaming-goverlay": _component(
-        "gaming-goverlay", "GOverlay", "Graphical configuration utility for MangoHud and related overlays.",
-        "gaming.core", "performance", ["goverlay"],
+        "gaming-goverlay",
+        "GOverlay",
+        "Graphical configuration utility for MangoHud and related overlays.",
+        "gaming.core",
+        "performance",
+        
     ),
     "gaming-vkbasalt": _component(
-        "gaming-vkbasalt", "vkBasalt", "Vulkan post-processing layer for supported games.",
-        "gaming.core", "performance", ["vkbasalt"],
+        "gaming-vkbasalt",
+        "vkBasalt",
+        "Vulkan post-processing layer for supported games.",
+        "gaming.core",
+        "performance",
+        
     ),
     "gaming-obs": _component(
-        "gaming-obs", "OBS Studio", "Recording and live-streaming studio.",
-        "gaming.core", "capture", ["obs-studio"],
+        "gaming-obs",
+        "OBS Studio",
+        "Recording and live-streaming studio.",
+        "gaming.core",
+        "capture",
+        
     ),
     "gaming-discord": _component(
-        "gaming-discord", "Discord", "Voice, text and community communication client.",
-        "gaming.core", "capture", ["discord"],
+        "gaming-discord",
+        "Discord",
+        "Voice, text and community communication client.",
+        "gaming.core",
+        "capture",
+        
     ),
     "gaming-steam-devices": _component(
-        "gaming-steam-devices", "Controller rules", "Additional udev rules for supported game controllers.",
-        "gaming.core", "controllers", ["steam-devices"],
+        "gaming-steam-devices",
+        "Controller rules",
+        "Additional udev rules for supported game controllers.",
+        "gaming.core",
+        "controllers",
+        
     ),
 
     # ------------------------------------------------------------------
     # Minecraft — vendor launcher plus independently selectable extras.
     # ------------------------------------------------------------------
     "minecraft-launcher": _component(
-        "minecraft-launcher", "Official Minecraft Launcher",
+        "minecraft-launcher",
+        "Official Minecraft Launcher",
         "The original Mojang/Microsoft launcher, packaged by the community from the vendor's official distribution.",
-        "gaming.minecraft", "launcher", ["minecraft-launcher"], "aur",
-        recommended=True, upstream_url="https://www.minecraft.net/en-us/download",
+        "gaming.minecraft",
+        "launcher",
+        recommended=True,
+        upstream_url="https://www.minecraft.net/en-us/download",
         warning="Requires a valid Minecraft account and acceptance of the vendor terms.",
+        
     ),
     "minecraft-java-8": _component(
-        "minecraft-java-8", "Java 8 runtime", "Legacy Java runtime for older modpacks and versions.",
-        "gaming.minecraft", "java", ["jre8-openjdk"], "aur",
+        "minecraft-java-8",
+        "Java 8 runtime",
+        "Legacy Java runtime for older modpacks and versions.",
+        "gaming.minecraft",
+        "java",
+        
     ),
     "minecraft-java-17": _component(
-        "minecraft-java-17", "Java 17 runtime", "Java runtime used by many older modern-era modpacks.",
-        "gaming.minecraft", "java", ["jre17-openjdk"],
+        "minecraft-java-17",
+        "Java 17 runtime",
+        "Java runtime used by many older modern-era modpacks.",
+        "gaming.minecraft",
+        "java",
+        
     ),
     "minecraft-java-21": _component(
-        "minecraft-java-21", "Java 21 runtime", "Current long-term-support runtime for modern Minecraft releases.",
-        "gaming.minecraft", "java", ["jre21-openjdk"], recommended=True,
+        "minecraft-java-21",
+        "Java 21 runtime",
+        "Current long-term-support runtime for modern Minecraft releases.",
+        "gaming.minecraft",
+        "java",
+        recommended=True,
+        
     ),
     "minecraft-fabric": _component(
-        "minecraft-fabric", "Fabric", "Official Fabric installer JAR, downloaded from Fabric's official metadata and Maven endpoints.",
-        "gaming.minecraft", "mod-loaders", [], "official-upstream",
+        "minecraft-fabric",
+        "Fabric",
+        "Official Fabric installer JAR, downloaded from Fabric's official metadata and Maven endpoints.",
+        "gaming.minecraft",
+        "mod-loaders",
         upstream_url="https://fabricmc.net/",
+        
     ),
     "minecraft-forge": _component(
-        "minecraft-forge", "Minecraft Forge", "Official Forge installer JAR, downloaded from Forge's official Maven metadata.",
-        "gaming.minecraft", "mod-loaders", [], "official-upstream",
+        "minecraft-forge",
+        "Minecraft Forge",
+        "Official Forge installer JAR, downloaded from Forge's official Maven metadata.",
+        "gaming.minecraft",
+        "mod-loaders",
         upstream_url="https://files.minecraftforge.net/",
+        
     ),
     "minecraft-neoforge": _component(
-        "minecraft-neoforge", "NeoForge", "Official NeoForge installer JAR, downloaded from NeoForged's Maven repository.",
-        "gaming.minecraft", "mod-loaders", [], "official-upstream",
+        "minecraft-neoforge",
+        "NeoForge",
+        "Official NeoForge installer JAR, downloaded from NeoForged's Maven repository.",
+        "gaming.minecraft",
+        "mod-loaders",
         upstream_url="https://neoforged.net/",
+        
     ),
     "minecraft-quilt": _component(
-        "minecraft-quilt", "Quilt", "Official Quilt installer JAR, downloaded from the QuiltMC release feed.",
-        "gaming.minecraft", "mod-loaders", [], "official-upstream",
+        "minecraft-quilt",
+        "Quilt",
+        "Official Quilt installer JAR, downloaded from the QuiltMC release feed.",
+        "gaming.minecraft",
+        "mod-loaders",
         upstream_url="https://quiltmc.org/",
+        
     ),
     "minecraft-server": _component(
-        "minecraft-server", "Official Java server", "Latest official Minecraft Java server JAR, downloaded from Mojang's version manifest.",
-        "gaming.minecraft", "server", [], "official-download",
+        "minecraft-server",
+        "Official Java server",
+        "Latest official Minecraft Java server JAR, downloaded from Mojang's version manifest.",
+        "gaming.minecraft",
+        "server",
         upstream_url="https://www.minecraft.net/en-us/download/server",
+        
     ),
 
     # ------------------------------------------------------------------
     # Development — shared foundation and language-specific toolchains.
     # ------------------------------------------------------------------
     "development-git": _component(
-        "development-git", "Git", "Distributed version control.",
-        "development.core", "foundation", ["git"], recommended=True,
+        "development-git",
+        "Git",
+        "Distributed version control.",
+        "development.core",
+        "foundation",
+        recommended=True,
+        
     ),
     "development-github-cli": _component(
-        "development-github-cli", "GitHub CLI", "Manage GitHub repositories, issues and pull requests from the terminal.",
-        "development.core", "foundation", ["github-cli"],
+        "development-github-cli",
+        "GitHub CLI",
+        "Manage GitHub repositories, issues and pull requests from the terminal.",
+        "development.core",
+        "foundation",
+        
     ),
     "development-cmake": _component(
-        "development-cmake", "CMake", "Cross-platform build-system generator.",
-        "development.core", "foundation", ["cmake"], shared_id="development-cmake",
+        "development-cmake",
+        "CMake",
+        "Cross-platform build-system generator.",
+        "development.core",
+        "foundation",
+        shared_id="development-cmake",
+        
     ),
     "development-ninja": _component(
-        "development-ninja", "Ninja", "Fast build system commonly paired with CMake.",
-        "development.core", "foundation", ["ninja"], shared_id="development-ninja",
+        "development-ninja",
+        "Ninja",
+        "Fast build system commonly paired with CMake.",
+        "development.core",
+        "foundation",
+        shared_id="development-ninja",
+        
     ),
     "development-vscode": _component(
-        "development-vscode", "Visual Studio Code", "Microsoft-branded VS Code binary; community-packaged for Arch.",
-        "development.core", "editors", ["visual-studio-code-bin"], "aur",
-        shared_id=_SHARED_VSCODE, recommended=True,
+        "development-vscode",
+        "Visual Studio Code",
+        "Microsoft-branded VS Code binary; community-packaged for Arch.",
+        "development.core",
+        "editors",
+        shared_id=_SHARED_VSCODE,
+        recommended=True,
         patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
+        
     ),
     "development-code-oss": _component(
-        "development-code-oss", "Code - OSS", "Arch Linux's open-source build of Visual Studio Code.",
-        "development.core", "editors", ["code"],
+        "development-code-oss",
+        "Code - OSS",
+        "Arch Linux's open-source build of Visual Studio Code.",
+        "development.core",
+        "editors",
         shared_id=_SHARED_CODE_OSS,
         upstream_url="https://github.com/microsoft/vscode",
+        
     ),
     "development-zed": _component(
-        "development-zed", "Zed", "Fast native code editor.",
-        "development.core", "editors", ["zed"],
-        shared_id=_SHARED_ZED, patch_path="development/shared/zed", upstream_url="https://zed.dev/",
+        "development-zed",
+        "Zed",
+        "Fast native code editor.",
+        "development.core",
+        "editors",
+        shared_id=_SHARED_ZED,
+        patch_path="development/shared/zed",
+        upstream_url="https://zed.dev/",
+        
     ),
     "development-jetbrains-toolbox": _component(
-        "development-jetbrains-toolbox", "JetBrains Toolbox", "Manage JetBrains IDE installations and updates.",
-        "development.core", "editors", ["jetbrains-toolbox"], "aur",
+        "development-jetbrains-toolbox",
+        "JetBrains Toolbox",
+        "Manage JetBrains IDE installations and updates.",
+        "development.core",
+        "editors",
         upstream_url="https://www.jetbrains.com/toolbox-app/",
+        
     ),
 
     # Rust
     "development-rustup": _component(
-        "development-rustup", "Rustup + Cargo", "Rust toolchain installer, compiler and Cargo package manager.",
-        "development.rust", "toolchain", ["rustup"], recommended=True,
+        "development-rustup",
+        "Rustup + Cargo",
+        "Rust toolchain installer, compiler and Cargo package manager.",
+        "development.rust",
+        "toolchain",
+        recommended=True,
         upstream_url="https://rust-lang.org/tools/install/",
+        
     ),
     "development-rust-analyzer": _component(
-        "development-rust-analyzer", "rust-analyzer", "Language server for Rust editor integrations.",
-        "development.rust", "toolchain", ["rust-analyzer"],
+        "development-rust-analyzer",
+        "rust-analyzer",
+        "Language server for Rust editor integrations.",
+        "development.rust",
+        "toolchain",
+        
     ),
     "development-rust-debuggers": _component(
-        "development-rust-debuggers", "Debugging tools", "GDB and LLDB support for native Rust debugging.",
-        "development.rust", "toolchain", ["gdb", "lldb"],
+        "development-rust-debuggers",
+        "Debugging tools",
+        "GDB and LLDB support for native Rust debugging.",
+        "development.rust",
+        "toolchain",
         shared_id="development-native-debuggers",
+        
     ),
     "development-rust-vscode": _component(
-        "development-rust-vscode", "Visual Studio Code", "VS Code with Rust Analyzer and debugging integration.",
-        "development.rust", "editors", ["visual-studio-code-bin"], "aur",
-        shared_id=_SHARED_VSCODE, recommended=True,
+        "development-rust-vscode",
+        "Visual Studio Code",
+        "VS Code with Rust Analyzer and debugging integration.",
+        "development.rust",
+        "editors",
+        shared_id=_SHARED_VSCODE,
+        recommended=True,
         patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
+        
     ),
     "development-rust-zed": _component(
-        "development-rust-zed", "Zed", "Zed editor with Rust language support.",
-        "development.rust", "editors", ["zed"], shared_id=_SHARED_ZED,
-        patch_path="development/shared/zed", upstream_url="https://zed.dev/",
+        "development-rust-zed",
+        "Zed",
+        "Zed editor with Rust language support.",
+        "development.rust",
+        "editors",
+        shared_id=_SHARED_ZED,
+        patch_path="development/shared/zed",
+        upstream_url="https://zed.dev/",
+        
     ),
     "development-rust-rustrover": _component(
-        "development-rust-rustrover", "RustRover", "JetBrains IDE dedicated to Rust development.",
-        "development.rust", "editors", ["rustrover"], "aur",
-        recommended=True, upstream_url="https://www.jetbrains.com/rust/",
+        "development-rust-rustrover",
+        "RustRover",
+        "JetBrains IDE dedicated to Rust development.",
+        "development.rust",
+        "editors",
+        recommended=True,
+        upstream_url="https://www.jetbrains.com/rust/",
+        
     ),
 
     # Go
     "development-go": _component(
-        "development-go", "Go toolchain", "Go compiler, standard library and go command.",
-        "development.go", "toolchain", ["go"], recommended=True,
+        "development-go",
+        "Go toolchain",
+        "Go compiler, standard library and go command.",
+        "development.go",
+        "toolchain",
+        recommended=True,
         upstream_url="https://go.dev/dl/",
+        
     ),
     "development-gopls": _component(
-        "development-gopls", "gopls", "Official Go language server.",
-        "development.go", "toolchain", ["gopls"], upstream_url="https://pkg.go.dev/golang.org/x/tools/gopls",
+        "development-gopls",
+        "gopls",
+        "Official Go language server.",
+        "development.go",
+        "toolchain",
+        upstream_url="https://pkg.go.dev/golang.org/x/tools/gopls",
+        
     ),
     "development-delve": _component(
-        "development-delve", "Delve debugger", "Debugger for Go programs.",
-        "development.go", "toolchain", ["delve"],
+        "development-delve",
+        "Delve debugger",
+        "Debugger for Go programs.",
+        "development.go",
+        "toolchain",
+        
     ),
     "development-golangci-lint": _component(
-        "development-golangci-lint", "golangci-lint", "Aggregated Go linters and static analysis.",
-        "development.go", "toolchain", ["golangci-lint"],
+        "development-golangci-lint",
+        "golangci-lint",
+        "Aggregated Go linters and static analysis.",
+        "development.go",
+        "toolchain",
+        
     ),
     "development-go-vscode": _component(
-        "development-go-vscode", "Visual Studio Code", "VS Code with the Go extension and gopls integration.",
-        "development.go", "editors", ["visual-studio-code-bin"], "aur",
-        shared_id=_SHARED_VSCODE, recommended=True, patch_path="development/shared/visual-studio-code",
+        "development-go-vscode",
+        "Visual Studio Code",
+        "VS Code with the Go extension and gopls integration.",
+        "development.go",
+        "editors",
+        shared_id=_SHARED_VSCODE,
+        recommended=True,
+        patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
+        
     ),
     "development-go-zed": _component(
-        "development-go-zed", "Zed", "Zed editor with Go language support.",
-        "development.go", "editors", ["zed"], shared_id=_SHARED_ZED,
-        patch_path="development/shared/zed", upstream_url="https://zed.dev/",
+        "development-go-zed",
+        "Zed",
+        "Zed editor with Go language support.",
+        "development.go",
+        "editors",
+        shared_id=_SHARED_ZED,
+        patch_path="development/shared/zed",
+        upstream_url="https://zed.dev/",
+        
     ),
     "development-goland": _component(
-        "development-goland", "GoLand", "JetBrains IDE for Go development.",
-        "development.go", "editors", ["goland"], "aur", recommended=True, upstream_url="https://www.jetbrains.com/go/",
+        "development-goland",
+        "GoLand",
+        "JetBrains IDE for Go development.",
+        "development.go",
+        "editors",
+        recommended=True,
+        upstream_url="https://www.jetbrains.com/go/",
+        
     ),
 
     # JavaScript / TypeScript
     "development-nodejs": _component(
-        "development-nodejs", "Node.js", "JavaScript runtime and npm package manager.",
-        "development.javascript-typescript", "runtimes", ["nodejs", "npm"], recommended=True,
+        "development-nodejs",
+        "Node.js",
+        "JavaScript runtime and npm package manager.",
+        "development.javascript-typescript",
+        "runtimes",
+        recommended=True,
         upstream_url="https://nodejs.org/",
+        
     ),
     "development-pnpm": _component(
-        "development-pnpm", "pnpm", "Disk-efficient Node.js package manager.",
-        "development.javascript-typescript", "package-managers", ["pnpm"],
+        "development-pnpm",
+        "pnpm",
+        "Disk-efficient Node.js package manager.",
+        "development.javascript-typescript",
+        "package-managers",
+        
     ),
     "development-yarn": _component(
-        "development-yarn", "Yarn", "Alternative JavaScript package manager.",
-        "development.javascript-typescript", "package-managers", ["yarn"],
+        "development-yarn",
+        "Yarn",
+        "Alternative JavaScript package manager.",
+        "development.javascript-typescript",
+        "package-managers",
+        
     ),
     "development-bun": _component(
-        "development-bun", "Bun", "JavaScript runtime, bundler, test runner and package manager.",
-        "development.javascript-typescript", "runtimes", ["bun"], "aur", upstream_url="https://bun.sh/",
+        "development-bun",
+        "Bun",
+        "JavaScript runtime, bundler, test runner and package manager.",
+        "development.javascript-typescript",
+        "runtimes",
+        upstream_url="https://bun.sh/",
+        
     ),
     "development-deno": _component(
-        "development-deno", "Deno", "JavaScript and TypeScript runtime with built-in tooling.",
-        "development.javascript-typescript", "runtimes", ["deno"],
+        "development-deno",
+        "Deno",
+        "JavaScript and TypeScript runtime with built-in tooling.",
+        "development.javascript-typescript",
+        "runtimes",
         upstream_url="https://deno.com/",
+        
     ),
     "development-typescript": _component(
-        "development-typescript", "TypeScript", "Typed JavaScript compiler and language tooling.",
-        "development.javascript-typescript", "tooling", ["typescript"],
+        "development-typescript",
+        "TypeScript",
+        "Typed JavaScript compiler and language tooling.",
+        "development.javascript-typescript",
+        "tooling",
+        
     ),
     "development-javascript-vscode": _component(
-        "development-javascript-vscode", "Visual Studio Code", "VS Code with JavaScript and TypeScript support.",
-        "development.javascript-typescript", "editors", ["visual-studio-code-bin"], "aur",
-        shared_id=_SHARED_VSCODE, recommended=True, patch_path="development/shared/visual-studio-code",
+        "development-javascript-vscode",
+        "Visual Studio Code",
+        "VS Code with JavaScript and TypeScript support.",
+        "development.javascript-typescript",
+        "editors",
+        shared_id=_SHARED_VSCODE,
+        recommended=True,
+        patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
+        
     ),
     "development-javascript-zed": _component(
-        "development-javascript-zed", "Zed", "Zed editor with JavaScript and TypeScript support.",
-        "development.javascript-typescript", "editors", ["zed"], shared_id=_SHARED_ZED,
-        patch_path="development/shared/zed", upstream_url="https://zed.dev/",
+        "development-javascript-zed",
+        "Zed",
+        "Zed editor with JavaScript and TypeScript support.",
+        "development.javascript-typescript",
+        "editors",
+        shared_id=_SHARED_ZED,
+        patch_path="development/shared/zed",
+        upstream_url="https://zed.dev/",
+        
     ),
     "development-webstorm": _component(
-        "development-webstorm", "WebStorm", "JetBrains IDE for JavaScript and TypeScript.",
-        "development.javascript-typescript", "editors", ["webstorm"], "aur",
-        recommended=True, upstream_url="https://www.jetbrains.com/webstorm/",
+        "development-webstorm",
+        "WebStorm",
+        "JetBrains IDE for JavaScript and TypeScript.",
+        "development.javascript-typescript",
+        "editors",
+        recommended=True,
+        upstream_url="https://www.jetbrains.com/webstorm/",
+        
     ),
 
     # Python
     "development-python": _component(
-        "development-python", "Python", "Python interpreter and standard library.",
-        "development.python", "runtime", ["python"], recommended=True,
+        "development-python",
+        "Python",
+        "Python interpreter and standard library.",
+        "development.python",
+        "runtime",
+        recommended=True,
         upstream_url="https://www.python.org/",
+        
     ),
     "development-python-pip": _component(
-        "development-python-pip", "pip", "Python package installer.",
-        "development.python", "tooling", ["python-pip"],
+        "development-python-pip",
+        "pip",
+        "Python package installer.",
+        "development.python",
+        "tooling",
+        
     ),
     "development-uv": _component(
-        "development-uv", "uv", "Fast Python package and project manager.",
-        "development.python", "tooling", ["uv"], upstream_url="https://docs.astral.sh/uv/",
+        "development-uv",
+        "uv",
+        "Fast Python package and project manager.",
+        "development.python",
+        "tooling",
+        upstream_url="https://docs.astral.sh/uv/",
+        
     ),
     "development-pipx": _component(
-        "development-pipx", "pipx", "Install Python CLI applications in isolated environments.",
-        "development.python", "tooling", ["python-pipx"],
+        "development-pipx",
+        "pipx",
+        "Install Python CLI applications in isolated environments.",
+        "development.python",
+        "tooling",
+        
     ),
     "development-poetry": _component(
-        "development-poetry", "Poetry", "Python dependency and project management.",
-        "development.python", "tooling", ["python-poetry"],
+        "development-poetry",
+        "Poetry",
+        "Python dependency and project management.",
+        "development.python",
+        "tooling",
+        
     ),
     "development-jupyter": _component(
-        "development-jupyter", "JupyterLab", "Interactive notebooks and data-science workbench.",
-        "development.python", "tooling", ["jupyterlab"],
+        "development-jupyter",
+        "JupyterLab",
+        "Interactive notebooks and data-science workbench.",
+        "development.python",
+        "tooling",
+        
     ),
     "development-python-lint": _component(
-        "development-python-lint", "Ruff + mypy", "Python linting, formatting and static type checking.",
-        "development.python", "tooling", ["ruff", "mypy"],
+        "development-python-lint",
+        "Ruff + mypy",
+        "Python linting, formatting and static type checking.",
+        "development.python",
+        "tooling",
+        
     ),
     "development-python-vscode": _component(
-        "development-python-vscode", "Visual Studio Code", "VS Code with Python and debugging support.",
-        "development.python", "editors", ["visual-studio-code-bin"], "aur",
-        shared_id=_SHARED_VSCODE, recommended=True, patch_path="development/shared/visual-studio-code",
+        "development-python-vscode",
+        "Visual Studio Code",
+        "VS Code with Python and debugging support.",
+        "development.python",
+        "editors",
+        shared_id=_SHARED_VSCODE,
+        recommended=True,
+        patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
+        
     ),
     "development-python-zed": _component(
-        "development-python-zed", "Zed", "Zed editor with Python support.",
-        "development.python", "editors", ["zed"], shared_id=_SHARED_ZED,
-        patch_path="development/shared/zed", upstream_url="https://zed.dev/",
+        "development-python-zed",
+        "Zed",
+        "Zed editor with Python support.",
+        "development.python",
+        "editors",
+        shared_id=_SHARED_ZED,
+        patch_path="development/shared/zed",
+        upstream_url="https://zed.dev/",
+        
     ),
     "development-pycharm": _component(
-        "development-pycharm", "PyCharm", "JetBrains IDE for Python development.",
-        "development.python", "editors", ["pycharm-professional"], "aur",
-        recommended=True, upstream_url="https://www.jetbrains.com/pycharm/",
+        "development-pycharm",
+        "PyCharm",
+        "JetBrains IDE for Python development.",
+        "development.python",
+        "editors",
+        recommended=True,
+        upstream_url="https://www.jetbrains.com/pycharm/",
+        
     ),
 
     # C / C++
     "development-gcc": _component(
-        "development-gcc", "GCC", "GNU C and C++ compiler toolchain.",
-        "development.cpp", "compilers", ["gcc"], recommended=True,
+        "development-gcc",
+        "GCC",
+        "GNU C and C++ compiler toolchain.",
+        "development.cpp",
+        "compilers",
+        recommended=True,
+        
     ),
     "development-clang": _component(
-        "development-clang", "Clang / LLVM", "LLVM C, C++ and Objective-C compiler toolchain.",
-        "development.cpp", "compilers", ["clang", "llvm"],
+        "development-clang",
+        "Clang / LLVM",
+        "LLVM C, C++ and Objective-C compiler toolchain.",
+        "development.cpp",
+        "compilers",
+        
     ),
     "development-cpp-cmake": _component(
-        "development-cpp-cmake", "CMake", "Cross-platform build-system generator shared with Development Core.",
-        "development.cpp", "build", ["cmake"], shared_id="development-cmake",
+        "development-cpp-cmake",
+        "CMake",
+        "Cross-platform build-system generator shared with Development Core.",
+        "development.cpp",
+        "build",
+        shared_id="development-cmake",
         patch_path="development/core/development-cmake",
+        
     ),
     "development-cpp-ninja": _component(
-        "development-cpp-ninja", "Ninja", "Fast build system shared with Development Core.",
-        "development.cpp", "build", ["ninja"], shared_id="development-ninja",
+        "development-cpp-ninja",
+        "Ninja",
+        "Fast build system shared with Development Core.",
+        "development.cpp",
+        "build",
+        shared_id="development-ninja",
         patch_path="development/core/development-ninja",
+        
     ),
     "development-cpp-debug": _component(
-        "development-cpp-debug", "Debuggers", "GDB and LLDB native debuggers.",
-        "development.cpp", "debugging", ["gdb", "lldb"],
+        "development-cpp-debug",
+        "Debuggers",
+        "GDB and LLDB native debuggers.",
+        "development.cpp",
+        "debugging",
         shared_id="development-native-debuggers",
         patch_path="development/rust/development-rust-debuggers",
+        
     ),
     "development-cpp-vscode": _component(
-        "development-cpp-vscode", "Visual Studio Code", "VS Code with C/C++ and CMake integration.",
-        "development.cpp", "editors", ["visual-studio-code-bin"], "aur",
-        shared_id=_SHARED_VSCODE, recommended=True, patch_path="development/shared/visual-studio-code",
+        "development-cpp-vscode",
+        "Visual Studio Code",
+        "VS Code with C/C++ and CMake integration.",
+        "development.cpp",
+        "editors",
+        shared_id=_SHARED_VSCODE,
+        recommended=True,
+        patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
+        
     ),
     "development-cpp-zed": _component(
-        "development-cpp-zed", "Zed", "Zed editor with C and C++ support.",
-        "development.cpp", "editors", ["zed"], shared_id=_SHARED_ZED,
-        patch_path="development/shared/zed", upstream_url="https://zed.dev/",
+        "development-cpp-zed",
+        "Zed",
+        "Zed editor with C and C++ support.",
+        "development.cpp",
+        "editors",
+        shared_id=_SHARED_ZED,
+        patch_path="development/shared/zed",
+        upstream_url="https://zed.dev/",
+        
     ),
     "development-clion": _component(
-        "development-clion", "CLion", "JetBrains C and C++ IDE.",
-        "development.cpp", "editors", ["clion"], "aur", recommended=True, upstream_url="https://www.jetbrains.com/clion/",
+        "development-clion",
+        "CLion",
+        "JetBrains C and C++ IDE.",
+        "development.cpp",
+        "editors",
+        recommended=True,
+        upstream_url="https://www.jetbrains.com/clion/",
+        
     ),
 
     # Java
     "development-jdk-17": _component(
-        "development-jdk-17", "OpenJDK 17", "Java 17 development kit.",
-        "development.java", "toolchain", ["jdk17-openjdk"],
+        "development-jdk-17",
+        "OpenJDK 17",
+        "Java 17 development kit.",
+        "development.java",
+        "toolchain",
+        
     ),
     "development-jdk-21": _component(
-        "development-jdk-21", "OpenJDK 21", "Java 21 development kit.",
-        "development.java", "toolchain", ["jdk21-openjdk"], recommended=True,
+        "development-jdk-21",
+        "OpenJDK 21",
+        "Java 21 development kit.",
+        "development.java",
+        "toolchain",
+        recommended=True,
+        
     ),
     "development-gradle": _component(
-        "development-gradle", "Gradle", "Build automation system for JVM projects.",
-        "development.java", "build", ["gradle"],
+        "development-gradle",
+        "Gradle",
+        "Build automation system for JVM projects.",
+        "development.java",
+        "build",
+        
     ),
     "development-maven": _component(
-        "development-maven", "Maven", "Build and dependency management for JVM projects.",
-        "development.java", "build", ["maven"],
+        "development-maven",
+        "Maven",
+        "Build and dependency management for JVM projects.",
+        "development.java",
+        "build",
+        
     ),
     "development-java-vscode": _component(
-        "development-java-vscode", "Visual Studio Code", "VS Code with Java language and debugging support.",
-        "development.java", "editors", ["visual-studio-code-bin"], "aur",
-        shared_id=_SHARED_VSCODE, recommended=True, patch_path="development/shared/visual-studio-code",
+        "development-java-vscode",
+        "Visual Studio Code",
+        "VS Code with Java language and debugging support.",
+        "development.java",
+        "editors",
+        shared_id=_SHARED_VSCODE,
+        recommended=True,
+        patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
+        
     ),
     "development-java-zed": _component(
-        "development-java-zed", "Zed", "Zed editor with Java support.",
-        "development.java", "editors", ["zed"], shared_id=_SHARED_ZED,
-        patch_path="development/shared/zed", upstream_url="https://zed.dev/",
+        "development-java-zed",
+        "Zed",
+        "Zed editor with Java support.",
+        "development.java",
+        "editors",
+        shared_id=_SHARED_ZED,
+        patch_path="development/shared/zed",
+        upstream_url="https://zed.dev/",
+        
     ),
     "development-intellij": _component(
-        "development-intellij", "IntelliJ IDEA", "JetBrains IDE for Java and Kotlin development.",
-        "development.java", "editors", ["intellij-idea-ultimate-edition"], "aur",
-        recommended=True, upstream_url="https://www.jetbrains.com/idea/",
+        "development-intellij",
+        "IntelliJ IDEA",
+        "JetBrains IDE for Java and Kotlin development.",
+        "development.java",
+        "editors",
+        recommended=True,
+        upstream_url="https://www.jetbrains.com/idea/",
+        
     ),
 
     # .NET
     "development-dotnet-sdk": _component(
-        "development-dotnet-sdk", ".NET SDK", "SDK for building and compiling .NET applications.",
-        "development.dotnet", "toolchain", ["dotnet-sdk"], recommended=True,
+        "development-dotnet-sdk",
+        ".NET SDK",
+        "SDK for building and compiling .NET applications.",
+        "development.dotnet",
+        "toolchain",
+        recommended=True,
         upstream_url="https://dotnet.microsoft.com/",
+        
     ),
     "development-dotnet-runtime": _component(
-        "development-dotnet-runtime", ".NET runtime", "Runtime for executing .NET applications.",
-        "development.dotnet", "toolchain", ["dotnet-runtime"],
+        "development-dotnet-runtime",
+        ".NET runtime",
+        "Runtime for executing .NET applications.",
+        "development.dotnet",
+        "toolchain",
+        
     ),
     "development-aspnet-runtime": _component(
-        "development-aspnet-runtime", "ASP.NET Core runtime", "Runtime for ASP.NET Core applications.",
-        "development.dotnet", "toolchain", ["aspnet-runtime"],
+        "development-aspnet-runtime",
+        "ASP.NET Core runtime",
+        "Runtime for ASP.NET Core applications.",
+        "development.dotnet",
+        "toolchain",
+        
     ),
     "development-dotnet-vscode": _component(
-        "development-dotnet-vscode", "Visual Studio Code", "VS Code with C# and .NET tooling.",
-        "development.dotnet", "editors", ["visual-studio-code-bin"], "aur",
-        shared_id=_SHARED_VSCODE, recommended=True, patch_path="development/shared/visual-studio-code",
+        "development-dotnet-vscode",
+        "Visual Studio Code",
+        "VS Code with C# and .NET tooling.",
+        "development.dotnet",
+        "editors",
+        shared_id=_SHARED_VSCODE,
+        recommended=True,
+        patch_path="development/shared/visual-studio-code",
         upstream_url="https://code.visualstudio.com/",
+        
     ),
     "development-dotnet-zed": _component(
-        "development-dotnet-zed", "Zed", "Zed editor for .NET source files.",
-        "development.dotnet", "editors", ["zed"], shared_id=_SHARED_ZED,
-        patch_path="development/shared/zed", upstream_url="https://zed.dev/",
+        "development-dotnet-zed",
+        "Zed",
+        "Zed editor for .NET source files.",
+        "development.dotnet",
+        "editors",
+        shared_id=_SHARED_ZED,
+        patch_path="development/shared/zed",
+        upstream_url="https://zed.dev/",
+        
     ),
     "development-rider": _component(
-        "development-rider", "Rider", "JetBrains cross-platform .NET IDE.",
-        "development.dotnet", "editors", ["rider"], "aur",
-        recommended=True, upstream_url="https://www.jetbrains.com/rider/",
+        "development-rider",
+        "Rider",
+        "JetBrains cross-platform .NET IDE.",
+        "development.dotnet",
+        "editors",
+        recommended=True,
+        upstream_url="https://www.jetbrains.com/rider/",
+        
     ),
 }
 
@@ -701,7 +1073,7 @@ _ENVIRONMENT_PROFILES = [
         ],
         [
             "Provides shared development tools used by multiple language profiles.",
-            "Editor packages are shared across language cards and are not installed more than once.",
+            "Editor components are shared across language cards and are not installed more than once.",
         ],
         [
             {
@@ -918,8 +1290,6 @@ CONFIG = {
                 "enabled": {
                     "label": "Enable ZRAM",
                     "description": "Install systemd-zram-generator and configure a compressed-memory swap device.",
-                    "packages": ["zram-generator"],
-                    "source": "pacman",
                     "requires": [],
                     "conflicts": [],
                     "patches": {
