@@ -16,6 +16,8 @@
 import os
 import re
 import shutil
+import sys
+from pathlib import Path
 
 import libcalamares
 
@@ -165,6 +167,32 @@ def _default_locale_conf():
     }
 
 
+def _persist_locale_configuration(install_path, locale_conf):
+    """Persist locale and timezone in the target N0ctOS system.json."""
+    candidates = [
+        Path("/usr/lib/n0ct-setup/python"),
+        Path(__file__).resolve().parents[2] / "setup",
+    ]
+    for candidate in candidates:
+        if candidate.is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
+
+    try:
+        from n0ct_setup.locale_settings import save_locale_settings
+    except ImportError as error:
+        raise RuntimeError(
+            "The N0ctOS configuration backend is unavailable; cannot persist locale settings."
+        ) from error
+
+    region = libcalamares.globalstorage.value("locationRegion") or "Asia"
+    zone = libcalamares.globalstorage.value("locationZone") or "Kolkata"
+    return save_locale_settings(
+        locale_conf,
+        "{}/{}".format(region, zone),
+        target_root=Path(install_path),
+    )
+
+
 def run():
     """Generate the selected target locales and write the target locale defaults."""
     locale_conf = libcalamares.globalstorage.value("localeConf")
@@ -252,5 +280,16 @@ def run():
             for key, value in locale_conf.items():
                 locale_file.write("{!s}={!s}\n".format(key, value))
         libcalamares.utils.debug("{!s} done".format(default_locale_file))
+
+    try:
+        saved = _persist_locale_configuration(install_path, locale_conf)
+        libcalamares.utils.debug(
+            "Persisted N0ctOS locale/timezone settings to {!s}".format(saved["path"])
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        return (
+            _("Locale configuration could not be saved"),
+            _("The locale was generated, but N0ctOS could not save its system settings: <pre>{!s}</pre>").format(error),
+        )
 
     return None
