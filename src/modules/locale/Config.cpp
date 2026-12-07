@@ -617,7 +617,12 @@ Config::loadSavedSystemLocaleSettings()
 
     m_startingTimezone = timezoneParts;
     m_originalSystemTimezone = timezone;
-    m_originalSystemLocale = m_selectedLocaleConfiguration.toMap();
+    m_originalSystemLocale.clear();
+    const auto normalizedLocale = m_selectedLocaleConfiguration.toMap();
+    for ( auto it = normalizedLocale.cbegin(); it != normalizedLocale.cend(); ++it )
+    {
+        m_originalSystemLocale.insert( it.key(), it.value() );
+    }
     m_hasPersistedLocaleSettings = true;
     cDebug() << "Loaded persisted N0ctOS locale and timezone:" << lang << timezone;
     return true;
