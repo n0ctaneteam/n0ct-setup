@@ -1173,7 +1173,7 @@ N0ctOSSettingsViewStep::loadBackendData()
 
                     runJsonCommandAsync(
                         {QStringLiteral("detect"), QStringLiteral("kernels"), QStringLiteral("--json")},
-                        [this, hardwareOk](bool kernelsOk, QJsonObject kernels, const QString& kernelError)
+                        [this, hardwareOk, statusWithNotice](bool kernelsOk, QJsonObject kernels, const QString& kernelError)
                         {
                             if (kernelsOk)
                             {
