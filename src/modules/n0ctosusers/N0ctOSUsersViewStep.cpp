@@ -2323,12 +2323,46 @@ N0ctOSUsersViewStep::applyPreferences()
                 }
             }
             m_changesByUid.remove(selectionKey);
-            m_installedApplications = m_selectedApplications;
+
+            QJsonObject inventory;
+            QString inventoryError;
+            bool inventoryAvailable = false;
+            if (m_canManageOthers
+                && runJsonCommand(
+                    {QStringLiteral("reconcile"), QStringLiteral("applications"), QStringLiteral("--json")},
+                    &inventory, &inventoryError))
+            {
+                inventoryAvailable = inventory.value(QStringLiteral("available")).toBool();
+            }
+            if (!inventoryAvailable)
+            {
+                inventory = QJsonObject{};
+                if (runJsonCommand(
+                        {QStringLiteral("detect"), QStringLiteral("applications"), QStringLiteral("--json")},
+                        &inventory, &inventoryError))
+                {
+                    inventoryAvailable = inventory.value(QStringLiteral("available")).toBool();
+                }
+            }
+
+            if (!inventoryAvailable)
+            {
+                setErrorMessage(tr("Changes were applied, but installed browser state could not be verified: %1")
+                                    .arg(inventoryError));
+                setStatus(tr("Browser packages changed, but inventory verification failed."), true);
+            }
+            else
+            {
+                m_installedApplications = jsonStringList(
+                    inventory.value(QStringLiteral("components")));
+                m_selectedApplications = m_installedApplications;
+                setErrorMessage(QString{});
+                setStatus(tr("Application defaults and browser packages applied successfully."), true);
+            }
+
             scanAvailableApplications();
             rebuildPreferenceRows();
             emit browserOptionsChanged();
-            setErrorMessage(QString{});
-            setStatus(tr("Application defaults and browser packages applied successfully."), true);
         }
         else
         {
