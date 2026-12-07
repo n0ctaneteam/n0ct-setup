@@ -791,39 +791,48 @@ N0ctOSUsersViewStep::onActivate()
                 m_installUsername = username;
                 m_currentDefaults.clear();
                 m_changesByUid.remove(-1);
+                m_installTargetSynchronized = false;
             }
 
-            if (!m_selectedApplications.contains(QStringLiteral("chromium")))
+            const auto* manager = Calamares::ViewManager::instance();
+            const bool postExecution = manager && manager->postExecutionNavigation();
+            if (postExecution)
             {
-                m_selectedApplications.append(QStringLiteral("chromium"));
-            }
-            const int installSelectionKey = -1;
-            const QStringList browserMimeTypes{
-                QStringLiteral("x-scheme-handler/http"),
-                QStringLiteral("x-scheme-handler/https"),
-                QStringLiteral("text/html")
-            };
-            for (const QString& mimeType : browserMimeTypes)
-            {
-                if (!m_changesByUid.value(installSelectionKey).contains(mimeType))
+                if (!m_installTargetSynchronized)
                 {
-                    m_changesByUid[installSelectionKey].insert(
-                        mimeType, QStringLiteral("chromium.desktop"));
+                    refreshInstallTargetState();
+                    setStatus(tr("Edit browser choices and default applications for %1.")
+                                  .arg(m_installUsername.toHtmlEscaped()), true);
                 }
             }
-            m_preferencesApplyRequested = true;
-            m_installedApplications.clear();
-            scanAvailableApplications();
-            rebuildPreferenceRows();
-            setStatus(tr("Chromium is required and will be installed. Firefox is optional. Choose defaults for %1.")
-                          .arg(m_installUsername.toHtmlEscaped()), true);
-            emit browserOptionsChanged();
-        }
-
-        const auto* manager = Calamares::ViewManager::instance();
-        if (manager && manager->postExecutionNavigation())
-        {
-            refreshInstallTargetState();
+            else
+            {
+                if (!m_selectedApplications.contains(QStringLiteral("chromium")))
+                {
+                    m_selectedApplications.append(QStringLiteral("chromium"));
+                }
+                const int installSelectionKey = -1;
+                const QStringList browserMimeTypes{
+                    QStringLiteral("x-scheme-handler/http"),
+                    QStringLiteral("x-scheme-handler/https"),
+                    QStringLiteral("text/html")
+                };
+                for (const QString& mimeType : browserMimeTypes)
+                {
+                    if (!m_changesByUid.value(installSelectionKey).contains(mimeType))
+                    {
+                        m_changesByUid[installSelectionKey].insert(
+                            mimeType, QStringLiteral("chromium.desktop"));
+                    }
+                }
+                m_preferencesApplyRequested = true;
+                m_installedApplications.clear();
+                scanAvailableApplications();
+                rebuildPreferenceRows();
+                setStatus(tr("Chromium is required and will be installed. Firefox is optional. Choose defaults for %1.")
+                              .arg(m_installUsername.toHtmlEscaped()), true);
+                emit browserOptionsChanged();
+            }
         }
     }
 
@@ -1265,6 +1274,8 @@ N0ctOSUsersViewStep::refreshInstallTargetState()
     const QStringList packages = packagesResult.getOutput().split(
         QLatin1Char('\n'), Qt::SkipEmptyParts);
     m_installedApplications.clear();
+    m_changesByUid.remove(-1);
+    m_preferencesApplyRequested = false;
     if (packages.contains(QStringLiteral("chromium")))
     {
         m_installedApplications.append(QStringLiteral("chromium"));
@@ -1328,6 +1339,7 @@ N0ctOSUsersViewStep::refreshInstallTargetState()
 
     scanAvailableApplications();
     rebuildPreferenceRows();
+    m_installTargetSynchronized = true;
     emit browserOptionsChanged();
 }
 
