@@ -224,7 +224,8 @@ class LocaleSettingsTests(unittest.TestCase):
 
             store.save_system = count_saves
             calls.clear()
-            second = reconcile_locale_settings(store=store, runner=runner, root=root)
+            with patch("n0ct_setup.locale_settings.require_administrator_caller"):
+                second = reconcile_locale_settings(store=store, runner=runner, root=root)
             self.assertTrue(second["synchronized"])
             self.assertFalse(second["repaired"])
             self.assertEqual(calls, [["locale", "-a"]])
