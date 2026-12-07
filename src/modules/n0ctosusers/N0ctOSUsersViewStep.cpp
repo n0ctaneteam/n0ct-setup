@@ -800,9 +800,11 @@ N0ctOSUsersViewStep::onActivate()
             {
                 if (!m_installTargetSynchronized)
                 {
-                    refreshInstallTargetState();
-                    setStatus(tr("Edit browser choices and default applications for %1.")
-                                  .arg(m_installUsername.toHtmlEscaped()), true);
+                    if (refreshInstallTargetState())
+                    {
+                        setStatus(tr("Edit browser choices and default applications for %1.")
+                                      .arg(m_installUsername.toHtmlEscaped()), true);
+                    }
                 }
             }
             else
@@ -1251,7 +1253,7 @@ N0ctOSUsersViewStep::queueAccountCreation(
     return true;
 }
 
-void
+bool
 N0ctOSUsersViewStep::refreshInstallTargetState()
 {
     Calamares::System* system = Calamares::System::instance();
@@ -1268,7 +1270,7 @@ N0ctOSUsersViewStep::refreshInstallTargetState()
         m_inventoryNotice = tr(
             "The installed browser state could not be rechecked in the completed installation.");
         setStatus(m_inventoryNotice, true);
-        return;
+        return false;
     }
 
     const QStringList packages = packagesResult.getOutput().split(
@@ -1341,6 +1343,7 @@ N0ctOSUsersViewStep::refreshInstallTargetState()
     rebuildPreferenceRows();
     m_installTargetSynchronized = true;
     emit browserOptionsChanged();
+    return true;
 }
 
 
@@ -2154,7 +2157,12 @@ N0ctOSUsersViewStep::applyPreferences()
                 }
 
                 m_changesByUid.remove(-1);
-                refreshInstallTargetState();
+                if (!refreshInstallTargetState())
+                {
+                    setStatus(tr("Changes were applied, but the installed browser state could not be re-verified. Review the error above."), true);
+                    emit pendingApplyFinished(false, m_statusMessage);
+                    return;
+                }
                 setErrorMessage(QString{});
                 setStatus(tr("Browser packages and XDG defaults were applied successfully."), true);
                 emit preferenceRowsChanged();
