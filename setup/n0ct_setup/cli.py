@@ -27,6 +27,7 @@ from .inventory import (
 )
 from .power import apply_power_settings, detect_power
 from .zram import detect_zram
+from .xdg import reconcile_xdg_defaults
 from .paths import SCHEMA_DIR
 from .startup import run_startup
 from .store import ConfigStore
@@ -128,8 +129,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="interpret hardware/package state for a fresh target or the running system")
     detect.add_argument("--json", action="store_true", required=True)
 
-    reconcile = commands.add_parser("reconcile", help="synchronize detected installed components into system.json")
-    reconcile.add_argument("kind", choices=("applications", "environments", "sessions"))
+    reconcile = commands.add_parser("reconcile", help="synchronize actual system and user state")
+    reconcile.add_argument("kind", choices=("applications", "environments", "sessions", "xdg"))
+    reconcile.add_argument("--target-uid", type=int, help="transient target account UID for XDG preferences")
     reconcile.add_argument("--json", action="store_true", required=True)
 
     kernel_plan = commands.add_parser("kernel-plan", help="resolve a kernel selection without changing packages")
@@ -262,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
             _emit(result, True)
             return 0
         if args.command == "reconcile":
+            if args.kind == "xdg":
+                _emit(reconcile_xdg_defaults(target_uid=args.target_uid), True)
+                return 0
             if args.kind == "applications":
                 _emit(reconcile_installed_application_components(), True)
                 return 0
