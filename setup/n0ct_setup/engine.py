@@ -92,30 +92,22 @@ def apply_template(
         "components": {domain: [] for domain in session_domains},
     }
 
-    if requested_environment_removes:
+    if requested_environment_adds or requested_environment_removes:
         inventory = detect_installed_environment_components()
         if inventory.get("available"):
-            # Include manually installed packages only as a removal baseline.
-            # Additions remain explicit so their ownership is recorded even if
-            # the package happened to pre-exist.
-            discovered = set(inventory.get("components", [])) - requested_environment_adds
-            current = set(installed_for_plan.get("environments", []))
-            current.update(discovered)
-            installed_for_plan["environments"] = sorted(current)
+            # The package database, not stale system.json ownership, defines
+            # what can currently be removed or retained.
+            installed_for_plan["environments"] = sorted(
+                set(inventory.get("components", []))
+            )
 
     if has_session_state_changes:
         session_inventory = detect_installed_session_components()
         if session_inventory.get("available"):
             for domain in session_domains:
-                # Treat physically installed sessions as a removal baseline,
-                # but keep requested additions explicit so ownership is recorded.
-                discovered = (
+                installed_for_plan[domain] = sorted(
                     set(session_inventory.get("components", {}).get(domain, []))
-                    - requested_session_adds[domain]
                 )
-                current = set(installed_for_plan.get(domain, []))
-                current.update(discovered)
-                installed_for_plan[domain] = sorted(current)
 
     plan = build_plan(template, installed=installed_for_plan)
 
@@ -237,28 +229,29 @@ def apply_template(
                 if item not in requested_environment_removes
             ]
 
-        # Reconcile session ownership from the package database, while keeping
-        # the user's explicit removals authoritative. This supports sessions
-        # installed outside the settings UI without resurrecting removed IDs.
-        if session_inventory.get("available"):
-            for domain in session_domains:
-                current = set(installed_state.get(domain, []))
-                current.update(
-                    set(session_inventory.get("components", {}).get(domain, []))
-                    - requested_session_removes[domain]
+        # Re-query after n0ct-patch completes. The final local package
+        # database is authoritative, so package removals performed outside the
+        # UI are not resurrected by old system.json entries.
+        if requested_environment_adds or requested_environment_removes:
+            final_environment_inventory = detect_installed_environment_components()
+            if final_environment_inventory.get("available"):
+                installed_state["environments"] = sorted(
+                    set(final_environment_inventory.get("components", []))
                 )
-                installed_state[domain] = sorted(current)
 
-        for domain in session_domains:
-            if requested_session_adds[domain]:
-                current = set(installed_state.get(domain, []))
-                current.update(requested_session_adds[domain])
-                installed_state[domain] = sorted(current)
-            if requested_session_removes[domain]:
-                installed_state[domain] = [
-                    item for item in installed_state.get(domain, [])
-                    if item not in requested_session_removes[domain]
-                ]
+        if has_session_state_changes:
+            final_session_inventory = detect_installed_session_components()
+            if final_session_inventory.get("available"):
+                for domain in session_domains:
+                    installed_state[domain] = sorted(
+                        set(final_session_inventory.get("components", {}).get(domain, []))
+                    )
+            else:
+                for domain in session_domains:
+                    current = set(installed_state.get(domain, []))
+                    current.update(requested_session_adds[domain])
+                    current.difference_update(requested_session_removes[domain])
+                    installed_state[domain] = sorted(current)
 
         if "sessions" in plan["system_settings"] and "default_greeter" in session_settings:
             set_default_greeter(
