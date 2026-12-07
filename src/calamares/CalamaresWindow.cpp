@@ -173,15 +173,15 @@ getWidgetSidebar( Calamares::DebugWindowManager* debug,
     {
         QPushButton* aboutDialog = new QPushButton;
         aboutDialog->setObjectName( "aboutButton" );
-        aboutDialog->setIcon( Calamares::defaultPixmap(
-            Calamares::Information, Calamares::Original, 2 * QSize( defaultFontHeight, defaultFontHeight ) ) );
+        // Keep About as a lightweight text action in the sidebar.
         CALAMARES_RETRANSLATE_FOR(
             aboutDialog, aboutDialog->setText( QCoreApplication::translate( "calamares-sidebar", "About", "@button" ) );
             aboutDialog->setToolTip(
                 QCoreApplication::translate( "calamares-sidebar", "Show information about N0ctOS Setup", "@tooltip" ) ); );
         extraButtons->addWidget( aboutDialog );
         aboutDialog->setFlat( true );
-        aboutDialog->setCheckable( true );
+        aboutDialog->setCheckable( false );
+        aboutDialog->setFocusPolicy( Qt::NoFocus );
         QObject::connect( aboutDialog, &QPushButton::clicked, debug, &Calamares::DebugWindowManager::about );
     }
     if ( debug && debug->enabled() )
