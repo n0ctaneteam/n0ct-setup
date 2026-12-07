@@ -133,6 +133,15 @@ public:
     virtual bool isAtEnd() const = 0;
 
     /**
+     * @brief Whether this step must be visited and validated before execution.
+     *
+     * Optional configuration pages can return false so direct navigation to
+     * Summary does not force the user through pages they intentionally skipped.
+     * Mandatory steps such as initial account creation keep the default true.
+     */
+    virtual bool shouldValidateBeforeExecution() const { return true; }
+
+    /**
      * @brief onActivate called every time a ViewStep is shown, either by going forward
      * or backward.
      * The default implementation does nothing.

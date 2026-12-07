@@ -14,6 +14,7 @@
 #include "GlobalStorage.h"
 #include "JobQueue.h"
 #include "Settings.h"
+#include "ViewManager.h"
 #include "compat/Variant.h"
 #include "geoip/Handler.h"
 #include "locale/Global.h"
@@ -116,6 +117,14 @@ Config::launchInstallAgain()
         return;
     }
 
+    auto* viewManager = Calamares::ViewManager::instance();
+    if ( !viewManager
+        || viewManager->confirmCancelInstallation()
+            != Calamares::ViewManager::Confirmation::CancelInstallation )
+    {
+        return;
+    }
+
     QString program = QCoreApplication::applicationFilePath();
     QStringList arguments{ QStringLiteral( "--install-again" ) };
 
@@ -135,7 +144,7 @@ Config::launchInstallAgain()
     const bool started = QProcess::startDetached( program, arguments );
     if ( started )
     {
-        QCoreApplication::quit();
+        viewManager->quitConfirmed();
     }
     else
     {

@@ -83,6 +83,12 @@ KeyboardViewStep::isAtEnd() const
     return true;
 }
 
+bool
+KeyboardViewStep::shouldValidateBeforeExecution() const
+{
+    return false;
+}
+
 
 QList< Calamares::job_ptr >
 KeyboardViewStep::jobs() const

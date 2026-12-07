@@ -57,6 +57,7 @@ public:
     bool isBackEnabled() const override;
     bool isAtBeginning() const override;
     bool isAtEnd() const override;
+    bool shouldValidateBeforeExecution() const override;
 
     Calamares::JobList jobs() const override;
     void setConfigurationMap(const QVariantMap& configurationMap) override;
@@ -88,6 +89,7 @@ public:
     Q_INVOKABLE bool openAppManager();
     Q_INVOKABLE void reloadAccounts();
     Q_INVOKABLE bool applyPreferences();
+    Q_INVOKABLE void applyPendingChanges();
     Q_INVOKABLE bool applyAccountChanges(
         const QString& fullName, const QString& shell, const QString& password, bool administrator);
     Q_INVOKABLE bool deleteSelectedAccount();
@@ -114,6 +116,7 @@ Q_SIGNALS:
     void applyingChanged();
     void statusMessageChanged();
     void errorMessageChanged();
+    void pendingApplyFinished(bool success, const QString& message);
 
 private:
     bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
@@ -148,6 +151,7 @@ private:
     bool m_canManageOthers = false;
     bool m_ready = false;
     bool m_applying = false;
+    bool m_bulkApplyInProgress = false;
     QProcess* m_preferencesProcess = nullptr;
     QString m_preferencesTemporaryPath;
     QByteArray m_preferencesOutput;

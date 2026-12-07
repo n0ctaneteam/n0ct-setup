@@ -124,5 +124,25 @@ Item {
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
         }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: config.applyStatus
+                color: root.muted
+                wrapMode: Text.WordWrap
+                visible: text.length > 0
+            }
+
+            Button {
+                text: config.applying ? "Applying…" : "Apply all pending changes"
+                enabled: !config.applying
+                highlighted: true
+                onClicked: config.applyPendingChanges()
+            }
+        }
     }
 }

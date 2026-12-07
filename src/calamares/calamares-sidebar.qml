@@ -42,6 +42,9 @@ Rectangle {
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AlwaysOff
             }
+            ScrollBar.horizontal: ScrollBar {
+                policy: ScrollBar.AlwaysOff
+            }
 
             Column {
                 id: navigationColumn

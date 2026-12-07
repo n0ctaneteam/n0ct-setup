@@ -12,6 +12,7 @@ from .users import require_administrator_caller
 
 LOCALE_KEYS = {
     "LANG",
+    "LC_ALL",
     "LC_CTYPE",
     "LC_NUMERIC",
     "LC_TIME",
@@ -42,6 +43,15 @@ def normalize_locale_settings(value: dict) -> dict[str, str]:
         if not isinstance(key, str) or not isinstance(locale, str):
             raise ValueError("locale keys and values must be strings")
         locale = locale.strip()
+        if locale not in {"C", "POSIX"}:
+            modifier = locale.find("@")
+            base = locale if modifier < 0 else locale[:modifier]
+            suffix = "" if modifier < 0 else locale[modifier:]
+            if not re.search(r"\.[A-Za-z0-9_-]+$", base):
+                base += ".UTF-8"
+            elif re.search(r"\.(?:utf8|utf-8)$", base, re.IGNORECASE):
+                base = re.sub(r"\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
+            locale = base + suffix
         if not _LOCALE_VALUE.fullmatch(locale):
             raise ValueError(f"invalid locale value for {key}: {locale!r}")
         normalized[key] = locale
@@ -49,6 +59,7 @@ def normalize_locale_settings(value: dict) -> dict[str, str]:
     if not lang:
         raise ValueError("locale settings must include LANG")
     normalized.setdefault("LC_CTYPE", lang)
+    normalized.setdefault("LC_ALL", lang)
     return normalized
 
 

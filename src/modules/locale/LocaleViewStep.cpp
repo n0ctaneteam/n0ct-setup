@@ -107,6 +107,14 @@ LocaleViewStep::isAtEnd() const
     return true;
 }
 
+bool
+LocaleViewStep::shouldValidateBeforeExecution() const
+{
+    // Persisted location or the configured fallback is valid when the user
+    // intentionally skips the optional Location page.
+    return false;
+}
+
 Calamares::JobList
 LocaleViewStep::jobs() const
 {
@@ -117,7 +125,7 @@ void
 LocaleViewStep::onActivate()
 {
     m_config->setCurrentLocation();  // Finalize persisted / GeoIP / fallback location
-    m_config->applyCurrentSettingsToSystem( true );  // Repair the actual installed system on Modify
+    m_config->applyCurrentSettingsToSystem();  // Reconcile only when persisted settings actually differ
     if ( !m_actualWidget )
     {
         setUpPage();
@@ -128,6 +136,9 @@ LocaleViewStep::onActivate()
 void
 LocaleViewStep::onLeave()
 {
+    // onLeave is also called for pages skipped by direct navigation to Summary.
+    // Ensure the persisted location / configured fallback is materialized first.
+    m_config->setCurrentLocation();
     m_config->finalizeGlobalStorage();
     m_config->applyCurrentSettingsToSystem();
 }

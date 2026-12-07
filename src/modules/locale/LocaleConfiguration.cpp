@@ -24,23 +24,55 @@ LocaleConfiguration::LocaleConfiguration()
 }
 
 
+static QString
+utf8LocaleName( QString localeName )
+{
+    localeName = localeName.trimmed();
+    if ( localeName.isEmpty() || localeName == QStringLiteral( "C" )
+        || localeName == QStringLiteral( "POSIX" ) )
+    {
+        return localeName;
+    }
+
+    const int modifier = localeName.indexOf( QLatin1Char( '@' ) );
+    QString base = modifier < 0 ? localeName : localeName.left( modifier );
+    const QString suffix = modifier < 0 ? QString() : localeName.mid( modifier );
+
+    if ( !base.contains( QLatin1Char( '.' ) ) )
+    {
+        base += QStringLiteral( ".UTF-8" );
+    }
+    else if ( base.endsWith( QStringLiteral( ".utf8" ), Qt::CaseInsensitive )
+        || base.endsWith( QStringLiteral( ".utf-8" ), Qt::CaseInsensitive ) )
+    {
+        const int encodingSeparator = base.lastIndexOf( QLatin1Char( '.' ) );
+        base = base.left( encodingSeparator ) + QStringLiteral( ".UTF-8" );
+    }
+
+    return base + suffix;
+}
+
 LocaleConfiguration::LocaleConfiguration( const QString& localeName, const QString& formatsName )
     : LocaleConfiguration()
 {
-    lc_ctype = localeName;
-    lc_numeric = lc_time = lc_collate = lc_monetary = lc_messages = lc_paper = lc_name = lc_address
-        = lc_telephone = lc_measurement = lc_identification = formatsName;
+    const QString language = utf8LocaleName( localeName );
+    const QString formats = utf8LocaleName( formatsName );
 
-    setLanguage( localeName );
+    lc_ctype = language;
+    lc_numeric = lc_time = lc_collate = lc_monetary = lc_messages = lc_paper = lc_name = lc_address
+        = lc_telephone = lc_measurement = lc_identification = formats;
+
+    setLanguage( language );
 }
 
 
 void
 LocaleConfiguration::setLanguage( const QString& localeName )
 {
-    QString language = localeName.split( '_' ).first();
+    const QString normalized = utf8LocaleName( localeName );
+    QString language = normalized.split( '_' ).first();
     m_languageLocaleBcp47 = QLocale( language ).bcp47Name().toLower();
-    m_lang = localeName;
+    m_lang = normalized;
 }
 
 static LocaleNameParts
@@ -314,7 +346,7 @@ add_lc( QMap< QString, QString >& map, const char* key, const QString& value )
 {
     if ( !value.isEmpty() )
     {
-        map.insert( key, value );
+        map.insert( key, utf8LocaleName( value ) );
     }
 }
 
@@ -323,8 +355,9 @@ LocaleConfiguration::toMap() const
 {
     QMap< QString, QString > map;
 
-    add_lc( map, "LANG", m_lang );
-    add_lc( map, "LC_CTYPE", lc_ctype );
+    add_lc( map, "LANG", utf8LocaleName( m_lang ) );
+    add_lc( map, "LC_ALL", utf8LocaleName( m_lang ) );
+    add_lc( map, "LC_CTYPE", utf8LocaleName( lc_ctype ) );
     add_lc( map, "LC_NUMERIC", lc_numeric );
     add_lc( map, "LC_TIME", lc_time );
     add_lc( map, "LC_COLLATE", lc_collate );

@@ -64,6 +64,12 @@ LocaleQmlViewStep::isAtEnd() const
     return true;
 }
 
+bool
+LocaleQmlViewStep::shouldValidateBeforeExecution() const
+{
+    return false;
+}
+
 Calamares::JobList
 LocaleQmlViewStep::jobs() const
 {
@@ -74,13 +80,14 @@ void
 LocaleQmlViewStep::onActivate()
 {
     m_config->setCurrentLocation();  // Finalize persisted / GeoIP / fallback location
-    m_config->applyCurrentSettingsToSystem( true );  // Repair the actual installed system on Modify
+    m_config->applyCurrentSettingsToSystem();  // Reconcile only when persisted settings actually differ
     QmlViewStep::onActivate();
 }
 
 void
 LocaleQmlViewStep::onLeave()
 {
+    m_config->setCurrentLocation();
     m_config->finalizeGlobalStorage();
     m_config->applyCurrentSettingsToSystem();
 }

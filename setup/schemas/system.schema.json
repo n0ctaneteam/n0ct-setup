@@ -165,6 +165,10 @@
               "type": "string",
               "pattern": "^(C|POSIX|[A-Za-z]{2,3}_[A-Za-z]{2,3})(\\.[A-Za-z0-9_-]+)?(@[A-Za-z0-9_-]+)?$"
             },
+            "LC_ALL": {
+              "type": "string",
+              "pattern": "^(C|POSIX|[A-Za-z]{2,3}_[A-Za-z]{2,3})(\\.[A-Za-z0-9_-]+)?(@[A-Za-z0-9_-]+)?$"
+            },
             "LC_CTYPE": {
               "type": "string",
               "pattern": "^(C|POSIX|[A-Za-z]{2,3}_[A-Za-z]{2,3})(\\.[A-Za-z0-9_-]+)?(@[A-Za-z0-9_-]+)?$"

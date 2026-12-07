@@ -72,6 +72,7 @@ public:
     bool isBackEnabled() const override;
     bool isAtBeginning() const override;
     bool isAtEnd() const override;
+    bool shouldValidateBeforeExecution() const override;
     Calamares::JobList jobs() const override;
     void setConfigurationMap(const QVariantMap& configurationMap) override;
 
@@ -119,6 +120,9 @@ public:
     Q_INVOKABLE void setDefaultGreeter(const QString& greeter);
     Q_INVOKABLE bool applyPowerChanges();
     Q_INVOKABLE bool applyZramChanges(bool applyNow);
+    Q_INVOKABLE bool confirmAndApplyZramChanges();
+    Q_INVOKABLE bool confirmDriverChoice(const QString& cardId, const QString& profileId);
+    Q_INVOKABLE void applyPendingChanges();
     Q_INVOKABLE void setZramEnabled(bool enabled);
     Q_INVOKABLE void setZramPreset(const QString& preset);
     Q_INVOKABLE void setZramCustomSize(const QString& mode, int percent, int mib);
@@ -147,6 +151,7 @@ Q_SIGNALS:
     void settingsChanged();
     void inventoryChanged();
     void statusChanged();
+    void pendingApplyFinished(bool success, const QString& message);
 
 private:
     using JsonCallback = std::function<void(bool, QJsonObject, QString)>;
@@ -181,6 +186,7 @@ private:
     QString m_errorMessage;
     bool m_ready = false;
     bool m_applying = false;
+    bool m_bulkApplyInProgress = false;
     bool m_kernelInventoryLoaded = false;
     bool m_hasSavedKernelSelection = false;
     bool m_hasSavedHeaderSelection = false;

@@ -418,7 +418,8 @@ ViewManager::next()
             for ( int i = phaseStart; i <= m_currentStep; ++i )
             {
                 const auto* candidate = m_steps.at( i );
-                if ( !candidate || !candidate->isAtEnd() || !candidate->isNextEnabled() )
+                if ( !candidate || !candidate->isAtEnd()
+                    || ( candidate->shouldValidateBeforeExecution() && !candidate->isNextEnabled() ) )
                 {
                     if ( i != m_currentStep )
                     {
@@ -632,6 +633,25 @@ ViewManager::quit()
             cDebug() << "Cancelling view step" << step->moduleInstanceKey();
             step->onCancel();
         }
+    }
+
+#if QT_VERSION < QT_VERSION_CHECK( 6, 0, 0 )
+    QApplication::quit();
+#else
+    QApplication::exit( EXIT_SUCCESS );
+#endif
+}
+
+void
+ViewManager::quitConfirmed()
+{
+    // The caller has already obtained user consent. Run the same cleanup as
+    // the normal cancel path, but do not show the confirmation a second time.
+    for ( int i = m_currentStep; i >= 0; --i )
+    {
+        auto* step = m_steps.at( i );
+        cDebug() << "Cancelling view step" << step->moduleInstanceKey();
+        step->onCancel();
     }
 
 #if QT_VERSION < QT_VERSION_CHECK( 6, 0, 0 )

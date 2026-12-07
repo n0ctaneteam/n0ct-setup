@@ -32,7 +32,8 @@ Page {
          * lookup or configuration, call the update function
          * here, and disable the one at onCompleted in Map.qml.
          */
-        if (Network.hasInternet) { image.item.getIpOffline() }
+        if (Network.hasInternet && image.item)
+            image.item.getIpOffline()
     }
 
     Loader {
@@ -42,6 +43,10 @@ Page {
         height: parent.height / 1.28
         // Network is in io.n0ctos.setup.core
         source: Network.hasInternet ? "Map.qml" : "Offline.qml"
+        onLoaded: {
+            if (Network.hasInternet && item && !item.locationDetailsCached)
+                item.getIpOffline()
+        }
     }
 
     RowLayout {
@@ -121,7 +126,9 @@ Page {
                 id: scroll1
                 anchors.fill: parent
                 contentHeight: 800
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.horizontal: ScrollBar {
+                    policy: ScrollBar.AlwaysOff
+                }
 
                 ListView {
                     id: list1
@@ -192,7 +199,9 @@ Page {
                 id: scroll2
                 anchors.fill: parent
                 contentHeight: 800
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.horizontal: ScrollBar {
+                    policy: ScrollBar.AlwaysOff
+                }
 
                 ListView {
                     id: list2

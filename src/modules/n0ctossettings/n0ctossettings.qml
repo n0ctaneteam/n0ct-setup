@@ -60,58 +60,8 @@ N0ctUI.PageShell {
             config.applyPowerChanges()
         else if (config.pageId === "sessions")
             config.applySessionChanges()
-        else if (config.pageId === "swap") {
-            if (config.mode === "modify")
-                zramApplyDialog.open()
-            else
-                config.applyZramChanges(false)
-        }
-    }
-
-    Dialog {
-        id: zramApplyDialog
-        modal: true
-        title: "Apply ZRAM changes"
-        standardButtons: Dialog.NoButton
-
-        contentItem: ColumnLayout {
-            spacing: 10
-            width: 340
-
-            Label {
-                Layout.fillWidth: true
-                text: "Apply now only attempts setup when no ZRAM block device exists. Any existing device is left untouched, and the new configuration waits for reboot."
-                color: page.mutedColor
-                wrapMode: Text.WordWrap
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Button {
-                    Layout.fillWidth: true
-                    text: "Apply now"
-                    highlighted: true
-                    onClicked: {
-                        zramApplyDialog.close()
-                        config.applyZramChanges(true)
-                    }
-                }
-                Button {
-                    Layout.fillWidth: true
-                    text: "After reboot"
-                    onClicked: {
-                        zramApplyDialog.close()
-                        config.applyZramChanges(false)
-                    }
-                }
-            }
-
-            Button {
-                Layout.alignment: Qt.AlignRight
-                text: "Cancel"
-                onClicked: zramApplyDialog.close()
-            }
-        }
+        else if (config.pageId === "swap")
+            config.confirmAndApplyZramChanges()
     }
 
     property string environmentCategory: "all"
@@ -382,12 +332,6 @@ N0ctUI.PageShell {
     }
 
 
-    property string pendingDriverCardId: ""
-    property string pendingDriverProfile: ""
-    property string pendingDriverLabel: ""
-    property string pendingDriverVendor: ""
-    property string pendingDriverProduct: ""
-
     function driverIcon(kind) {
         if (kind === "cpu") return "▦"
         if (kind === "gpu") return "◈"
@@ -410,156 +354,7 @@ N0ctUI.PageShell {
     }
 
     function requestDriverChange(card, profileId) {
-        var profileLabel = profileId === "disabled" ? "Disable driver packages" : profileId
-        var choices = card.options || []
-        for (var i = 0; i < choices.length; ++i) {
-            if (choices[i].id === profileId) {
-                profileLabel = choices[i].label
-                break
-            }
-        }
-        pendingDriverCardId = card.id
-        pendingDriverProfile = profileId
-        pendingDriverLabel = profileLabel
-        pendingDriverVendor = card.vendor
-        pendingDriverProduct = card.product
-        driverWarningDialog.open()
-    }
-
-    Dialog {
-        id: driverWarningDialog
-        modal: true
-        title: "Driver change warning"
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: Overlay.overlay
-        width: 440
-
-        background: Rectangle {
-            color: page.surfaceColor
-            border.width: 1
-            border.color: page.borderColor
-            radius: 12
-        }
-        header: Rectangle {
-            implicitHeight: 52
-            color: page.surfaceColor
-            radius: 12
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                text: driverWarningDialog.title
-                color: page.textColor
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-        contentItem: ColumnLayout {
-            spacing: 12
-            anchors.margins: 18
-            Label {
-                Layout.fillWidth: true
-                text: pendingDriverVendor + " · " + pendingDriverProduct
-                color: page.textColor
-                font.weight: Font.DemiBold
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                text: "Changing a kernel or graphics driver can interrupt the desktop, networking, or boot process. Only continue if this profile is intended for the detected hardware. N0ctOS will apply the reviewed patch files for this device."
-                color: page.mutedColor
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                text: "Selected action: " + pendingDriverLabel
-                color: page.accentColor
-                font.weight: Font.DemiBold
-                wrapMode: Text.WordWrap
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                Button {
-                    text: "Cancel"
-                    onClicked: driverWarningDialog.close()
-                }
-                Button {
-                    text: "I understand, continue"
-                    highlighted: true
-                    onClicked: {
-                        driverWarningDialog.close()
-                        driverConfirmDialog.open()
-                    }
-                }
-            }
-        }
-    }
-
-    Dialog {
-        id: driverConfirmDialog
-        modal: true
-        title: "Confirm driver operation"
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: Overlay.overlay
-        width: 420
-
-        background: Rectangle {
-            color: page.surfaceColor
-            border.width: 1
-            border.color: page.borderColor
-            radius: 12
-        }
-        header: Rectangle {
-            implicitHeight: 52
-            color: page.surfaceColor
-            radius: 12
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                text: driverConfirmDialog.title
-                color: page.textColor
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-        contentItem: ColumnLayout {
-            spacing: 12
-            anchors.margins: 18
-            Label {
-                Layout.fillWidth: true
-                text: "Confirm " + pendingDriverLabel + " for " + pendingDriverVendor + " " + pendingDriverProduct + "?"
-                color: page.textColor
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                text: config.mode === "install"
-                    ? "This choice will be staged and applied to the target system during installation."
-                    : "The corresponding N0ctOS add/remove patch files will be applied to this system."
-                color: page.mutedColor
-                wrapMode: Text.WordWrap
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                Button {
-                    text: "Back"
-                    onClicked: driverConfirmDialog.close()
-                }
-                Button {
-                    text: "Confirm change"
-                    highlighted: true
-                    onClicked: {
-                        driverConfirmDialog.close()
-                        config.applyDriverChoice(pendingDriverCardId, pendingDriverProfile)
-                    }
-                }
-            }
-        }
+        config.confirmDriverChoice(card.id, profileId)
     }
 
     GridView {
@@ -568,7 +363,7 @@ N0ctUI.PageShell {
         clip: true
         visible: config.pageId === "drivers"
         cellWidth: width / Math.max(1, Math.floor(width / 360))
-        cellHeight: 448
+        cellHeight: 314
         model: config.hardwareCards
         ScrollBar.vertical: ScrollBar {
             policy: ScrollBar.AsNeeded
@@ -579,7 +374,7 @@ N0ctUI.PageShell {
 
         delegate: Rectangle {
             width: driversGrid.cellWidth - 12
-            height: driversGrid.cellHeight - 12
+            height: driversGrid.cellHeight - 8
             radius: 14
             color: "#171B2B"
             border.width: 1
@@ -587,17 +382,17 @@ N0ctUI.PageShell {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 15
-                spacing: 10
+                anchors.margins: 11
+                spacing: 6
 
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
 
                     Rectangle {
-                        Layout.preferredWidth: 62
-                        Layout.preferredHeight: 62
-                        radius: 14
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
+                        radius: 10
                         color: "#211D34"
                         border.width: 1
                         border.color: "#51416B"
@@ -605,7 +400,7 @@ N0ctUI.PageShell {
                             anchors.centerIn: parent
                             text: page.driverIcon(modelData.icon)
                             color: page.accentColor
-                            font.pixelSize: 32
+                            font.pixelSize: 23
                             font.weight: Font.DemiBold
                         }
                     }
@@ -624,7 +419,7 @@ N0ctUI.PageShell {
                             Layout.fillWidth: true
                             text: modelData.vendor
                             color: page.textColor
-                            font.pixelSize: 17
+                            font.pixelSize: 15
                             font.weight: Font.Bold
                             elide: Text.ElideRight
                         }
