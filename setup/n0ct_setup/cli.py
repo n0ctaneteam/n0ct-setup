@@ -14,7 +14,6 @@ from .drivers import apply_driver_choice, detect_driver_cards
 from .kernels import detect_kernels, resolve_kernel_selection
 from .locale_settings import (
     apply_locale_settings,
-    read_locale_settings,
     reconcile_locale_settings,
     save_locale_settings,
 )
