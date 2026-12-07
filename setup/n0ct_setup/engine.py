@@ -1,5 +1,6 @@
 """Template planning and application."""
 from copy import deepcopy
+import os
 import subprocess
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from .power import apply_power_settings, enable_power_restore
 from .zram import apply_zram_settings, normalize_zram_settings
 from .store import ConfigStore
 from .paths import DEFAULT_PATCHES_DIR
+from .xdg import apply_xdg_defaults
 from .users import require_administrator_caller, resolve_user_context
 from .validation import SYSTEM_DOMAINS, validate_template
 
@@ -341,11 +343,24 @@ def apply_template(
 
     if context is not None:
         current_defaults = dict(preferences.get("xdg_defaults", {}))
-        for mime_type, desktop_file in preference_changes.get("xdg_defaults", {}).items():
-            if desktop_file is None:
-                current_defaults.pop(mime_type, None)
-            else:
-                current_defaults[mime_type] = desktop_file
+        xdg_changes = preference_changes.get("xdg_defaults", {})
+        if xdg_changes:
+            environ = os.environ.copy()
+            environ["HOME"] = str(context.home)
+            environ["XDG_CONFIG_HOME"] = str(context.home / ".config")
+            environ["XDG_DATA_HOME"] = str(context.home / ".local/share")
+            apply_xdg_defaults(
+                xdg_changes,
+                context.home,
+                environ=environ,
+                uid=context.uid,
+                gid=context.gid,
+            )
+
+        for mime_type, desktop_file in xdg_changes.items():
+            # Keep null as an explicit user override which suppresses a
+            # system-wide default and lets the desktop choose its own handler.
+            current_defaults[mime_type] = desktop_file
         preferences["xdg_defaults"] = current_defaults
         preferences["keybindings"] = _merge_dict(
             preferences.get("keybindings", {}),
