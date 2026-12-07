@@ -267,37 +267,37 @@ def apply_template(
                     set(final_application_inventory.get("components", []))
                 )
             else:
-                current = set(installed_state.get("applications", []))
-                current.update(requested_application_adds)
-                current.difference_update(requested_application_removes)
-                installed_state["applications"] = sorted(current)
+                raise RuntimeError(
+                    "Browser packages changed, but their final installed state could not be verified. "
+                    "The saved application ownership was not updated."
+                )
 
         if requested_environment_adds or requested_environment_removes:
             final_environment_inventory = detect_installed_environment_components(
                 runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
             )
-            if final_environment_inventory.get("available"):
-                installed_state["environments"] = sorted(
-                    set(final_environment_inventory.get("components", []))
+            if not final_environment_inventory.get("available"):
+                raise RuntimeError(
+                    "Environment packages changed, but their final installed state could not be verified. "
+                    "The saved environment ownership was not updated."
                 )
+            installed_state["environments"] = sorted(
+                set(final_environment_inventory.get("components", []))
+            )
 
         if has_session_state_changes:
             final_session_inventory = detect_installed_session_components(
-                runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
-                    "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
-                ).DEFAULT_PATCHES_DIR
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
             )
-            if final_session_inventory.get("available"):
-                for domain in session_domains:
-                    installed_state[domain] = sorted(
-                        set(final_session_inventory.get("components", {}).get(domain, []))
-                    )
-            else:
-                for domain in session_domains:
-                    current = set(installed_state.get(domain, []))
-                    current.update(requested_session_adds[domain])
-                    current.difference_update(requested_session_removes[domain])
-                    installed_state[domain] = sorted(current)
+            if not final_session_inventory.get("available"):
+                raise RuntimeError(
+                    "Session packages changed, but their final installed state could not be verified. "
+                    "The saved session ownership was not updated."
+                )
+            for domain in session_domains:
+                installed_state[domain] = sorted(
+                    set(final_session_inventory.get("components", {}).get(domain, []))
+                )
 
         if "sessions" in plan["system_settings"] and "default_greeter" in session_settings:
             set_default_greeter(
