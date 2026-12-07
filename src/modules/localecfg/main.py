@@ -257,6 +257,23 @@ def run():
         )
 
     install_path = os.path.abspath(install_path)
+
+    # system.json is the desired-state source of truth. Save it before
+    # generating or placing any target locale files so a later failure remains
+    # repairable by the next N0ctOS initialization/reconciliation.
+    try:
+        saved = _persist_locale_configuration(install_path, locale_conf)
+        libcalamares.utils.debug(
+            "Saved authoritative N0ctOS locale/timezone settings to {!s} before deployment".format(
+                saved["path"]
+            )
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        return (
+            _("Locale configuration could not be saved"),
+            _("N0ctOS could not save its desired locale/timezone settings before deployment: <pre>{!s}</pre>").format(error),
+        )
+
     target_locale_gen = os.path.join(install_path, "etc", "locale.gen")
     target_locale_gen_bak = target_locale_gen + ".bak"
     target_locale_conf_path = os.path.join(install_path, "etc", "locale.conf")
@@ -294,7 +311,7 @@ def run():
         return (
             _("Locale generation failed"),
             _("The target system's locale-gen command failed with exit status {!s}. "
-              "The system locale was not committed.").format(locale_gen_status),
+              "The desired locale remains saved in system.json and can be reconciled on the next setup run.").format(locale_gen_status),
         )
 
     if missing:
@@ -316,16 +333,5 @@ def run():
             for key, value in locale_conf.items():
                 locale_file.write("{!s}={!s}\n".format(key, value))
         libcalamares.utils.debug("{!s} done".format(default_locale_file))
-
-    try:
-        saved = _persist_locale_configuration(install_path, locale_conf)
-        libcalamares.utils.debug(
-            "Persisted N0ctOS locale/timezone settings to {!s}".format(saved["path"])
-        )
-    except (OSError, RuntimeError, ValueError) as error:
-        return (
-            _("Locale configuration could not be saved"),
-            _("The locale was generated, but N0ctOS could not save its system settings: <pre>{!s}</pre>").format(error),
-        )
 
     return None
