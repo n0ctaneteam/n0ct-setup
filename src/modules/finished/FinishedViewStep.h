@@ -32,6 +32,7 @@ public:
 
     bool isNextEnabled() const override;
     bool isBackEnabled() const override;
+    void back() override;
 
     bool isAtBeginning() const override;
     bool isAtEnd() const override;
@@ -45,6 +46,7 @@ public:
 private:
     Config* m_config;
     FinishedPage* m_widget;
+    bool m_activated = false;
 };
 
 CALAMARES_PLUGIN_FACTORY_DECLARATION( FinishedViewStepFactory )
