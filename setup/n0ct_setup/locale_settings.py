@@ -402,7 +402,7 @@ def apply_locale_settings(
     locale_conf = "".join(f"{key}={value}\n" for key, value in sorted(locale.items()))
 
     if dry_run:
-        generated_lines = _locale_gen_lines(locale, root)
+        _locale_gen_lines(locale, root)
         return {
             "applied": False,
             "dry_run": True,
@@ -413,8 +413,7 @@ def apply_locale_settings(
         }
 
     # system.json is the source of truth. Commit the requested state before
-    # touching generated files; a later failure leaves an explicit repair target
-    # for the next initialization-time reconciliation.
+    # validating/generating locale entries or changing any deployed files.
     saved = save_locale_settings(locale, timezone, store=store, target_root=root)
 
     generated_lines = _locale_gen_lines(locale, root)
