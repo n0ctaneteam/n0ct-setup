@@ -500,10 +500,12 @@ N0ctUI.PageShell {
                                         font.weight: Font.DemiBold
                                     }
                                     Label {
-                                        text: modelData.required ? "Required · will install"
-                                            : (modelData.installed && modelData.selected ? "Installed"
-                                                : (modelData.selected ? "Will install"
-                                                    : "Not selected"))
+                                        text: !config.installMode && !config.canManageOthers
+                                            ? "Administrator required to change packages"
+                                            : (modelData.required ? "Required · will install"
+                                                : (modelData.installed && modelData.selected ? "Installed"
+                                                    : (modelData.selected ? "Will install"
+                                                        : "Not selected")))
                                         color: modelData.selected ? page.accentColor : page.mutedColor
                                         font.pixelSize: 10
                                     }
@@ -511,7 +513,8 @@ N0ctUI.PageShell {
 
                                 CheckBox {
                                     checked: modelData.selected
-                                    enabled: !modelData.required && !config.applying
+                                    enabled: (config.installMode || config.canManageOthers)
+                                        && !modelData.required && !config.applying
                                     onToggled: config.setBrowserSelected(modelData.id, checked)
                                 }
                             }
