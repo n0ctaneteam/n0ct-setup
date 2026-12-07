@@ -181,6 +181,15 @@ class LocaleSettingsTests(unittest.TestCase):
                 "Asia/Kolkata",
                 store=store,
             )
+            # Simulate a legacy system.json created before UTF-8 alias
+            # normalization and before LC_ALL was removed from persistence.
+            legacy = json.loads(system_file.read_text(encoding="utf-8"))
+            legacy["settings"]["locale"] = {
+                "LANG": "en_IN",
+                "LC_CTYPE": "en_IN",
+                "LC_ALL": "en_IN",
+            }
+            system_file.write_text(json.dumps(legacy), encoding="utf-8")
             calls = []
 
             def runner(command, **kwargs):
@@ -199,6 +208,9 @@ class LocaleSettingsTests(unittest.TestCase):
             self.assertTrue(result["synchronized"])
             self.assertFalse(result["repaired"])
             self.assertEqual(calls, [["locale", "-a"]])
+            canonical = json.loads(system_file.read_text(encoding="utf-8"))
+            self.assertEqual(canonical["settings"]["locale"]["LANG"], "en_IN.UTF-8")
+            self.assertNotIn("LC_ALL", canonical["settings"]["locale"])
 
     def test_reconcile_repairs_locale_gen_locale_conf_and_timezone_from_system_json(self):
         with tempfile.TemporaryDirectory() as temporary:
