@@ -1,10 +1,117 @@
 """Safe XDG default-application application."""
 from pathlib import Path
 import os
+import configparser
 import shutil
 import stat
 import subprocess
 import tempfile
+
+from .store import ConfigStore
+from .users import resolve_user_context
+
+
+DEFAULT_MIME_TYPES = (
+    "x-scheme-handler/http",
+    "x-scheme-handler/https",
+    "text/html",
+    "x-scheme-handler/mailto",
+    "inode/directory",
+    "text/plain",
+    "text/markdown",
+    "application/json",
+    "application/xml",
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+    "image/svg+xml",
+    "image/avif",
+    "video/mp4",
+    "video/webm",
+    "video/x-matroska",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/flac",
+    "audio/wav",
+    "application/zip",
+    "application/x-tar",
+    "application/gzip",
+    "application/x-xz",
+    "application/x-7z-compressed",
+    "application/vnd.rar",
+)
+
+
+def detect_xdg_defaults(home: Path, environ: dict | None = None) -> dict[str, str | None]:
+    """Read effective default handlers using XDG's user-to-system file order."""
+    env = environ or os.environ
+    config_home = Path(env.get("XDG_CONFIG_HOME") or (Path(home) / ".config"))
+    data_home = Path(env.get("XDG_DATA_HOME") or (Path(home) / ".local/share"))
+    candidates = (
+        config_home / "mimeapps.list",
+        data_home / "applications" / "mimeapps.list",
+        Path("/etc/xdg/mimeapps.list"),
+        Path("/usr/local/share/applications/mimeapps.list"),
+        Path("/usr/share/applications/mimeapps.list"),
+    )
+
+    effective: dict[str, str | None] = {mime: None for mime in DEFAULT_MIME_TYPES}
+    found: set[str] = set()
+    for path in candidates:
+        if not path.is_file():
+            continue
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        parser.optionxform = str
+        try:
+            parser.read(path, encoding="utf-8")
+        except (OSError, configparser.Error):
+            continue
+        if not parser.has_section("Default Applications"):
+            continue
+        section = parser["Default Applications"]
+        for mime in DEFAULT_MIME_TYPES:
+            if mime in found or mime not in section:
+                continue
+            handlers = [value.strip() for value in section.get(mime, "").split(";") if value.strip()]
+            if handlers:
+                effective[mime] = handlers[0]
+            found.add(mime)
+    return effective
+
+
+def reconcile_xdg_defaults(
+    target_uid: int | None = None,
+    store: ConfigStore | None = None,
+) -> dict:
+    """Synchronize the selected user's saved defaults with their live XDG state."""
+    context = resolve_user_context(target_uid)
+    store = store or ConfigStore()
+    preferences, _ = store.load_preferences(context)
+    current = dict(preferences.get("xdg_defaults", {}))
+    actual = detect_xdg_defaults(
+        context.home,
+        environ={
+            **os.environ,
+            "HOME": str(context.home),
+            "XDG_CONFIG_HOME": str(context.home / ".config"),
+            "XDG_DATA_HOME": str(context.home / ".local/share"),
+        },
+    )
+    updated = any(current.get(mime) != handler or mime not in current
+                  for mime, handler in actual.items())
+    if updated:
+        # Replace only the MIME groups managed by the Apps page. Unknown
+        # associations stored by other N0ctOS components remain untouched.
+        current.update(actual)
+        preferences["xdg_defaults"] = current
+        store.save_preferences(preferences, context)
+    return {
+        "available": True,
+        "updated": updated,
+        "defaults": actual,
+    }
 
 
 def desktop_entry_exists(desktop_file: str, home: Path) -> bool:
