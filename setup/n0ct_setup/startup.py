@@ -35,6 +35,8 @@ def run_startup(store: ConfigStore | None = None, runner=None, dry_run: bool = F
 
     environ = os.environ.copy()
     environ["HOME"] = str(context.home)
+    environ.setdefault("XDG_CONFIG_HOME", str(context.home / ".config"))
+    environ.setdefault("XDG_DATA_HOME", str(context.home / ".local/share"))
     kwargs = {"environ": environ, "dry_run": dry_run}
     if runner is not None:
         kwargs["runner"] = runner
