@@ -661,17 +661,25 @@ N0ctOSUsersViewStep::prettyStatus() const
             }
         }
 
+        QStringList describedGroups;
         for (auto change = accountChanges->cbegin(); change != accountChanges->cend(); ++change)
         {
             QString mimeLabel = change.key();
             for (const MimeChoice& choice : MIME_CHOICES)
             {
-                if (mimeLabel == QString::fromLatin1(choice.type))
+                const QStringList types = QString::fromLatin1(choice.types)
+                    .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+                if (types.contains(change.key()))
                 {
                     mimeLabel = tr(choice.label);
                     break;
                 }
             }
+            if (describedGroups.contains(mimeLabel))
+            {
+                continue;
+            }
+            describedGroups.append(mimeLabel);
 
             const QString value = !change.value().isValid()
                     || change.value().isNull()
@@ -691,6 +699,24 @@ N0ctOSUsersViewStep::prettyStatus() const
         pending.append(tr("Create local account %1%2")
                            .arg(m_pendingUsername.toHtmlEscaped(),
                                 m_pendingAdministrator ? tr(" (administrator)") : QString()));
+    }
+
+    if (m_selectedApplications != m_installedApplications)
+    {
+        for (const QString& id : m_selectedApplications)
+        {
+            if (!m_installedApplications.contains(id))
+            {
+                pending.append(tr("Install browser: %1").arg(id.toHtmlEscaped()));
+            }
+        }
+        for (const QString& id : m_installedApplications)
+        {
+            if (!m_selectedApplications.contains(id))
+            {
+                pending.append(tr("Remove browser: %1").arg(id.toHtmlEscaped()));
+            }
+        }
     }
 
     if (pending.isEmpty())
@@ -1206,6 +1232,7 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
 
     setStatus(tr("Loading application defaults…"), false);
     m_inventoryNotice.clear();
+    m_installedApplications.clear();
 
     if (!m_installMode)
     {
