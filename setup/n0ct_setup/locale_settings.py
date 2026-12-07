@@ -30,6 +30,23 @@ _LOCALE_VALUE = re.compile(
     r"^(?:C|POSIX|[A-Za-z]{2,3}_[A-Za-z]{2,3})(?:\.[A-Za-z0-9_-]+)?(?:@[A-Za-z0-9_-]+)?$"
 )
 _TIMEZONE_VALUE = re.compile(r"^[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+.-]+)+$")
+_UTF8_CHARMAP = re.compile(r"^utf[-_]?8$", re.IGNORECASE)
+
+
+def _locale_gen_key(locale_name: str, charmap: str) -> str:
+    """Return the exported locale spelling for a locale.gen name/charmap pair."""
+    locale_name = locale_name.strip()
+    if not _UTF8_CHARMAP.fullmatch(charmap.strip()):
+        return locale_name
+
+    modifier = locale_name.find("@")
+    base = locale_name if modifier < 0 else locale_name[:modifier]
+    suffix = "" if modifier < 0 else locale_name[modifier:]
+    if re.search(r"\\.(?:utf8|utf-8)$", base, re.IGNORECASE):
+        base = re.sub(r"\\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
+    elif not re.search(r"\\.[A-Za-z0-9_-]+$", base):
+        base += ".UTF-8"
+    return base + suffix
 
 
 def normalize_locale_settings(value: dict) -> dict[str, str]:
