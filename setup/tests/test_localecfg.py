@@ -148,6 +148,39 @@ class LocalecfgTests(unittest.TestCase):
             self.assertNotIn("LC_ALL", saved["settings"]["locale"])
             self.assertEqual(saved["settings"]["timezone"], "Asia/Kolkata")
 
+    def test_missing_selected_locale_is_saved_then_fails_before_locale_gen(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "usr/share/i18n").mkdir(parents=True)
+            (root / "usr/share/i18n/SUPPORTED").write_text(
+                "en_US.UTF-8 UTF-8\n",
+                encoding="utf-8",
+            )
+            (root / "etc/default").mkdir(parents=True)
+            values = {
+                "localeConf": {"LANG": "en_IN"},
+                "rootMountPoint": str(root),
+                "locationRegion": "Asia",
+                "locationZone": "Kolkata",
+            }
+            self.libcalamares.globalstorage.value = lambda key: values.get(key)
+            calls = []
+            self.libcalamares.utils.target_env_call = (
+                lambda command: calls.append(command) or 0
+            )
+
+            result = self.module.run()
+
+            self.assertIsInstance(result, tuple)
+            self.assertIn("not available", result[1])
+            self.assertEqual(calls, [])
+            saved_path = root / "usr/share/N0ctOS/local/data/system.json"
+            self.assertTrue(saved_path.exists())
+            saved = json.loads(saved_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["settings"]["locale"]["LANG"], "en_IN.UTF-8")
+            self.assertEqual(saved["settings"]["timezone"], "Asia/Kolkata")
+            self.assertFalse((root / "etc/locale.conf").exists())
+
     def test_locale_generation_failure_stops_before_writing_locale_conf(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
