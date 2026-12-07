@@ -207,6 +207,170 @@ def _locale_gen_lines(locale: dict, root: Path) -> list[str]:
         raise RuntimeError("unsupported UTF-8 locale(s): " + ", ".join(missing))
     return output
 
+def _read_locale_conf(path: Path) -> dict[str, str]:
+    values = {}
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except FileNotFoundError:
+        return values
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def _normalize_locale_alias(value: str) -> str:
+    value = value.strip()
+    modifier = value.find("@")
+    base = value if modifier < 0 else value[:modifier]
+    suffix = "" if modifier < 0 else value[modifier:]
+    if re.search(r"\.(?:utf8|utf-8)$", base, re.IGNORECASE):
+        base = re.sub(r"\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
+    return base + suffix
+
+
+def _active_locale_gen_aliases(path: Path) -> set[str]:
+    aliases = set()
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except FileNotFoundError:
+        return aliases
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        fields = stripped.split()
+        if len(fields) >= 2:
+            aliases.add(_locale_gen_key(fields[0], fields[1]))
+    return aliases
+
+
+def _timezone_matches(root: Path, timezone: str, runner) -> bool:
+    if root == Path("/"):
+        try:
+            result = runner(
+                ["timedatectl", "show", "--property=Timezone", "--value"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            if result.returncode == 0 and (result.stdout or "").strip() == timezone:
+                return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    timezone_file = root / "etc/timezone"
+    try:
+        if timezone_file.read_text(encoding="utf-8", errors="replace").strip() == timezone:
+            return True
+    except FileNotFoundError:
+        pass
+
+    localtime = root / "etc/localtime"
+    try:
+        target = os.readlink(localtime)
+    except OSError:
+        return False
+    return target.rstrip("/").endswith("/usr/share/zoneinfo/" + timezone)
+
+
+def _locale_state_mismatches(locale: dict, timezone: str, root: Path, runner) -> list[str]:
+    mismatches = []
+    expected = {key: value for key, value in locale.items() if key != "LC_ALL"}
+
+    actual_conf = _read_locale_conf(root / "etc/locale.conf")
+    for key, value in expected.items():
+        if actual_conf.get(key) != value:
+            mismatches.append(f"/etc/locale.conf: {key} differs")
+    if "LC_ALL" in actual_conf:
+        mismatches.append("/etc/locale.conf: unsupported LC_ALL is present")
+
+    wanted = {
+        value for value in expected.values()
+        if value not in {"", "C", "POSIX"}
+    }
+    wanted.add("en_US.UTF-8")
+    active_gen = _active_locale_gen_aliases(root / "etc/locale.gen")
+    missing_gen = sorted(wanted - active_gen)
+    if missing_gen:
+        mismatches.append("/etc/locale.gen: missing enabled " + ", ".join(missing_gen))
+
+    try:
+        result = runner(
+            ["locale", "-a"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if result.returncode != 0:
+            mismatches.append("locale -a could not be read")
+        else:
+            available = {
+                _normalize_locale_alias(line)
+                for line in (result.stdout or "").splitlines()
+                if line.strip()
+            }
+            missing_generated = sorted(wanted - available)
+            if missing_generated:
+                mismatches.append("generated locales missing " + ", ".join(missing_generated))
+    except (OSError, subprocess.SubprocessError):
+        mismatches.append("locale -a could not be executed")
+
+    if not _timezone_matches(root, timezone, runner):
+        mismatches.append(f"system timezone differs from {timezone}")
+
+    return mismatches
+
+
+def reconcile_locale_settings(
+    store: ConfigStore | None = None,
+    runner=subprocess.run,
+    root: Path = Path("/"),
+    dry_run: bool = False,
+) -> dict:
+    """Verify deployed locale/timezone state against the authoritative system.json."""
+    require_administrator_caller()
+    root = Path(root)
+    if not root.is_absolute():
+        raise ValueError("system root must be an absolute path")
+
+    saved = read_locale_settings(store=store)
+    if saved is None:
+        return {
+            "synchronized": False,
+            "repaired": False,
+            "reason": "system.json does not contain locale and timezone settings",
+        }
+
+    locale, timezone = saved
+    mismatches = _locale_state_mismatches(locale, timezone, root, runner)
+    if not mismatches:
+        return {
+            "synchronized": True,
+            "repaired": False,
+            "locale": locale,
+            "timezone": timezone,
+        }
+
+    result = apply_locale_settings(
+        locale,
+        timezone,
+        store=store,
+        runner=runner,
+        root=root,
+        dry_run=dry_run,
+    )
+    result["synchronized"] = False if dry_run else True
+    result["repaired"] = not dry_run
+    result["mismatches"] = mismatches
+    return result
+
+
 def apply_locale_settings(
     locale: dict,
     timezone: str,
@@ -215,7 +379,7 @@ def apply_locale_settings(
     root: Path = Path("/"),
     dry_run: bool = False,
 ) -> dict:
-    """Generate and activate locale/timezone settings on the running system."""
+    """Persist desired settings first, then generate and deploy the OS locale."""
     require_administrator_caller()
     locale = normalize_locale_settings(locale)
     timezone = normalize_timezone(timezone)
@@ -224,11 +388,11 @@ def apply_locale_settings(
         raise ValueError("system root must be an absolute path")
 
     locale_gen_path = root / "etc/locale.gen"
-    generated_lines = _locale_gen_lines(locale, root)
     locale_conf_path = root / "etc/locale.conf"
     locale_conf = "".join(f"{key}={value}\n" for key, value in sorted(locale.items()))
 
     if dry_run:
+        generated_lines = _locale_gen_lines(locale, root)
         return {
             "applied": False,
             "dry_run": True,
@@ -238,6 +402,12 @@ def apply_locale_settings(
             "timezone": timezone,
         }
 
+    # system.json is the source of truth. Commit the requested state before
+    # touching generated files; a later failure leaves an explicit repair target
+    # for the next initialization-time reconciliation.
+    saved = save_locale_settings(locale, timezone, store=store, target_root=root)
+
+    generated_lines = _locale_gen_lines(locale, root)
     _atomic_write_text(locale_gen_path, "\n".join(generated_lines) + "\n")
     result = runner(
         ["locale-gen"],
@@ -248,7 +418,10 @@ def apply_locale_settings(
     )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
-        raise RuntimeError(detail or f"locale-gen failed with exit status {result.returncode}")
+        raise RuntimeError(
+            "system.json was saved, but locale-gen failed; the next locale reconciliation will retry. "
+            + (detail or f"locale-gen exited with status {result.returncode}")
+        )
 
     _atomic_write_text(locale_conf_path, locale_conf)
     default_locale = root / "etc/default/locale"
@@ -265,19 +438,25 @@ def apply_locale_settings(
         )
         if result.returncode != 0:
             detail = (result.stderr or result.stdout or "").strip()
-            raise RuntimeError(detail or f"timedatectl failed with exit status {result.returncode}")
+            raise RuntimeError(
+                "system.json and locale files were saved, but timezone activation failed; "
+                "the next locale reconciliation will retry. "
+                + (detail or f"timedatectl exited with status {result.returncode}")
+            )
     else:
         zoneinfo = root / "usr/share/zoneinfo" / timezone
         if not zoneinfo.is_file():
-            raise RuntimeError(f"timezone database entry does not exist: {timezone}")
+            raise RuntimeError(
+                f"system.json and locale files were saved, but timezone database entry does not exist: {timezone}"
+            )
         localtime = root / "etc/localtime"
         localtime.unlink(missing_ok=True)
         localtime.symlink_to(Path("/usr/share/zoneinfo") / timezone)
         _atomic_write_text(root / "etc/timezone", timezone + "\n")
 
-    save_locale_settings(locale, timezone, store=store, target_root=root)
     return {
         "applied": True,
+        "saved": saved,
         "locale": locale,
         "timezone": timezone,
     }
