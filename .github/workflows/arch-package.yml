@@ -57,6 +57,10 @@ jobs:
           sidebar_widget_cpp=src/calamares/progresstree/ProgressTreeView.cpp
           sidebar_window_cpp=src/calamares/CalamaresWindow.cpp
           sidebar_style=src/branding/default/stylesheet.qss
+          locale_cpp=src/modules/locale/Config.cpp
+          locale_backend=setup/n0ct_setup/locale_settings.py
+          locale_cli=setup/n0ct_setup/cli.py
+          locale_job=src/modules/localecfg/main.py
           settings_qml=src/modules/n0ctossettings/n0ctossettings.qml
           users_qml=src/modules/n0ctosusers/n0ctosusers.qml
           keyboard_qml=src/modules/keyboardq/keyboardq.qml
@@ -177,7 +181,17 @@ jobs:
 
           # Locale persistence explicitly records the UTF-8 global locale.
           ! grep -Fq 'add_lc( map, "LC_ALL"' src/modules/locale/LocaleConfiguration.cpp
-          grep -Fq 'LC_ALL' src/modules/localecfg/main.py
+          grep -Fq 'LC_ALL' "$locale_job"
+
+          # system.json is authoritative: reconcile on Init and persist before locale-gen.
+          grep -Fq 'locale reconcile' "$locale_cpp"
+          grep -Fq 'Initial N0ctOS locale reconciliation failed' "$locale_cpp"
+          grep -Fq 'reconcile_locale_settings' "$locale_cli"
+          grep -Fq 'def _locale_state_mismatches' "$locale_backend"
+          grep -Fq 'save_locale_settings(locale, timezone, store=store, target_root=root)' "$locale_backend"
+          grep -Fq 'locale -a' "$locale_backend"
+          grep -Fq 'Saved authoritative N0ctOS locale/timezone settings' "$locale_job"
+          grep -Fq 'The requested locale(s) are not available' "$locale_job"
 
       - name: Build package as an unprivileged user
         shell: bash
