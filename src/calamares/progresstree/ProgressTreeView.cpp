@@ -21,6 +21,12 @@ ProgressTreeView::ProgressTreeView( QWidget* parent )
     setFrameShape( QFrame::NoFrame );
     setContentsMargins( 0, 0, 0, 0 );
 
+    // The sidebar is intentionally a wheel/trackpad-scrolling list. Native
+    // scrollbars consume valuable space in the narrow panel and are not part
+    // of the N0ctOS sidebar design.
+    setVerticalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
+    setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
+
     setSelectionMode( QAbstractItemView::NoSelection );
     setDragDropMode( QAbstractItemView::NoDragDrop );
     setAcceptDrops( false );
