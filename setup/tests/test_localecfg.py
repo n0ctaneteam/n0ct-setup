@@ -35,14 +35,14 @@ class LocalecfgTests(unittest.TestCase):
     def setUpClass(cls):
         cls.module, cls.libcalamares = load_localecfg()
 
-    def test_missing_target_locale_gen_is_populated_from_target_supported_database(self):
+    def test_missing_target_locale_gen_uses_canonical_bare_locale_name(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             supported = root / "usr/share/i18n/SUPPORTED"
             supported.parent.mkdir(parents=True)
             supported.write_text(
                 "en_US.UTF-8 UTF-8\n"
-                "en_IN.UTF-8 UTF-8\n",
+                "en_IN UTF-8\n",
                 encoding="utf-8",
             )
             locale_gen = root / "etc/locale.gen"
@@ -57,22 +57,23 @@ class LocalecfgTests(unittest.TestCase):
             generated = locale_gen.read_text(encoding="utf-8")
             self.assertEqual(missing, [])
             self.assertIn("en_US.UTF-8 UTF-8", generated)
-            self.assertIn("en_IN.UTF-8 UTF-8", generated)
+            self.assertIn("en_IN UTF-8", generated)
+            self.assertNotIn("en_IN.UTF-8 UTF-8", generated)
 
-    def test_existing_commented_entries_are_enabled_without_duplicates(self):
+    def test_existing_commented_bare_entries_are_enabled_without_duplicates(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             locale_gen = root / "locale.gen"
             supported = root / "SUPPORTED"
             locale_gen.write_text(
                 "#en_US.UTF-8 UTF-8\n"
-                "#en_GB.UTF-8 UTF-8\n"
+                "#en_GB UTF-8\n"
                 "de_DE.UTF-8 UTF-8\n",
                 encoding="utf-8",
             )
             supported.write_text(
                 "en_US.UTF-8 UTF-8\n"
-                "en_GB.UTF-8 UTF-8\n",
+                "en_GB UTF-8\n",
                 encoding="utf-8",
             )
 
@@ -90,16 +91,17 @@ class LocalecfgTests(unittest.TestCase):
                 if line.strip() and not line.lstrip().startswith("#")
             ]
             self.assertEqual(active.count("en_US.UTF-8 UTF-8"), 1)
-            self.assertEqual(active.count("en_GB.UTF-8 UTF-8"), 1)
+            self.assertEqual(active.count("en_GB UTF-8"), 1)
+            self.assertNotIn("en_GB.UTF-8 UTF-8", active)
             self.assertIn("de_DE.UTF-8 UTF-8", active)
 
-    def test_run_generates_utf8_and_sets_lc_ctype_even_without_live_locale_gen(self):
+    def test_run_generates_utf8_env_names_from_bare_locale_gen_entry(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "usr/share/i18n").mkdir(parents=True)
             (root / "usr/share/i18n/SUPPORTED").write_text(
                 "en_US.UTF-8 UTF-8\n"
-                "en_IN.UTF-8 UTF-8\n",
+                "en_IN UTF-8\n",
                 encoding="utf-8",
             )
             (root / "etc/default").mkdir(parents=True)
@@ -127,7 +129,11 @@ class LocalecfgTests(unittest.TestCase):
             self.assertIn("LANG=en_IN.UTF-8", written)
             self.assertIn("LC_CTYPE=en_IN.UTF-8", written)
             self.assertNotIn("LC_ALL=", written)
-            self.assertIn("en_US.UTF-8 UTF-8", (root / "etc/locale.gen").read_text(encoding="utf-8"))
+
+            generated_locale_gen = (root / "etc/locale.gen").read_text(encoding="utf-8")
+            self.assertIn("en_US.UTF-8 UTF-8", generated_locale_gen)
+            self.assertIn("en_IN UTF-8", generated_locale_gen)
+            self.assertNotIn("en_IN.UTF-8 UTF-8", generated_locale_gen)
 
             saved_path = root / "usr/share/N0ctOS/local/data/system.json"
             saved = json.loads(saved_path.read_text(encoding="utf-8"))
@@ -163,7 +169,7 @@ class LocalecfgTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             supported = root / "SUPPORTED"
-            supported.write_text("en_GB.UTF-8 UTF-8\n", encoding="utf-8")
+            supported.write_text("en_GB UTF-8\n", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "en_US.UTF-8"):
                 self.module.rewrite_locale_gen(
                     root / "locale.gen",
