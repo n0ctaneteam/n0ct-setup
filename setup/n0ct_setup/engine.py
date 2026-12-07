@@ -100,33 +100,40 @@ def apply_template(
         application_inventory = detect_installed_application_components(
             runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
         )
-        if application_inventory.get("available"):
-            installed_for_plan["applications"] = sorted(
-                set(application_inventory.get("components", []))
+        if not application_inventory.get("available"):
+            raise RuntimeError(
+                "Could not verify installed browser packages. Refusing to apply browser changes against stale system.json state."
             )
+        installed_for_plan["applications"] = sorted(
+            set(application_inventory.get("components", []))
+        )
 
     if requested_environment_adds or requested_environment_removes:
         inventory = detect_installed_environment_components(
             runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
         )
-        if inventory.get("available"):
-            # The package database, not stale system.json ownership, defines
-            # what can currently be removed or retained.
-            installed_for_plan["environments"] = sorted(
-                set(inventory.get("components", []))
+        if not inventory.get("available"):
+            raise RuntimeError(
+                "Could not verify installed environment packages. Refusing to apply environment changes against stale system.json state."
             )
+        # The package database, not stale system.json ownership, defines
+        # what can currently be removed or retained.
+        installed_for_plan["environments"] = sorted(
+            set(inventory.get("components", []))
+        )
 
     if has_session_state_changes:
         session_inventory = detect_installed_session_components(
-            runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
-                "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
-            ).DEFAULT_PATCHES_DIR
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
         )
-        if session_inventory.get("available"):
-            for domain in session_domains:
-                installed_for_plan[domain] = sorted(
-                    set(session_inventory.get("components", {}).get(domain, []))
-                )
+        if not session_inventory.get("available"):
+            raise RuntimeError(
+                "Could not verify installed sessions and greeters. Refusing to apply session changes against stale system.json state."
+            )
+        for domain in session_domains:
+            installed_for_plan[domain] = sorted(
+                set(session_inventory.get("components", {}).get(domain, []))
+            )
 
     plan = build_plan(template, installed=installed_for_plan)
 
@@ -267,9 +274,7 @@ def apply_template(
 
         if requested_environment_adds or requested_environment_removes:
             final_environment_inventory = detect_installed_environment_components(
-                runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
-                    "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
-                ).DEFAULT_PATCHES_DIR
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
             )
             if final_environment_inventory.get("available"):
                 installed_state["environments"] = sorted(
