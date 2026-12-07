@@ -107,6 +107,7 @@ class LocalecfgTests(unittest.TestCase):
             locale_conf = {
                 "LANG": "en_IN",
                 "LC_NUMERIC": "en_IN",
+                "LC_ALL": "en_IN",
             }
             values = {
                 "localeConf": locale_conf,
@@ -125,14 +126,14 @@ class LocalecfgTests(unittest.TestCase):
             written = (root / "etc/locale.conf").read_text(encoding="utf-8")
             self.assertIn("LANG=en_IN.UTF-8", written)
             self.assertIn("LC_CTYPE=en_IN.UTF-8", written)
-            self.assertIn("LC_ALL=en_IN.UTF-8", written)
+            self.assertNotIn("LC_ALL=", written)
             self.assertIn("en_US.UTF-8 UTF-8", (root / "etc/locale.gen").read_text(encoding="utf-8"))
 
             saved_path = root / "usr/share/N0ctOS/local/data/system.json"
             saved = json.loads(saved_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["settings"]["locale"]["LANG"], "en_IN.UTF-8")
             self.assertEqual(saved["settings"]["locale"]["LC_CTYPE"], "en_IN.UTF-8")
-            self.assertEqual(saved["settings"]["locale"]["LC_ALL"], "en_IN.UTF-8")
+            self.assertNotIn("LC_ALL", saved["settings"]["locale"])
             self.assertEqual(saved["settings"]["timezone"], "Asia/Kolkata")
 
     def test_locale_generation_failure_stops_before_writing_locale_conf(self):
