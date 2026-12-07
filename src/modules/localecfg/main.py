@@ -53,8 +53,27 @@ def extract_locale(line):
     return fields[0], uncommented
 
 
+RE_UTF8_CHARMAP = re.compile(r"^utf[-_]?8$", re.IGNORECASE)
+
+
+def locale_gen_key(locale_name, charmap):
+    """Map locale.gen's identifier/charmap pair to its UTF-8 environment alias."""
+    locale_name = locale_name.strip()
+    if not RE_UTF8_CHARMAP.fullmatch(charmap.strip()):
+        return locale_name
+
+    modifier = locale_name.find("@")
+    base = locale_name if modifier < 0 else locale_name[:modifier]
+    suffix = "" if modifier < 0 else locale_name[modifier:]
+    if re.search(r"\.(?:utf8|utf-8)$", base, re.IGNORECASE):
+        base = re.sub(r"\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
+    elif not re.search(r"\.[A-Za-z0-9_-]+$", base):
+        base += ".UTF-8"
+    return base + suffix
+
+
 def _supported_locale_lines(filename):
-    """Read canonical UTF-8 locale.gen lines from the target's SUPPORTED file."""
+    """Read supported UTF-8 locales keyed by their exported environment spelling."""
     result = {}
     try:
         with open(filename, "r", encoding="utf-8", errors="replace") as supported:
@@ -63,8 +82,9 @@ def _supported_locale_lines(filename):
                 if not line or line.startswith("#"):
                     continue
                 fields = line.split()
-                if len(fields) >= 2 and "utf" in fields[0].lower():
-                    result[fields[0]] = "{} {}".format(fields[0], fields[1])
+                if len(fields) >= 2:
+                    key = locale_gen_key(fields[0], fields[1])
+                    result[key] = "{} {}".format(fields[0], fields[1])
     except FileNotFoundError:
         pass
     return result
@@ -76,17 +96,16 @@ def rewrite_locale_gen(
     locale_conf,
     supported_filename=None,
 ):
-    """Enable selected UTF-8 locales and always include en_US.UTF-8.
+    """Enable requested UTF-8 aliases using canonical locale.gen entries.
 
-    Existing target locale.gen entries are preserved. When the target file is
-    missing or does not list a requested locale, use the target's
-    /usr/share/i18n/SUPPORTED database to add the canonical entry.
+    Environment values may be named en_IN.UTF-8 even when the target's
+    locale.gen/SUPPORTED database correctly names that locale as "en_IN UTF-8".
     """
     en_us_locale = "en_US.UTF-8"
     locale_values = {
         value.strip()
         for value in locale_conf.values()
-        if isinstance(value, str) and value.strip()
+        if isinstance(value, str) and value.strip() not in {"C", "POSIX"}
     }
     locale_values.add(en_us_locale)
 
@@ -109,16 +128,17 @@ def rewrite_locale_gen(
 
     for line in source_lines:
         locale, uncommented = extract_locale(line)
+        fields = RE_TRAILING_COMMENT.sub("", uncommented).strip().split()
+        key = locale_gen_key(locale, fields[1]) if len(fields) == 2 else ""
+
         if not is_comment(line):
-            if locale:
-                seen_locales.add(locale)
+            if key:
+                seen_locales.add(key)
             output_lines.append(line)
             continue
 
-        if locale:
-            for desired in locale_values:
-                if locale == desired or locale.startswith(desired + "@"):
-                    enabled_locales[locale] = uncommented
+        if key in locale_values:
+            enabled_locales[key] = uncommented
         output_lines.append(line)
 
     for desired in sorted(locale_values):
@@ -127,19 +147,17 @@ def rewrite_locale_gen(
         if desired in supported_lines:
             enabled_locales[desired] = supported_lines[desired]
         else:
-            # Keep an explicit diagnostic in locale.gen; the required LANG
-            # locale is checked below and will stop the installation if absent.
             output_lines.append("# Missing from target locale database: {}\n".format(desired))
 
-    for locale, line in sorted(enabled_locales.items()):
-        if locale not in seen_locales:
+    for locale_key, line in sorted(enabled_locales.items()):
+        if locale_key not in seen_locales:
             output_lines.append(line + "\n")
-            seen_locales.add(locale)
+            seen_locales.add(locale_key)
 
     missing = sorted(locale for locale in locale_values if locale not in seen_locales)
     if en_us_locale in missing:
         raise RuntimeError(
-            "The target system does not provide en_US.UTF-8 in /usr/share/i18n/SUPPORTED "
+            "The target system does not provide en_US UTF-8 in /usr/share/i18n/SUPPORTED "
             "or /etc/locale.gen."
         )
 
@@ -150,7 +168,6 @@ def rewrite_locale_gen(
         destination.writelines(output_lines)
 
     return missing
-
 
 def _default_locale_conf():
     return {
