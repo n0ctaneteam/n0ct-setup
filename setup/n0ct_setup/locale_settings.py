@@ -288,16 +288,22 @@ def _locale_state_mismatches(locale: dict, timezone: str, root: Path, runner) ->
     mismatches = []
     expected = {key: value for key, value in locale.items() if key != "LC_ALL"}
 
-    actual_conf = _read_locale_conf(root / "etc/locale.conf")
-    for key, value in expected.items():
-        if actual_conf.get(key) != value:
-            mismatches.append(f"/etc/locale.conf: {key} differs")
-    actual_locale_keys = {
-        key for key in actual_conf
-        if key == "LANG" or key.startswith("LC_")
-    }
-    for key in sorted(actual_locale_keys - set(expected)):
-        mismatches.append(f"/etc/locale.conf: unexpected {key} is present")
+    locale_files = [(root / "etc/locale.conf", "/etc/locale.conf")]
+    default_locale = root / "etc/default/locale"
+    if default_locale.is_file():
+        locale_files.append((default_locale, "/etc/default/locale"))
+
+    for path, label in locale_files:
+        actual_conf = _read_locale_conf(path)
+        for key, value in expected.items():
+            if actual_conf.get(key) != value:
+                mismatches.append(f"{label}: {key} differs")
+        actual_locale_keys = {
+            key for key in actual_conf
+            if key == "LANG" or key.startswith("LC_")
+        }
+        for key in sorted(actual_locale_keys - set(expected)):
+            mismatches.append(f"{label}: unexpected {key} is present")
 
     wanted = {
         value for value in expected.values()
