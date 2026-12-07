@@ -275,6 +275,8 @@ def _timezone_matches(root: Path, timezone: str, runner) -> bool:
     localtime = root / "etc/localtime"
     try:
         target = os.readlink(localtime)
+        if not os.path.isabs(target):
+            target = os.path.normpath(os.path.join(str(localtime.parent), target))
         localtime_matches = target.rstrip("/").endswith("/usr/share/zoneinfo/" + timezone)
     except OSError:
         localtime_matches = False
