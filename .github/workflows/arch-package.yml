@@ -183,6 +183,10 @@ jobs:
           ! grep -Fq 'add_lc( map, "LC_ALL"' src/modules/locale/LocaleConfiguration.cpp
           grep -Fq 'LC_ALL' "$locale_job"
 
+          # Fresh install must save target system.json and generate locales
+          # before the locale viewmodule places the timezone.
+          python -c 'import yaml; config = yaml.safe_load(open("configs/install/settings.conf")); phases = config["sequence"]; execution = next(phase["exec"] for phase in phases if "exec" in phase); assert execution.index("localecfg") < execution.index("locale")'
+
           # system.json is authoritative: reconcile on Init and persist before locale-gen.
           grep -Fq 'QStringLiteral( "locale" )' "$locale_cpp"
           grep -Fq 'QStringLiteral( "reconcile" )' "$locale_cpp"
