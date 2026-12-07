@@ -13,6 +13,7 @@
 
 #include <QByteArray>
 #include <QMap>
+#include <QMetaObject>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QStringList>
@@ -129,6 +130,7 @@ Q_SIGNALS:
 private:
     bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
     void loadSelectedPreferences();
+    void refreshInstallTargetState();
     void loadAvailableShells();
     void scanAvailableApplications();
     void rebuildPreferenceRows();
@@ -159,6 +161,10 @@ private:
     bool m_accountCreationPending = false;
     bool m_preferencesApplyRequested = false;
     bool m_relevantOptionsOnly = true;
+    bool m_postInstallQueueActive = false;
+    bool m_postInstallQueueFailed = false;
+    QMetaObject::Connection m_postInstallQueueFinishedConnection;
+    QMetaObject::Connection m_postInstallQueueFailedConnection;
     mutable bool m_accountCreationJobCreated = false;
     int m_selectedUid = -1;
     bool m_canManageOthers = false;
