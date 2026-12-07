@@ -184,7 +184,8 @@ jobs:
           grep -Fq 'LC_ALL' "$locale_job"
 
           # system.json is authoritative: reconcile on Init and persist before locale-gen.
-          grep -Fq 'locale reconcile' "$locale_cpp"
+          grep -Fq 'QStringLiteral( "locale" )' "$locale_cpp"
+          grep -Fq 'QStringLiteral( "reconcile" )' "$locale_cpp"
           grep -Fq 'Initial N0ctOS locale reconciliation failed' "$locale_cpp"
           grep -Fq 'reconcile_locale_settings' "$locale_cli"
           grep -Fq 'def _locale_state_mismatches' "$locale_backend"
