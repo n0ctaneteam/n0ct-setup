@@ -69,13 +69,13 @@ class LocaleSettingsTests(unittest.TestCase):
             root = Path(temporary)
             (root / "etc").mkdir()
             (root / "etc/locale.gen").write_text(
-                "#en_US.UTF-8 UTF-8\n#en_IN.UTF-8 UTF-8\n",
+                "#en_US.UTF-8 UTF-8\n#en_IN UTF-8\n",
                 encoding="utf-8",
             )
             (root / "etc/default").mkdir()
             (root / "usr/share/i18n").mkdir(parents=True)
             (root / "usr/share/i18n/SUPPORTED").write_text(
-                "en_US.UTF-8 UTF-8\nen_IN.UTF-8 UTF-8\n",
+                "en_US.UTF-8 UTF-8\nen_IN UTF-8\n",
                 encoding="utf-8",
             )
             zoneinfo = root / "usr/share/zoneinfo/Asia/Kolkata"
@@ -91,7 +91,7 @@ class LocaleSettingsTests(unittest.TestCase):
 
             with patch("n0ct_setup.locale_settings.require_administrator_caller"):
                 result = apply_locale_settings(
-                    {"LANG": "en_IN.UTF-8", "LC_ALL": "en_IN.UTF-8"},
+                    {"LANG": "en_IN", "LC_ALL": "en_IN"},
                     "Asia/Kolkata",
                     store=store,
                     runner=runner,
@@ -104,6 +104,13 @@ class LocaleSettingsTests(unittest.TestCase):
             self.assertIn("LANG=en_IN.UTF-8", locale_conf)
             self.assertIn("LC_CTYPE=en_IN.UTF-8", locale_conf)
             self.assertNotIn("LC_ALL=", locale_conf)
+            active_locale_gen = [
+                line.strip()
+                for line in locale_gen_path.read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.lstrip().startswith("#")
+            ]
+            self.assertIn("en_IN UTF-8", active_locale_gen)
+            self.assertNotIn("en_IN.UTF-8 UTF-8", active_locale_gen)
             self.assertEqual((root / "etc/timezone").read_text(encoding="utf-8"), "Asia/Kolkata\n")
             self.assertTrue((root / "etc/localtime").is_symlink())
             saved = json.loads(system_file.read_text(encoding="utf-8"))
