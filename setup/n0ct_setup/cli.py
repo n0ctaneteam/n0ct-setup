@@ -18,8 +18,10 @@ from .locale_settings import (
     save_locale_settings,
 )
 from .inventory import (
+    detect_installed_application_components,
     detect_installed_environment_components,
     detect_installed_session_components,
+    reconcile_installed_application_components,
     reconcile_installed_environment_components,
     reconcile_installed_session_components,
 )
@@ -121,13 +123,13 @@ def build_parser() -> argparse.ArgumentParser:
     create_user.add_argument("--json", action="store_true", required=True)
 
     detect = commands.add_parser("detect", help="inspect hardware or installed kernel state")
-    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "environments", "sessions", "power", "zram"), default="hardware")
+    detect.add_argument("kind", nargs="?", choices=("hardware", "kernels", "applications", "environments", "sessions", "power", "zram"), default="hardware")
     detect.add_argument("--mode", choices=("install", "modify"), default="modify",
                         help="interpret hardware/package state for a fresh target or the running system")
     detect.add_argument("--json", action="store_true", required=True)
 
     reconcile = commands.add_parser("reconcile", help="synchronize detected installed components into system.json")
-    reconcile.add_argument("kind", choices=("environments", "sessions"))
+    reconcile.add_argument("kind", choices=("applications", "environments", "sessions"))
     reconcile.add_argument("--json", action="store_true", required=True)
 
     kernel_plan = commands.add_parser("kernel-plan", help="resolve a kernel selection without changing packages")
@@ -247,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             elif args.kind == "kernels":
                 result = detect_kernels()
+            elif args.kind == "applications":
+                result = detect_installed_application_components()
             elif args.kind == "environments":
                 result = detect_installed_environment_components()
             elif args.kind == "sessions":
@@ -258,6 +262,9 @@ def main(argv: list[str] | None = None) -> int:
             _emit(result, True)
             return 0
         if args.command == "reconcile":
+            if args.kind == "applications":
+                _emit(reconcile_installed_application_components(), True)
+                return 0
             if args.kind == "environments":
                 _emit(reconcile_installed_environment_components(), True)
                 return 0
