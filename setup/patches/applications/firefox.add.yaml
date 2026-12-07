@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Firefox browser — add"
+  summary: "Install the optional Firefox browser."
+  register: false
+packages:
+  add:
+    - "firefox"
