@@ -74,7 +74,15 @@ N0ctUI.PageShell {
         clip: true
         contentWidth: availableWidth
         ScrollBar.vertical: ScrollBar {
-            policy: ScrollBar.AlwaysOff
+            policy: ScrollBar.AsNeeded
+            width: 10
+            implicitWidth: 10
+            contentItem: Rectangle {
+                implicitWidth: 4
+                radius: width / 2
+                color: page.accentColor
+                opacity: parent.active ? 0.85 : 0.45
+            }
         }
         ScrollBar.horizontal: ScrollBar {
             policy: ScrollBar.AlwaysOff
