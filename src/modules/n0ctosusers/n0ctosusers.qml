@@ -564,48 +564,52 @@ N0ctUI.PageShell {
                         font.pixelSize: 10
                     }
 
-                    Repeater {
-                        model: config.preferenceRows
-                        delegate: Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 48
-                            radius: 8
-                            color: "#1B2032"
-                            border.width: 1
-                            border.color: "#302D45"
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 10
+                        Repeater {
+                            model: config.preferenceRows
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 76
+                                radius: 8
+                                color: "#1B2032"
+                                border.width: 1
+                                border.color: "#302D45"
 
-                                Label {
-                                    Layout.preferredWidth: 132
-                                    Layout.minimumWidth: 104
-                                    text: modelData.label
-                                    color: page.textColor
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                    elide: Text.ElideRight
-                                }
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 5
 
-                                ComboBox {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 160
-                                    Layout.preferredHeight: 34
-                                    model: config.applicationsForPreference(modelData.id)
-                                    textRole: "name"
-                                    valueRole: "desktopId"
-                                    currentIndex: {
-                                        const choices = config.applicationsForPreference(modelData.id)
-                                        for (let i = 0; i < choices.length; ++i) {
-                                            if (choices[i].desktopId === modelData.desktopId)
-                                                return i
-                                        }
-                                        return 0
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.label
+                                        color: page.textColor
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
                                     }
-                                    onActivated: config.setDefaultApplication(modelData.id, currentValue)
+
+                                    ComboBox {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 32
+                                        model: config.applicationsForPreference(modelData.id)
+                                        textRole: "name"
+                                        valueRole: "desktopId"
+                                        currentIndex: {
+                                            const choices = config.applicationsForPreference(modelData.id)
+                                            for (let i = 0; i < choices.length; ++i) {
+                                                if (choices[i].desktopId === modelData.desktopId)
+                                                    return i
+                                            }
+                                            return 0
+                                        }
+                                        onActivated: config.setDefaultApplication(modelData.id, currentValue)
+                                    }
                                 }
                             }
                         }
