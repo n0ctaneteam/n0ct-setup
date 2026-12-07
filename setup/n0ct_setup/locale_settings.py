@@ -265,17 +265,19 @@ def _timezone_matches(root: Path, timezone: str, runner) -> bool:
 
     timezone_file = root / "etc/timezone"
     try:
-        if timezone_file.read_text(encoding="utf-8", errors="replace").strip() == timezone:
-            return True
+        timezone_file_matches = (
+            timezone_file.read_text(encoding="utf-8", errors="replace").strip() == timezone
+        )
     except FileNotFoundError:
-        pass
+        timezone_file_matches = False
 
     localtime = root / "etc/localtime"
     try:
         target = os.readlink(localtime)
+        localtime_matches = target.rstrip("/").endswith("/usr/share/zoneinfo/" + timezone)
     except OSError:
-        return False
-    return target.rstrip("/").endswith("/usr/share/zoneinfo/" + timezone)
+        localtime_matches = False
+    return timezone_file_matches and localtime_matches
 
 
 def _locale_state_mismatches(locale: dict, timezone: str, root: Path, runner) -> list[str]:
