@@ -204,6 +204,10 @@ private:
     bool m_geoIPResolved = false;
     QString m_originalSystemTimezone;
     QVariantMap m_originalSystemLocale;
+    // Immutable snapshot used by the Summary page; live reconciliation may update the fields above.
+    QString m_summaryOriginalSystemTimezone;
+    QVariantMap m_summaryOriginalSystemLocale;
+    bool m_hasSummaryOriginalSystemSettings = false;
 };
 
 
