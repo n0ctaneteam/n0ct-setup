@@ -131,9 +131,9 @@ public Q_SLOTS:
     /**
      * @brief canNavigateToStep reports whether the sidebar may safely open a step.
      *
-     * Only steps already reached through the normal Next flow are available;
-     * users may revisit those steps within the current show phase. Navigation
-     * never enters, leaves, or crosses an execution step.
+     * During installation, navigation never enters, leaves, or crosses an
+     * execution step. After Finish explicitly enables post-execution navigation,
+     * configuration and Finish remain reachable while execution stays blocked.
      */
     Q_INVOKABLE bool canNavigateToStep( int index ) const;
 
