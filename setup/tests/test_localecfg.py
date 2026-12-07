@@ -124,6 +124,7 @@ class LocalecfgTests(unittest.TestCase):
                 saved = json.loads(saved_path.read_text(encoding="utf-8"))
                 self.assertEqual(saved["settings"]["locale"]["LANG"], "en_IN.UTF-8")
                 self.assertNotIn("LC_ALL", saved["settings"]["locale"])
+                self.assertFalse((root / "etc/locale.conf").exists())
                 return 0
 
             self.libcalamares.utils.target_env_call = target_env_call
