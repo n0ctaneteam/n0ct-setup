@@ -106,7 +106,7 @@ class LocaleSettingsTests(unittest.TestCase):
             self.assertNotIn("LC_ALL=", locale_conf)
             active_locale_gen = [
                 line.strip()
-                for line in locale_gen_path.read_text(encoding="utf-8").splitlines()
+                for line in (root / "etc/locale.gen").read_text(encoding="utf-8").splitlines()
                 if line.strip() and not line.lstrip().startswith("#")
             ]
             self.assertIn("en_IN UTF-8", active_locale_gen)
