@@ -96,6 +96,7 @@ class LocaleSettingsTests(unittest.TestCase):
                     )
                     self.assertNotIn("LC_ALL", desired["settings"]["locale"])
                     self.assertEqual(desired["settings"]["timezone"], "Asia/Kolkata")
+                    self.assertFalse((root / "etc/locale.conf").exists())
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
 
             with patch("n0ct_setup.locale_settings.require_administrator_caller"):
