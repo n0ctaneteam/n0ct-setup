@@ -356,7 +356,6 @@ LocaleConfiguration::toMap() const
     QMap< QString, QString > map;
 
     add_lc( map, "LANG", utf8LocaleName( m_lang ) );
-    add_lc( map, "LC_ALL", utf8LocaleName( m_lang ) );
     add_lc( map, "LC_CTYPE", utf8LocaleName( lc_ctype ) );
     add_lc( map, "LC_NUMERIC", lc_numeric );
     add_lc( map, "LC_TIME", lc_time );
