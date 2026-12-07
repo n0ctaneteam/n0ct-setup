@@ -1316,7 +1316,7 @@ N0ctOSSettingsViewStep::loadBackendData()
                                     if (installed != m_originalSelections.value(QStringLiteral("environments")))
                                     {
                                         m_reconciliationNotice = tr(
-                                            "Saved environment state differed from installed packages and has been corrected.");
+                                            "Saved environment state differs from installed packages; the page now reflects the detected packages.");
                                     }
                                     m_originalSelections.insert(QStringLiteral("environments"), installed);
                                     m_selectedSelections.insert(QStringLiteral("environments"), installed);
@@ -1334,7 +1334,7 @@ N0ctOSSettingsViewStep::loadBackendData()
                                         if (installed != m_originalSelections.value(domain))
                                         {
                                             m_reconciliationNotice = tr(
-                                                "Saved session state differed from installed packages and has been corrected.");
+                                                "Saved session state differs from installed packages; the page now reflects the detected packages.");
                                         }
                                         m_originalSelections.insert(domain, installed);
                                         m_selectedSelections.insert(domain, installed);
@@ -1344,7 +1344,7 @@ N0ctOSSettingsViewStep::loadBackendData()
                                     if (detectedDefault != m_originalDefaultGreeter)
                                     {
                                         m_reconciliationNotice = tr(
-                                            "The saved default greeter differed from the active display-manager service and has been corrected.");
+                                            "The saved default greeter differs from the active display-manager service; the page now reflects the active service.");
                                     }
                                     m_defaultGreeter = detectedDefault;
                                     m_originalDefaultGreeter = detectedDefault;
