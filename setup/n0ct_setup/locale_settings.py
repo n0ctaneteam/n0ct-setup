@@ -442,6 +442,35 @@ def apply_locale_settings(
             + (detail or f"locale-gen exited with status {result.returncode}")
         )
 
+    if root == Path("/"):
+        result = runner(
+            ["locale", "-a"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                "system.json was saved and locale-gen completed, but generated locales could not be verified."
+            )
+        available = {
+            _normalize_locale_alias(line)
+            for line in (result.stdout or "").splitlines()
+            if line.strip()
+        }
+        wanted = {
+            value for value in locale.values()
+            if value not in {"", "C", "POSIX"}
+        }
+        wanted.add("en_US.UTF-8")
+        missing = sorted(wanted - available)
+        if missing:
+            raise RuntimeError(
+                "system.json was saved, but locale-gen did not produce: "
+                + ", ".join(missing)
+            )
+
     _atomic_write_text(locale_conf_path, locale_conf)
     default_locale = root / "etc/default/locale"
     if default_locale.parent.is_dir():
