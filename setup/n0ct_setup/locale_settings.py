@@ -365,6 +365,7 @@ def reconcile_locale_settings(
     if not root.is_absolute():
         raise ValueError("system root must be an absolute path")
 
+    store = store or ConfigStore()
     saved = read_locale_settings(store=store)
     if saved is None:
         return {
@@ -375,9 +376,14 @@ def reconcile_locale_settings(
 
     locale, timezone = saved
     if not dry_run:
-        # Canonicalize older system.json values (including legacy LC_ALL) before
-        # checking the deployed files, even when they already happen to match.
-        save_locale_settings(locale, timezone, store=store, target_root=root)
+        # Migrate old system.json values (bare locale names / legacy LC_ALL),
+        # but avoid rewriting the authoritative file on every healthy startup.
+        system, _exists = store.load_system()
+        settings = system.get("settings", {})
+        raw_locale = settings.get("locale", {})
+        raw_timezone = settings.get("timezone")
+        if raw_locale != locale or raw_timezone != timezone:
+            save_locale_settings(locale, timezone, store=store, target_root=root)
     mismatches = _locale_state_mismatches(locale, timezone, root, runner)
     if not mismatches:
         return {
