@@ -1803,6 +1803,10 @@ N0ctOSUsersViewStep::setBrowserSelected(const QString& applicationId, bool selec
     {
         return;
     }
+    if (!m_installMode && !m_canManageOthers)
+    {
+        return;
+    }
     const auto* manager = Calamares::ViewManager::instance();
     if (m_installMode
         && (!manager || !manager->postExecutionNavigation())
@@ -2059,6 +2063,12 @@ N0ctOSUsersViewStep::applyPreferences()
     const int selectionKey = m_installMode ? -1 : m_selectedUid;
     const QVariantMap changes = m_changesByUid.value(selectionKey);
     const bool browserChanges = m_selectedApplications != m_installedApplications;
+    if (!m_installMode && browserChanges && !m_canManageOthers)
+    {
+        setErrorMessage(tr("Administrator privileges are required to install or remove browsers."));
+        setStatus(tr("Browser package changes need administrator privileges."), true);
+        return false;
+    }
     if (changes.isEmpty() && !browserChanges)
     {
         setStatus(tr("There are no application-default or browser changes to apply."), true);
