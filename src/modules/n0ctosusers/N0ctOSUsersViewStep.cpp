@@ -1431,7 +1431,11 @@ N0ctOSUsersViewStep::scanAvailableApplications()
         for (const QFileInfo& file : files)
         {
             const QString desktopId = file.fileName();
-            if (entries.contains(desktopId))
+            if ((desktopId == QStringLiteral("chromium.desktop")
+                    && !m_selectedApplications.contains(QStringLiteral("chromium")))
+                || (desktopId == QStringLiteral("firefox.desktop")
+                    && !m_selectedApplications.contains(QStringLiteral("firefox")))
+                || entries.contains(desktopId))
             {
                 continue;
             }
@@ -1590,7 +1594,9 @@ N0ctOSUsersViewStep::applicationsForPreference(const QString& preferenceId) cons
 
         const QStringList supported = m_applicationMimeTypes.value(
             desktopId, application.value(QStringLiteral("mimeTypes")).toStringList());
-        const bool relevant = std::any_of(
+        const QStringList groupTypes = acceptedTypes;
+        const QString selectedDesktop = m_currentDefaults.value(groupTypes.value(0)).toString();
+        const bool relevant = desktopId == selectedDesktop || std::any_of(
             acceptedTypes.cbegin(), acceptedTypes.cend(),
             [&supported](const QString& mime) { return supported.contains(mime); });
         if (relevant)
@@ -1646,7 +1652,37 @@ N0ctOSUsersViewStep::setBrowserSelected(const QString& applicationId, bool selec
     {
         m_selectedApplications.removeAll(applicationId);
     }
+
     scanAvailableApplications();
+
+    const QString removedDesktop = applicationId + QStringLiteral(".desktop");
+    bool wasDefaultBrowser = false;
+    for (const MimeChoice& choice : MIME_CHOICES)
+    {
+        if (QString::fromLatin1(choice.id) != QStringLiteral("browser"))
+        {
+            continue;
+        }
+        const QStringList mimeTypes = QString::fromLatin1(choice.types)
+            .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (const QString& mimeType : mimeTypes)
+        {
+            if (m_currentDefaults.value(mimeType).toString() == removedDesktop)
+            {
+                wasDefaultBrowser = true;
+                break;
+            }
+        }
+    }
+    if (!selected && wasDefaultBrowser)
+    {
+        const QString fallback = m_selectedApplications.contains(QStringLiteral("chromium"))
+            ? QStringLiteral("chromium.desktop")
+            : (m_selectedApplications.contains(QStringLiteral("firefox"))
+                ? QStringLiteral("firefox.desktop") : QString());
+        setDefaultApplication(QStringLiteral("browser"), fallback);
+    }
+
     rebuildPreferenceRows();
     emit browserOptionsChanged();
 }
