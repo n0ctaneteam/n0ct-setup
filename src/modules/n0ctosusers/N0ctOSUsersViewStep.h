@@ -163,6 +163,7 @@ private:
     bool m_relevantOptionsOnly = true;
     bool m_postInstallQueueActive = false;
     bool m_postInstallQueueFailed = false;
+    bool m_installTargetSynchronized = false;
     QMetaObject::Connection m_postInstallQueueFinishedConnection;
     QMetaObject::Connection m_postInstallQueueFailedConnection;
     mutable bool m_accountCreationJobCreated = false;
