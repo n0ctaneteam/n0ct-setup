@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Firefox browser — remove"
+  summary: "Remove the optional Firefox browser."
+  register: false
+packages:
+  remove:
+    - "firefox"
