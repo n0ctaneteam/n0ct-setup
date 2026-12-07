@@ -36,6 +36,8 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(QVariantList availableShells READ availableShells NOTIFY availableShellsChanged)
     Q_PROPERTY(bool accountCreationPending READ accountCreationPending NOTIFY accountCreationChanged)
     Q_PROPERTY(QVariantList preferenceRows READ preferenceRows NOTIFY preferenceRowsChanged)
+    Q_PROPERTY(QVariantList browserOptions READ browserOptions NOTIFY browserOptionsChanged)
+    Q_PROPERTY(bool relevantOptionsOnly READ relevantOptionsOnly WRITE setRelevantOptionsOnly NOTIFY preferenceRowsChanged)
     Q_PROPERTY(int selectedUid READ selectedUid NOTIFY selectedAccountChanged)
     Q_PROPERTY(int selectedAccountIndex READ selectedAccountIndex NOTIFY selectedAccountChanged)
     Q_PROPERTY(bool canManageOthers READ canManageOthers NOTIFY accountsChanged)
@@ -68,6 +70,8 @@ public:
     QVariantList availableShells() const { return m_availableShells; }
     bool accountCreationPending() const { return m_accountCreationPending; }
     QVariantList preferenceRows() const { return m_preferenceRows; }
+    QVariantList browserOptions() const;
+    bool relevantOptionsOnly() const { return m_relevantOptionsOnly; }
     int selectedUid() const { return m_selectedUid; }
     int selectedAccountIndex() const;
     bool canManageOthers() const { return m_canManageOthers; }
@@ -85,7 +89,10 @@ public:
 
     Q_INVOKABLE void selectAccount(int uid);
     Q_INVOKABLE void setDefaultApplication(const QString& mimeType, const QString& desktopId);
-    Q_INVOKABLE void clearDefaultApplication(const QString& mimeType);
+    Q_INVOKABLE void clearDefaultApplication(const QString& preferenceId);
+    Q_INVOKABLE QVariantList applicationsForPreference(const QString& preferenceId) const;
+    Q_INVOKABLE void setBrowserSelected(const QString& applicationId, bool selected);
+    Q_INVOKABLE void setRelevantOptionsOnly(bool enabled);
     Q_INVOKABLE bool openAppManager();
     Q_INVOKABLE void reloadAccounts();
     Q_INVOKABLE bool applyPreferences();
@@ -111,6 +118,7 @@ Q_SIGNALS:
     void availableShellsChanged();
     void accountCreationChanged();
     void preferenceRowsChanged();
+    void browserOptionsChanged();
     void selectedAccountChanged();
     void readyChanged();
     void applyingChanged();
@@ -137,6 +145,10 @@ private:
     QVariantList m_preferenceRows;
     QVariantMap m_currentDefaults;
     QMap<QString, QString> m_applicationPaths;
+    QMap<QString, QStringList> m_applicationMimeTypes;
+    QStringList m_installedApplications;
+    QStringList m_selectedApplications;
+    QString m_inventoryNotice;
     QMap<int, QVariantMap> m_changesByUid;
     QString m_pendingUsername;
     QString m_pendingFullName;
@@ -146,6 +158,7 @@ private:
     bool m_installMode = false;
     bool m_accountCreationPending = false;
     bool m_preferencesApplyRequested = false;
+    bool m_relevantOptionsOnly = true;
     mutable bool m_accountCreationJobCreated = false;
     int m_selectedUid = -1;
     bool m_canManageOthers = false;
