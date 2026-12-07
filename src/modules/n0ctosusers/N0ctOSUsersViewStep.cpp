@@ -617,7 +617,7 @@ N0ctOSUsersViewStep::pageSubtitle() const
             ? tr("Create the primary account for your new N0ctOS installation.")
             : tr("Create accounts, update account details and manage administrator access.");
     }
-    return tr("Choose default applications and open the N0ctOS app manager.");
+    return tr("Choose your browser and the applications used for common file types.");
 }
 
 QString
@@ -1358,7 +1358,7 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
             {
                 const QString saved = defaults.value(mimeType).toString();
                 const QString actual = liveDefaults.value(mimeType);
-                if (saved != actual)
+                if (!saved.isEmpty() && saved != actual)
                 {
                     externalDefaults = true;
                 }
@@ -1403,6 +1403,40 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
     }
 
     scanAvailableApplications();
+
+    bool missingDefaultHandler = false;
+    for (const MimeChoice& choice : MIME_CHOICES)
+    {
+        const QStringList types = QString::fromLatin1(choice.types)
+            .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        const QString desktopId = m_currentDefaults.value(types.value(0)).toString();
+        if (desktopId.isEmpty())
+        {
+            continue;
+        }
+        const bool available = std::any_of(
+            m_availableApplications.cbegin(), m_availableApplications.cend(),
+            [&desktopId](const QVariant& application)
+            {
+                return application.toMap().value(QStringLiteral("desktopId")).toString() == desktopId;
+            });
+        if (!available)
+        {
+            missingDefaultHandler = true;
+            for (const QString& mimeType : types)
+            {
+                m_currentDefaults.remove(mimeType);
+            }
+        }
+    }
+    if (missingDefaultHandler)
+    {
+        const QString notice = tr(
+            "One or more saved XDG handlers are no longer installed; those selectors now use the system default.");
+        m_inventoryNotice = m_inventoryNotice.isEmpty()
+            ? notice : m_inventoryNotice + QStringLiteral(" ") + notice;
+    }
+
     rebuildPreferenceRows();
     QString readyMessage = m_canManageOthers
         ? tr("Edit the selected account's defaults, then click Apply to save.")
