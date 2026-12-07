@@ -184,6 +184,7 @@ private:
     QString m_queuedDefaultGreeter;
     QString m_statusMessage;
     QString m_errorMessage;
+    QString m_reconciliationNotice;
     bool m_ready = false;
     bool m_applying = false;
     bool m_bulkApplyInProgress = false;
