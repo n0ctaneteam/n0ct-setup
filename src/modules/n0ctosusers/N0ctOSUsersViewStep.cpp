@@ -10,6 +10,7 @@
 #include "GlobalStorage.h"
 #include "JobQueue.h"
 #include "Settings.h"
+#include "ViewManager.h"
 #include "utils/System.h"
 #include "utils/Variant.h"
 
@@ -804,6 +805,12 @@ N0ctOSUsersViewStep::onActivate()
                           .arg(m_installUsername.toHtmlEscaped()), true);
             emit browserOptionsChanged();
         }
+
+        const auto* manager = Calamares::ViewManager::instance();
+        if (manager && manager->postExecutionNavigation())
+        {
+            refreshInstallTargetState();
+        }
     }
 
     // Preserve QmlViewStep's activation lifecycle so QML hooks and
@@ -1220,6 +1227,96 @@ N0ctOSUsersViewStep::queueAccountCreation(
     setStatus(tr("The new account will be created when you continue."), true);
     return true;
 }
+
+void
+N0ctOSUsersViewStep::refreshInstallTargetState()
+{
+    Calamares::System* system = Calamares::System::instance();
+    if (!system || m_installUsername.trimmed().isEmpty())
+    {
+        return;
+    }
+
+    const auto packagesResult = system->targetEnvCommand(
+        {QStringLiteral("pacman"), QStringLiteral("-Qq")},
+        QString(), QString(), std::chrono::seconds(20));
+    if (packagesResult.getExitCode() != 0)
+    {
+        m_inventoryNotice = tr(
+            "The installed browser state could not be rechecked in the completed installation.");
+        setStatus(m_inventoryNotice, true);
+        return;
+    }
+
+    const QStringList packages = packagesResult.getOutput().split(
+        QLatin1Char('\n'), Qt::SkipEmptyParts);
+    m_installedApplications.clear();
+    if (packages.contains(QStringLiteral("chromium")))
+    {
+        m_installedApplications.append(QStringLiteral("chromium"));
+    }
+    if (packages.contains(QStringLiteral("firefox")))
+    {
+        m_installedApplications.append(QStringLiteral("firefox"));
+    }
+    m_selectedApplications = m_installedApplications;
+
+    const auto userResult = system->targetEnvCommand(
+        {QStringLiteral("getent"), QStringLiteral("passwd"), m_installUsername},
+        QString(), QString(), std::chrono::seconds(10));
+    QString home = QStringLiteral("/home/") + m_installUsername;
+    if (userResult.getExitCode() == 0)
+    {
+        const QStringList fields = userResult.getOutput().trimmed().split(QLatin1Char(':'));
+        if (fields.size() > 5 && fields.at(5).startsWith(QLatin1Char('/')))
+        {
+            home = fields.at(5);
+        }
+    }
+
+    m_currentDefaults.clear();
+    const QStringList mimeAppsFiles{
+        system->targetPath(home + QStringLiteral("/.config/mimeapps.list")),
+        system->targetPath(home + QStringLiteral("/.local/share/applications/mimeapps.list")),
+        system->targetPath(QStringLiteral("/etc/xdg/mimeapps.list")),
+        system->targetPath(QStringLiteral("/usr/local/share/applications/mimeapps.list")),
+        system->targetPath(QStringLiteral("/usr/share/applications/mimeapps.list"))
+    };
+    for (const QString& path : mimeAppsFiles)
+    {
+        if (!QFileInfo::exists(path))
+        {
+            continue;
+        }
+        QSettings mimeApps(path, QSettings::IniFormat);
+        mimeApps.beginGroup(QStringLiteral("Default Applications"));
+        for (const MimeChoice& choice : MIME_CHOICES)
+        {
+            const QStringList types = QString::fromLatin1(choice.types)
+                .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+            for (const QString& mimeType : types)
+            {
+                if (m_currentDefaults.contains(mimeType) || !mimeApps.contains(mimeType))
+                {
+                    continue;
+                }
+                const QString configured = mimeApps.value(mimeType).toString();
+                const QString actual = configured.split(QLatin1Char(';'), Qt::SkipEmptyParts)
+                    .value(0).trimmed();
+                if (!actual.isEmpty())
+                {
+                    m_currentDefaults.insert(mimeType, actual);
+                }
+            }
+        }
+        mimeApps.endGroup();
+    }
+
+    scanAvailableApplications();
+    rebuildPreferenceRows();
+    emit browserOptionsChanged();
+}
+
 
 void
 N0ctOSUsersViewStep::loadSelectedPreferences()
