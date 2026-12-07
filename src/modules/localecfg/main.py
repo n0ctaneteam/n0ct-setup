@@ -225,10 +225,10 @@ def run():
         modifier = value.find("@")
         base = value if modifier < 0 else value[:modifier]
         suffix = "" if modifier < 0 else value[modifier:]
-        if not re.search(r"\.[A-Za-z0-9_-]+$", base):
-            base += ".UTF-8"
-        elif re.search(r"\.(?:utf8|utf-8)$", base, re.IGNORECASE):
+        if re.search(r"\.(?:utf8|utf-8)$", base, re.IGNORECASE):
             base = re.sub(r"\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
+        elif not re.search(r"\.[A-Za-z0-9_-]+$", base):
+            base += ".UTF-8"
         return base + suffix
 
     locale_conf = {
