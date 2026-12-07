@@ -155,7 +155,6 @@ def rewrite_locale_gen(
 def _default_locale_conf():
     return {
         "LANG": "en_US.UTF-8",
-        "LC_ALL": "en_US.UTF-8",
         "LC_NUMERIC": "en_US.UTF-8",
         "LC_TIME": "en_US.UTF-8",
         "LC_MONETARY": "en_US.UTF-8",
@@ -225,8 +224,9 @@ def run():
         lang = "en_US.UTF-8"
         locale_conf["LANG"] = lang
 
-    # Keep the global override and character classification aligned with LANG.
-    locale_conf["LC_ALL"] = lang
+    # LC_ALL is a transient override and is not valid in /etc/locale.conf.
+    # Drop it when loading older templates; LANG and LC_CTYPE carry UTF-8.
+    locale_conf.pop("LC_ALL", None)
     locale_conf.setdefault("LC_CTYPE", lang)
 
     install_path = libcalamares.globalstorage.value("rootMountPoint")
