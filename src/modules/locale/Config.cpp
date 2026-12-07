@@ -26,6 +26,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QTimeZone>
 
 #include <unistd.h>
@@ -706,7 +707,9 @@ Config::applyCurrentSettingsToSystem( bool force )
     m_originalSystemTimezone = timezone;
     m_originalSystemLocale = localeMap;
     m_hasPersistedLocaleSettings = true;
-    cDebug() << "Applied and persisted N0ctOS locale/timezone settings.";
+    cDebug() << ( unchanged
+        ? "Verified N0ctOS locale/timezone against system.json."
+        : "Applied and persisted N0ctOS locale/timezone settings." );
     return true;
 }
 
