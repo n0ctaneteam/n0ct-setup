@@ -735,6 +735,19 @@ Config::setConfigurationMap( const QVariantMap& configurationMap )
             Calamares::ModuleManager::instance(), &Calamares::ModuleManager::modulesLoaded, this, &Config::startGeoIP );
     }
 #endif
+
+    // Initialize from the authoritative N0ctOS system.json and immediately
+    // verify the deployed locale files/generated locales against it. If no
+    // saved state exists, persist and deploy the configured fallback instead.
+    if ( Calamares::Settings::instance() && !Calamares::Settings::instance()->doChroot()
+        && !m_geoIPPending )
+    {
+        setCurrentLocation();
+        if ( !applyCurrentSettingsToSystem() )
+        {
+            cWarning() << "Initial N0ctOS locale reconciliation failed; system.json remains the desired state.";
+        }
+    }
 }
 
 Calamares::JobList
