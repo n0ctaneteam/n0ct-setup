@@ -80,11 +80,10 @@ def reconcile_installed_environment_components(
     runner=subprocess.run,
     patches_dir: Path = DEFAULT_PATCHES_DIR,
 ) -> dict:
-    """Persist newly detected environment packages as installed ownership.
+    """Synchronize saved environment ownership with a successful package query.
 
-    This reconciliation is additive: it records packages already present on the
-    machine, but never deletes stored ownership merely because detection is
-    temporarily incomplete or a package was removed outside this application.
+    An unavailable inventory is a no-op. Once pacman's local database has been
+    read successfully, its detected component set replaces stale saved state.
     """
     require_administrator_caller()
     store = store or ConfigStore()
