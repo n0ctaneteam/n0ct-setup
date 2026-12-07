@@ -122,8 +122,9 @@ def apply_xdg_defaults(
     env.setdefault("XDG_CONFIG_HOME", str(Path(home) / ".config"))
     env.setdefault("XDG_DATA_HOME", str(Path(home) / ".local/share"))
 
-    executable = shutil.which("xdg-mime", path=env.get("PATH"))
-    if not executable:
+    needs_xdg_mime = any(desktop_file is not None for desktop_file in defaults.values())
+    executable = shutil.which("xdg-mime", path=env.get("PATH")) if needs_xdg_mime else None
+    if needs_xdg_mime and not executable:
         raise RuntimeError("xdg-mime is not installed; cannot apply XDG defaults")
 
     user_files = _user_mimeapps_files(home, env)
@@ -142,7 +143,7 @@ def apply_xdg_defaults(
         if not desktop_entry_exists(desktop_file, home):
             results.append(f"skipped {mime_type}: {desktop_file} is not installed")
             continue
-        command = [executable, "default", desktop_file, mime_type]
+        command = [str(executable), "default", desktop_file, mime_type]
         if dry_run:
             results.append("would set " + mime_type + " -> " + desktop_file)
             continue
