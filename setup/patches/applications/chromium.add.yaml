@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Chromium browser — add"
+  summary: "Install the required Chromium browser."
+  register: false
+packages:
+  add:
+    - "chromium"
