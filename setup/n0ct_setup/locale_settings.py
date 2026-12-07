@@ -273,13 +273,21 @@ def _timezone_matches(root: Path, timezone: str, runner) -> bool:
         timezone_file_matches = False
 
     localtime = root / "etc/localtime"
+    zoneinfo = root / "usr/share/zoneinfo" / timezone
     try:
         target = os.readlink(localtime)
         if not os.path.isabs(target):
             target = os.path.normpath(os.path.join(str(localtime.parent), target))
         localtime_matches = target.rstrip("/").endswith("/usr/share/zoneinfo/" + timezone)
     except OSError:
-        localtime_matches = False
+        try:
+            localtime_matches = (
+                localtime.is_file()
+                and zoneinfo.is_file()
+                and localtime.read_bytes() == zoneinfo.read_bytes()
+            )
+        except OSError:
+            localtime_matches = False
 
     if systemd_timezone_matches is not None:
         return systemd_timezone_matches and localtime_matches
