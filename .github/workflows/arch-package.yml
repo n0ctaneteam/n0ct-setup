@@ -148,7 +148,7 @@ jobs:
           grep -Fq 'setVerticalScrollBarPolicy( Qt::ScrollBarAlwaysOff )' "$sidebar_widget_cpp"
           grep -Fq 'setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff )' "$sidebar_widget_cpp"
           grep -Fq 'Keep About as a lightweight text action' "$sidebar_window_cpp"
-          ! grep -Fq 'setIcon( Calamares::defaultPixmap' "$sidebar_window_cpp"
+          ! grep -Fq 'aboutDialog->setIcon' "$sidebar_window_cpp"
           grep -Fq 'QPushButton#aboutButton' "$sidebar_style"
 
           # LC_ALL is accepted only as a legacy input; it must not be written to locale.conf.
