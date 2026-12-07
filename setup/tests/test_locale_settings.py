@@ -22,8 +22,12 @@ class LocaleSettingsTests(unittest.TestCase):
         self.assertEqual(values, {
             "LANG": "en_IN.UTF-8",
             "LC_CTYPE": "en_IN.UTF-8",
-            "LC_ALL": "en_IN.UTF-8",
         })
+        # Accept legacy saved values but never write LC_ALL to locale.conf.
+        self.assertNotIn("LC_ALL", normalize_locale_settings({
+            "LANG": "en_IN",
+            "LC_ALL": "en_IN",
+        }))
         self.assertEqual(
             normalize_locale_settings({"LANG": "en_IN"})["LANG"],
             "en_IN.UTF-8",
@@ -87,7 +91,7 @@ class LocaleSettingsTests(unittest.TestCase):
 
             with patch("n0ct_setup.locale_settings.require_administrator_caller"):
                 result = apply_locale_settings(
-                    {"LANG": "en_IN.UTF-8"},
+                    {"LANG": "en_IN.UTF-8", "LC_ALL": "en_IN.UTF-8"},
                     "Asia/Kolkata",
                     store=store,
                     runner=runner,
@@ -99,12 +103,13 @@ class LocaleSettingsTests(unittest.TestCase):
             locale_conf = (root / "etc/locale.conf").read_text(encoding="utf-8")
             self.assertIn("LANG=en_IN.UTF-8", locale_conf)
             self.assertIn("LC_CTYPE=en_IN.UTF-8", locale_conf)
-            self.assertIn("LC_ALL=en_IN.UTF-8", locale_conf)
+            self.assertNotIn("LC_ALL=", locale_conf)
             self.assertEqual((root / "etc/timezone").read_text(encoding="utf-8"), "Asia/Kolkata\n")
             self.assertTrue((root / "etc/localtime").is_symlink())
             saved = json.loads(system_file.read_text(encoding="utf-8"))
             self.assertEqual(saved["settings"]["timezone"], "Asia/Kolkata")
             self.assertEqual(saved["settings"]["locale"]["LC_CTYPE"], "en_IN.UTF-8")
+            self.assertNotIn("LC_ALL", saved["settings"]["locale"])
 
     def test_apply_does_not_persist_when_locale_generation_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
