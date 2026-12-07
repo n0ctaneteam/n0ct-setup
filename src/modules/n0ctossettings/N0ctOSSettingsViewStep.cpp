@@ -1160,7 +1160,7 @@ N0ctOSSettingsViewStep::loadBackendData()
         {
             runJsonCommandAsync(
                 {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--mode"), m_mode, QStringLiteral("--json")},
-                [this](bool hardwareOk, QJsonObject hardware, const QString& hardwareError)
+                [this, statusWithNotice](bool hardwareOk, QJsonObject hardware, const QString& hardwareError)
                 {
                     if (hardwareOk)
                     {
