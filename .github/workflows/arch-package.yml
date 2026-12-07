@@ -54,6 +54,9 @@ jobs:
 
           users_cpp=src/modules/n0ctosusers/N0ctOSUsersViewStep.cpp
           settings_cpp=src/modules/n0ctossettings/N0ctOSSettingsViewStep.cpp
+          sidebar_widget_cpp=src/calamares/progresstree/ProgressTreeView.cpp
+          sidebar_window_cpp=src/calamares/CalamaresWindow.cpp
+          sidebar_style=src/branding/default/stylesheet.qss
           settings_qml=src/modules/n0ctossettings/n0ctossettings.qml
           users_qml=src/modules/n0ctosusers/n0ctosusers.qml
           keyboard_qml=src/modules/keyboardq/keyboardq.qml
@@ -141,7 +144,19 @@ jobs:
           grep -Fq 'Config::launchInstallAgain' "$welcome_page"
           grep -Fq 'QStandardPaths::findExecutable' "$welcome_config"
           grep -Fq 'pkexec' "$welcome_config"
-          grep -Fq 'Install Again action' "$welcome_config"
+          # The active branding uses the QWidget sidebar, not the QML variant.
+          grep -Fq 'setVerticalScrollBarPolicy( Qt::ScrollBarAlwaysOff )' "$sidebar_widget_cpp"
+          grep -Fq 'setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff )' "$sidebar_widget_cpp"
+          grep -Fq 'Keep About as a lightweight text action' "$sidebar_window_cpp"
+          ! grep -Fq 'setIcon( Calamares::defaultPixmap' "$sidebar_window_cpp"
+          grep -Fq 'QPushButton#aboutButton' "$sidebar_style"
+
+          # LC_ALL is accepted only as a legacy input; it must not be written to locale.conf.
+          grep -Fq 'locale_conf.pop("LC_ALL", None)' src/modules/localecfg/main.py
+          grep -Fq 'key != "LC_ALL"' setup/n0ct_setup/locale_settings.py
+          ! grep -Fq 'add_lc( map, "LC_ALL"' src/modules/locale/LocaleConfiguration.cpp
+
+                    grep -Fq 'Install Again action' "$welcome_config"
           grep -Fq 'confirmCancelInstallation()' "$welcome_config"
           grep -Fq 'quitConfirmed()' "$welcome_config"
 
