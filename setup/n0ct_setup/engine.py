@@ -15,6 +15,7 @@ from .sessions import set_default_greeter
 from .power import apply_power_settings, enable_power_restore
 from .zram import apply_zram_settings, normalize_zram_settings
 from .store import ConfigStore
+from .paths import DEFAULT_PATCHES_DIR
 from .users import require_administrator_caller, resolve_user_context
 from .validation import SYSTEM_DOMAINS, validate_template
 
@@ -97,7 +98,7 @@ def apply_template(
 
     if requested_application_adds or requested_application_removes:
         application_inventory = detect_installed_application_components(
-            runner=patch_runner or subprocess.run, patches_dir=patches_dir or None
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
         )
         if application_inventory.get("available"):
             installed_for_plan["applications"] = sorted(
@@ -106,9 +107,7 @@ def apply_template(
 
     if requested_environment_adds or requested_environment_removes:
         inventory = detect_installed_environment_components(
-            runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
-                "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
-            ).DEFAULT_PATCHES_DIR
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
         )
         if inventory.get("available"):
             # The package database, not stale system.json ownership, defines
@@ -254,9 +253,7 @@ def apply_template(
         # UI are not resurrected by old system.json entries.
         if requested_application_adds or requested_application_removes:
             final_application_inventory = detect_installed_application_components(
-                runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
-                    "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
-                ).DEFAULT_PATCHES_DIR
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
             )
             if final_application_inventory.get("available"):
                 installed_state["applications"] = sorted(
