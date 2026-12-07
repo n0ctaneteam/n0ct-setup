@@ -130,7 +130,7 @@ Q_SIGNALS:
 private:
     bool runJsonCommand(const QStringList& arguments, QJsonObject* result, QString* error) const;
     void loadSelectedPreferences();
-    void refreshInstallTargetState();
+    bool refreshInstallTargetState();
     void loadAvailableShells();
     void scanAvailableApplications();
     void rebuildPreferenceRows();
