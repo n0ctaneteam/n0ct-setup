@@ -213,6 +213,23 @@ class LocaleSettingsTests(unittest.TestCase):
             self.assertEqual(canonical["settings"]["locale"]["LANG"], "en_IN.UTF-8")
             self.assertNotIn("LC_ALL", canonical["settings"]["locale"])
 
+            # A second healthy initialization verifies again without rewriting
+            # the already-canonical desired-state file.
+            saves = []
+            original_save = store.save_system
+
+            def count_saves(value):
+                saves.append(value)
+                return original_save(value)
+
+            store.save_system = count_saves
+            calls.clear()
+            second = reconcile_locale_settings(store=store, runner=runner, root=root)
+            self.assertTrue(second["synchronized"])
+            self.assertFalse(second["repaired"])
+            self.assertEqual(calls, [["locale", "-a"]])
+            self.assertEqual(saves, [])
+
     def test_reconcile_repairs_locale_gen_locale_conf_and_timezone_from_system_json(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
