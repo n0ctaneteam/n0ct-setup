@@ -1259,7 +1259,7 @@ N0ctOSUsersViewStep::refreshInstallTargetState()
     Calamares::System* system = Calamares::System::instance();
     if (!system || m_installUsername.trimmed().isEmpty())
     {
-        return;
+        return false;
     }
 
     const auto packagesResult = system->targetEnvCommand(
