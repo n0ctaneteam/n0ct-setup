@@ -39,21 +39,21 @@ namespace
 {
 struct MimeChoice
 {
-    const char* type;
+    const char* id;
     const char* label;
+    const char* types;
 };
 
 const MimeChoice MIME_CHOICES[] = {
-    { "x-scheme-handler/http", "Web links (HTTP)" },
-    { "x-scheme-handler/https", "Secure web links (HTTPS)" },
-    { "x-scheme-handler/mailto", "Email links" },
-    { "text/html", "HTML documents" },
-    { "application/pdf", "PDF documents" },
-    { "image/png", "PNG images" },
-    { "image/jpeg", "JPEG images" },
-    { "video/mp4", "MP4 videos" },
-    { "audio/mpeg", "MP3 audio" },
-    { "x-scheme-handler/n0ctos-package-manager", "Package manager" }
+    { "browser", "Browser", "x-scheme-handler/http;x-scheme-handler/https;text/html" },
+    { "email", "Email", "x-scheme-handler/mailto" },
+    { "file-manager", "File Explorer", "inode/directory" },
+    { "text-editor", "Text Editor", "text/plain;text/markdown;application/json;application/xml" },
+    { "pdf-viewer", "PDF Viewer", "application/pdf" },
+    { "image-viewer", "Image Viewer", "image/png;image/jpeg;image/webp;image/gif;image/svg+xml;image/avif" },
+    { "video-player", "Video Player", "video/mp4;video/webm;video/x-matroska" },
+    { "audio-player", "Audio Player", "audio/mpeg;audio/ogg;audio/flac;audio/wav" },
+    { "archive-manager", "Archive Manager", "application/zip;application/x-tar;application/gzip;application/x-xz;application/x-7z-compressed;application/vnd.rar" }
 };
 
 const QRegularExpression DESKTOP_ID_RX(
@@ -172,11 +172,15 @@ public:
         QString executable,
         int targetUid,
         QVariantMap changes,
+        QStringList applicationsToAdd = {},
+        QStringList applicationsToRemove = {},
         bool installTarget = false,
         QString installUsername = QString())
         : m_executable(std::move(executable))
         , m_targetUid(targetUid)
         , m_changes(std::move(changes))
+        , m_applicationsToAdd(std::move(applicationsToAdd))
+        , m_applicationsToRemove(std::move(applicationsToRemove))
         , m_installTarget(installTarget)
         , m_installUsername(std::move(installUsername))
     {
@@ -201,7 +205,7 @@ public:
 
     Calamares::JobResult exec() override
     {
-        if (m_changes.isEmpty())
+        if (m_changes.isEmpty() && m_applicationsToAdd.isEmpty() && m_applicationsToRemove.isEmpty())
         {
             return Calamares::JobResult::ok();
         }
@@ -225,9 +229,29 @@ public:
             {QStringLiteral("xdg_defaults"), xdgDefaults},
             {QStringLiteral("keybindings"), QJsonObject{}}
         };
+        QJsonArray applicationsToAdd;
+        for (const QString& application : m_applicationsToAdd)
+        {
+            applicationsToAdd.append(application);
+        }
+        QJsonArray applicationsToRemove;
+        for (const QString& application : m_applicationsToRemove)
+        {
+            applicationsToRemove.append(application);
+        }
+        const QJsonObject systemAdd = applicationsToAdd.isEmpty()
+            ? QJsonObject{}
+            : QJsonObject{{QStringLiteral("applications"), applicationsToAdd}};
+        const QJsonObject systemRemove = applicationsToRemove.isEmpty()
+            ? QJsonObject{}
+            : QJsonObject{{QStringLiteral("applications"), applicationsToRemove}};
+        const QJsonObject system{
+            {QStringLiteral("add"), systemAdd},
+            {QStringLiteral("remove"), systemRemove}
+        };
         const QJsonObject templateObject{
             {QStringLiteral("schema_version"), 1},
-            {QStringLiteral("system"), QJsonObject{}},
+            {QStringLiteral("system"), system},
             {QStringLiteral("preferences"), preferences}
         };
 
@@ -285,7 +309,8 @@ public:
                 QStringLiteral("apply"),
                 targetTemplatePath,
                 QStringLiteral("--target-uid"),
-                QString::number(targetUid)
+                QString::number(targetUid),
+                QStringLiteral("--target-system")
             };
             const auto result = system->targetEnvCommand(
                 command, QString(), QString(), std::chrono::seconds(600));
@@ -368,6 +393,8 @@ private:
     QString m_executable;
     int m_targetUid;
     QVariantMap m_changes;
+    QStringList m_applicationsToAdd;
+    QStringList m_applicationsToRemove;
     bool m_installTarget = false;
     QString m_installUsername;
 };
@@ -690,9 +717,10 @@ N0ctOSUsersViewStep::isNextEnabled() const
 bool
 N0ctOSUsersViewStep::shouldValidateBeforeExecution() const
 {
-    // Only primary account creation is a mandatory fresh-install step.
-    // Apps and existing-account preferences are optional sidebar pages.
-    return m_installMode && m_pageId == QStringLiteral("accounts");
+    // Account creation and the Apps page are mandatory in fresh install mode:
+    // the Apps page queues the required Chromium package installation.
+    return m_installMode
+        && (m_pageId == QStringLiteral("accounts") || m_pageId == QStringLiteral("apps"));
 }
 
 bool
@@ -738,10 +766,17 @@ N0ctOSUsersViewStep::onActivate()
                 m_changesByUid.remove(-1);
             }
 
+            if (!m_selectedApplications.contains(QStringLiteral("chromium")))
+            {
+                m_selectedApplications.append(QStringLiteral("chromium"));
+            }
+            m_preferencesApplyRequested = true;
+            m_installedApplications.clear();
             scanAvailableApplications();
             rebuildPreferenceRows();
-            setStatus(tr("Choose defaults for %1, then click Apply to stage them for the new account.")
+            setStatus(tr("Chromium is required and will be installed. Firefox is optional. Choose defaults for %1.")
                           .arg(m_installUsername.toHtmlEscaped()), true);
+            emit browserOptionsChanged();
         }
     }
 
@@ -1170,6 +1205,55 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
     }
 
     setStatus(tr("Loading application defaults…"), false);
+    m_inventoryNotice.clear();
+
+    if (!m_installMode)
+    {
+        QJsonObject inventory;
+        QString inventoryError;
+        bool inventoryLoaded = false;
+        if (m_canManageOthers
+            && runJsonCommand({QStringLiteral("reconcile"), QStringLiteral("applications"), QStringLiteral("--json")},
+                              &inventory, &inventoryError)
+            && inventory.value(QStringLiteral("available")).toBool())
+        {
+            inventoryLoaded = true;
+            if (inventory.value(QStringLiteral("updated")).toBool())
+            {
+                m_inventoryNotice = tr(
+                    "External browser package changes were detected; saved state was synchronized.");
+            }
+            for (const QJsonValue& item : inventory.value(QStringLiteral("components")).toArray())
+            {
+                if (item.isString())
+                {
+                    m_installedApplications.append(item.toString());
+                }
+            }
+        }
+
+        if (!inventoryLoaded)
+        {
+            inventory = QJsonObject{};
+            if (runJsonCommand({QStringLiteral("detect"), QStringLiteral("applications"), QStringLiteral("--json")},
+                               &inventory, &inventoryError)
+                && inventory.value(QStringLiteral("available")).toBool())
+            {
+                for (const QJsonValue& item : inventory.value(QStringLiteral("components")).toArray())
+                {
+                    if (item.isString())
+                    {
+                        m_installedApplications.append(item.toString());
+                    }
+                }
+            }
+            else if (!inventoryError.isEmpty())
+            {
+                cWarning() << "Could not verify installed browser packages:" << inventoryError;
+            }
+        }
+        m_selectedApplications = m_installedApplications;
+    }
 
     QJsonObject response;
     QString error;
@@ -1197,10 +1281,15 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
 
     scanAvailableApplications();
     rebuildPreferenceRows();
-    setStatus(m_canManageOthers
-                  ? tr("Edit the selected account's defaults, then click Apply to save.")
-                  : tr("Edit your defaults, then click Apply to save."),
-              true);
+    QString readyMessage = m_canManageOthers
+        ? tr("Edit the selected account's defaults, then click Apply to save.")
+        : tr("Edit your defaults, then click Apply to save.");
+    if (!m_inventoryNotice.isEmpty())
+    {
+        readyMessage += QStringLiteral(" ") + m_inventoryNotice;
+    }
+    setStatus(readyMessage, true);
+    emit browserOptionsChanged();
 }
 
 void
@@ -1208,6 +1297,7 @@ N0ctOSUsersViewStep::scanAvailableApplications()
 {
     QMap<QString, QString> entries;
     m_applicationPaths.clear();
+    m_applicationMimeTypes.clear();
 
     auto readDirectory = [this, &entries](const QString& directory)
     {
@@ -1229,12 +1319,50 @@ N0ctOSUsersViewStep::scanAvailableApplications()
             const bool hidden = settings.value(QStringLiteral("Hidden"), false).toBool();
             const bool noDisplay = settings.value(QStringLiteral("NoDisplay"), false).toBool();
             const QString name = settings.value(QStringLiteral("Name")).toString().trimmed();
+            const QString tryExec = settings.value(QStringLiteral("TryExec")).toString().trimmed();
+            const QString execLine = settings.value(QStringLiteral("Exec")).toString().trimmed();
+            const QString mimeLine = settings.value(QStringLiteral("MimeType")).toString();
             settings.endGroup();
 
-            if (type == QStringLiteral("Application") && !hidden && !noDisplay && !name.isEmpty())
+            QString executable = tryExec;
+            if (executable.isEmpty())
             {
+                const QStringList command = QProcess::splitCommand(execLine);
+                if (!command.isEmpty())
+                {
+                    executable = command.first();
+                }
+            }
+
+            bool executableAvailable = false;
+            if (!executable.isEmpty())
+            {
+                if (m_installMode)
+                {
+                    const auto* system = Calamares::System::instance();
+                    if (system)
+                    {
+                        const QString targetExecutable = QFileInfo(executable).isAbsolute()
+                            ? system->targetPath(executable)
+                            : system->targetPath(QStringLiteral("/usr/bin/") + executable);
+                        executableAvailable = QFileInfo(targetExecutable).isExecutable();
+                    }
+                }
+                else
+                {
+                    executableAvailable = QFileInfo(executable).isAbsolute()
+                        ? QFileInfo(executable).isExecutable()
+                        : !QStandardPaths::findExecutable(executable).isEmpty();
+                }
+            }
+
+            if (type == QStringLiteral("Application") && !hidden && !noDisplay
+                && !name.isEmpty() && executableAvailable)
+            {
+                QStringList mimeTypes = mimeLine.split(QLatin1Char(';'), Qt::SkipEmptyParts);
                 entries.insert(desktopId, name);
                 m_applicationPaths.insert(desktopId, file.absoluteFilePath());
+                m_applicationMimeTypes.insert(desktopId, mimeTypes);
             }
         }
     };
@@ -1260,36 +1388,155 @@ N0ctOSUsersViewStep::scanAvailableApplications()
         readDirectory(QStringLiteral("/usr/share/applications"));
     }
 
-    for (auto it = m_currentDefaults.cbegin(); it != m_currentDefaults.cend(); ++it)
+    const auto addPendingBrowser = [this, &entries](const QString& id, const QString& name)
     {
-        const QString desktopId = it.value().toString();
-        if (!desktopId.isEmpty() && !entries.contains(desktopId))
+        if (!m_selectedApplications.contains(id))
         {
-            entries.insert(desktopId, desktopId);
+            return;
         }
-    }
+        const QString desktopId = id + QStringLiteral(".desktop");
+        if (!entries.contains(desktopId))
+        {
+            entries.insert(desktopId, name + tr(" (will install)"));
+            m_applicationMimeTypes.insert(desktopId, {
+                QStringLiteral("x-scheme-handler/http"),
+                QStringLiteral("x-scheme-handler/https"),
+                QStringLiteral("text/html")
+            });
+        }
+    };
+    addPendingBrowser(QStringLiteral("chromium"), QStringLiteral("Chromium"));
+    addPendingBrowser(QStringLiteral("firefox"), QStringLiteral("Firefox"));
 
     m_availableApplications.clear();
     m_availableApplications.append(QVariantMap{
         {QStringLiteral("desktopId"), QString()},
-        {QStringLiteral("name"), tr("Use system default")}
+        {QStringLiteral("name"), tr("Use system default")},
+        {QStringLiteral("mimeTypes"), QStringList{}}
     });
     for (auto it = entries.cbegin(); it != entries.cend(); ++it)
     {
         m_availableApplications.append(QVariantMap{
             {QStringLiteral("desktopId"), it.key()},
-            {QStringLiteral("name"), it.value()}
+            {QStringLiteral("name"), it.value()},
+            {QStringLiteral("mimeTypes"), m_applicationMimeTypes.value(it.key())}
         });
     }
 
     std::stable_sort(m_availableApplications.begin(), m_availableApplications.end(),
         [](const QVariant& left, const QVariant& right)
         {
+            const QString leftId = left.toMap().value(QStringLiteral("desktopId")).toString();
+            const QString rightId = right.toMap().value(QStringLiteral("desktopId")).toString();
+            if (leftId.isEmpty()) return true;
+            if (rightId.isEmpty()) return false;
             return QString::localeAwareCompare(
                 left.toMap().value(QStringLiteral("name")).toString().toCaseFolded(),
                 right.toMap().value(QStringLiteral("name")).toString().toCaseFolded()) < 0;
         });
     emit availableApplicationsChanged();
+}
+
+QVariantList
+N0ctOSUsersViewStep::applicationsForPreference(const QString& preferenceId) const
+{
+    QStringList acceptedTypes;
+    for (const MimeChoice& choice : MIME_CHOICES)
+    {
+        if (preferenceId == QString::fromLatin1(choice.id))
+        {
+            acceptedTypes = QString::fromLatin1(choice.types).split(QLatin1Char(';'), Qt::SkipEmptyParts);
+            break;
+        }
+    }
+    if (acceptedTypes.isEmpty())
+    {
+        return {};
+    }
+
+    QVariantList result;
+    for (const QVariant& item : m_availableApplications)
+    {
+        const QVariantMap application = item.toMap();
+        const QString desktopId = application.value(QStringLiteral("desktopId")).toString();
+        if (desktopId.isEmpty() || !m_relevantOptionsOnly)
+        {
+            result.append(item);
+            continue;
+        }
+
+        const QStringList supported = m_applicationMimeTypes.value(
+            desktopId, application.value(QStringLiteral("mimeTypes")).toStringList());
+        const bool relevant = std::any_of(
+            acceptedTypes.cbegin(), acceptedTypes.cend(),
+            [&supported](const QString& mime) { return supported.contains(mime); });
+        if (relevant)
+        {
+            result.append(item);
+        }
+    }
+    return result;
+}
+
+QVariantList
+N0ctOSUsersViewStep::browserOptions() const
+{
+    QVariantList result;
+    const QStringList ids{QStringLiteral("chromium"), QStringLiteral("firefox")};
+    const QStringList labels{QStringLiteral("Chromium"), QStringLiteral("Firefox")};
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        const QString& id = ids.at(i);
+        const bool installed = m_installedApplications.contains(id);
+        const bool selected = m_selectedApplications.contains(id);
+        const bool required = m_installMode && id == QStringLiteral("chromium");
+        result.append(QVariantMap{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("label"), labels.at(i)},
+            {QStringLiteral("installed"), installed},
+            {QStringLiteral("selected"), selected},
+            {QStringLiteral("required"), required},
+            {QStringLiteral("willInstall"), selected && !installed}
+        });
+    }
+    return result;
+}
+
+void
+N0ctOSUsersViewStep::setBrowserSelected(const QString& applicationId, bool selected)
+{
+    if (applicationId != QStringLiteral("chromium")
+        && applicationId != QStringLiteral("firefox"))
+    {
+        return;
+    }
+    if (m_installMode && applicationId == QStringLiteral("chromium") && !selected)
+    {
+        return;
+    }
+
+    if (selected && !m_selectedApplications.contains(applicationId))
+    {
+        m_selectedApplications.append(applicationId);
+    }
+    else if (!selected)
+    {
+        m_selectedApplications.removeAll(applicationId);
+    }
+    scanAvailableApplications();
+    rebuildPreferenceRows();
+    emit browserOptionsChanged();
+}
+
+void
+N0ctOSUsersViewStep::setRelevantOptionsOnly(bool enabled)
+{
+    if (m_relevantOptionsOnly == enabled)
+    {
+        return;
+    }
+    m_relevantOptionsOnly = enabled;
+    emit preferenceRowsChanged();
 }
 
 void
@@ -1300,38 +1547,42 @@ N0ctOSUsersViewStep::rebuildPreferenceRows()
 
     for (const MimeChoice& choice : MIME_CHOICES)
     {
-        const QString mimeType = QString::fromLatin1(choice.type);
-        QVariantMap row{
-            {QStringLiteral("mimeType"), mimeType},
-            {QStringLiteral("label"), tr(choice.label)},
-            {QStringLiteral("desktopId"), m_currentDefaults.value(mimeType)}
-        };
+        const QStringList mimeTypes = QString::fromLatin1(choice.types)
+            .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        const QString primaryMime = mimeTypes.isEmpty() ? QString() : mimeTypes.first();
+        QString desktopId = m_currentDefaults.value(primaryMime).toString();
 
         const auto pending = m_changesByUid.constFind(selectionKey);
-        if (pending != m_changesByUid.cend() && pending->contains(mimeType))
+        if (pending != m_changesByUid.cend() && pending->contains(primaryMime))
         {
-            row.insert(QStringLiteral("desktopId"), pending->value(mimeType).toString());
+            desktopId = pending->value(primaryMime).toString();
         }
-        m_preferenceRows.append(row);
+
+        m_preferenceRows.append(QVariantMap{
+            {QStringLiteral("id"), QString::fromLatin1(choice.id)},
+            {QStringLiteral("label"), tr(choice.label)},
+            {QStringLiteral("mimeTypes"), mimeTypes},
+            {QStringLiteral("desktopId"), desktopId}
+        });
     }
 
     emit preferenceRowsChanged();
 }
 
 void
-N0ctOSUsersViewStep::setDefaultApplication(const QString& mimeType, const QString& desktopId)
+N0ctOSUsersViewStep::setDefaultApplication(const QString& preferenceId, const QString& desktopId)
 {
-    bool knownMime = false;
+    const MimeChoice* selectedChoice = nullptr;
     for (const MimeChoice& choice : MIME_CHOICES)
     {
-        if (mimeType == QString::fromLatin1(choice.type))
+        if (preferenceId == QString::fromLatin1(choice.id))
         {
-            knownMime = true;
+            selectedChoice = &choice;
             break;
         }
     }
 
-    if (!knownMime || (m_installMode ? m_installUsername.isEmpty() : m_selectedUid < 0))
+    if (!selectedChoice || (m_installMode ? m_installUsername.isEmpty() : m_selectedUid < 0))
     {
         return;
     }
@@ -1343,25 +1594,26 @@ N0ctOSUsersViewStep::setDefaultApplication(const QString& mimeType, const QStrin
             return;
         }
 
-        const bool installed = std::any_of(
-            m_availableApplications.cbegin(),
-            m_availableApplications.cend(),
+        const auto applications = applicationsForPreference(preferenceId);
+        const bool available = std::any_of(
+            applications.cbegin(), applications.cend(),
             [&desktopId](const QVariant& application)
             {
                 return application.toMap().value(QStringLiteral("desktopId")).toString() == desktopId;
             });
-        if (!installed)
+        if (!available)
         {
             return;
         }
     }
 
     const int selectionKey = m_installMode ? -1 : m_selectedUid;
-    m_changesByUid[selectionKey].insert(
-        mimeType, desktopId.isEmpty() ? QVariant() : QVariant(desktopId));
-    if (m_installMode)
+    const QStringList mimeTypes = QString::fromLatin1(selectedChoice->types)
+        .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    for (const QString& mimeType : mimeTypes)
     {
-        m_preferencesApplyRequested = false;
+        m_changesByUid[selectionKey].insert(
+            mimeType, desktopId.isEmpty() ? QVariant() : QVariant(desktopId));
     }
     rebuildPreferenceRows();
 }
@@ -1474,9 +1726,10 @@ N0ctOSUsersViewStep::applyPreferences()
 
     const int selectionKey = m_installMode ? -1 : m_selectedUid;
     const QVariantMap changes = m_changesByUid.value(selectionKey);
-    if (changes.isEmpty())
+    const bool browserChanges = m_selectedApplications != m_installedApplications;
+    if (changes.isEmpty() && !browserChanges)
     {
-        setStatus(tr("There are no application-default changes to apply."), true);
+        setStatus(tr("There are no application-default or browser changes to apply."), true);
         return false;
     }
 
@@ -1488,8 +1741,9 @@ N0ctOSUsersViewStep::applyPreferences()
             return false;
         }
         m_preferencesApplyRequested = true;
-        setStatus(tr("Application defaults are staged for %1 and will be applied after the account is created.")
+        setStatus(tr("Chromium and selected browser packages, plus application defaults, are staged for %1.")
                       .arg(m_installUsername.toHtmlEscaped()), true);
+        emit browserOptionsChanged();
         return true;
     }
 
@@ -1510,9 +1764,39 @@ N0ctOSUsersViewStep::applyPreferences()
         {QStringLiteral("xdg_defaults"), xdgDefaults},
         {QStringLiteral("keybindings"), QJsonObject{}}
     };
+    QStringList applicationsToAdd;
+    QStringList applicationsToRemove;
+    for (const QString& id : m_selectedApplications)
+    {
+        if (!m_installedApplications.contains(id))
+        {
+            applicationsToAdd.append(id);
+        }
+    }
+    for (const QString& id : m_installedApplications)
+    {
+        if (!m_selectedApplications.contains(id))
+        {
+            applicationsToRemove.append(id);
+        }
+    }
+    QJsonArray addArray;
+    for (const QString& id : applicationsToAdd) addArray.append(id);
+    QJsonArray removeArray;
+    for (const QString& id : applicationsToRemove) removeArray.append(id);
+    const QJsonObject systemAdd = addArray.isEmpty()
+        ? QJsonObject{}
+        : QJsonObject{{QStringLiteral("applications"), addArray}};
+    const QJsonObject systemRemove = removeArray.isEmpty()
+        ? QJsonObject{}
+        : QJsonObject{{QStringLiteral("applications"), removeArray}};
+    const QJsonObject system{
+        {QStringLiteral("add"), systemAdd},
+        {QStringLiteral("remove"), systemRemove}
+    };
     const QJsonObject templateObject{
         {QStringLiteral("schema_version"), 1},
-        {QStringLiteral("system"), QJsonObject{}},
+        {QStringLiteral("system"), system},
         {QStringLiteral("preferences"), preferences}
     };
 
@@ -1611,9 +1895,12 @@ N0ctOSUsersViewStep::applyPreferences()
                 }
             }
             m_changesByUid.remove(selectionKey);
+            m_installedApplications = m_selectedApplications;
+            scanAvailableApplications();
             rebuildPreferenceRows();
+            emit browserOptionsChanged();
             setErrorMessage(QString{});
-            setStatus(tr("Application defaults applied successfully."), true);
+            setStatus(tr("Application defaults and browser packages applied successfully."), true);
         }
         else
         {
@@ -1809,9 +2096,9 @@ N0ctOSUsersViewStep::deleteSelectedAccount()
 }
 
 void
-N0ctOSUsersViewStep::clearDefaultApplication(const QString& mimeType)
+N0ctOSUsersViewStep::clearDefaultApplication(const QString& preferenceId)
 {
-    setDefaultApplication(mimeType, QString());
+    setDefaultApplication(preferenceId, QString());
 }
 
 Calamares::JobList
@@ -1835,19 +2122,34 @@ N0ctOSUsersViewStep::jobs() const
 
     if (m_installMode && m_preferencesApplyRequested)
     {
-        for (auto it = m_changesByUid.cbegin(); it != m_changesByUid.cend(); ++it)
+        const QVariantMap changes = m_changesByUid.value(-1);
+        QStringList applicationsToAdd;
+        QStringList applicationsToRemove;
+        for (const QString& id : m_selectedApplications)
         {
-            if (!it.value().isEmpty())
+            if (!m_installedApplications.contains(id))
             {
-                const bool applyToInstallTarget = it.key() == -1;
-                result.append(Calamares::job_ptr(
-                    new N0ctOSPreferencesJob(
-                        m_setupExecutable,
-                        it.key(),
-                        it.value(),
-                        applyToInstallTarget,
-                        applyToInstallTarget ? m_installUsername : QString())));
+                applicationsToAdd.append(id);
             }
+        }
+        for (const QString& id : m_installedApplications)
+        {
+            if (!m_selectedApplications.contains(id))
+            {
+                applicationsToRemove.append(id);
+            }
+        }
+        if (!changes.isEmpty() || !applicationsToAdd.isEmpty() || !applicationsToRemove.isEmpty())
+        {
+            result.append(Calamares::job_ptr(
+                new N0ctOSPreferencesJob(
+                    m_setupExecutable,
+                    -1,
+                    changes,
+                    applicationsToAdd,
+                    applicationsToRemove,
+                    true,
+                    m_installUsername)));
         }
     }
     return result;
@@ -1857,7 +2159,8 @@ bool
 N0ctOSUsersViewStep::preferencesHaveChanges() const
 {
     const int selectionKey = m_installMode ? -1 : m_selectedUid;
-    return !m_changesByUid.value(selectionKey).isEmpty();
+    return !m_changesByUid.value(selectionKey).isEmpty()
+        || m_selectedApplications != m_installedApplications;
 }
 
 
