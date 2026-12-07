@@ -15,6 +15,8 @@
 #include "FinishedPage.h"
 
 #include "JobQueue.h"
+#include "ViewManager.h"
+#include "viewpages/ExecutionViewStep.h"
 
 #include <QApplication>
 
@@ -64,14 +66,42 @@ FinishedViewStep::isNextEnabled() const
 bool
 FinishedViewStep::isBackEnabled() const
 {
-    return false;
+    return true;
+}
+
+
+void
+FinishedViewStep::back()
+{
+    auto* manager = Calamares::ViewManager::instance();
+    if ( !manager )
+    {
+        return;
+    }
+
+    const auto steps = manager->viewSteps();
+    const int current = manager->currentStepIndex();
+    for ( int index = current - 1; index >= 0; --index )
+    {
+        if ( qobject_cast< Calamares::ExecutionViewStep* >( steps.at( index ) ) )
+        {
+            // Return to Summary, the final configuration page before execution.
+            if ( index > 0 )
+            {
+                manager->navigateToStep( index - 1 );
+            }
+            return;
+        }
+    }
 }
 
 
 bool
 FinishedViewStep::isAtBeginning() const
 {
-    return true;
+    // A custom back() handler returns to the configuration phase. Treating
+    // Finish as a beginning would make ViewManager::back() enter execution.
+    return false;
 }
 
 
@@ -85,6 +115,11 @@ FinishedViewStep::isAtEnd() const
 void
 FinishedViewStep::onActivate()
 {
+    if ( m_activated )
+    {
+        return;
+    }
+    m_activated = true;
     m_config->doNotify();
     connect( qApp, &QApplication::aboutToQuit, m_config, qOverload<>( &Config::doRestart ) );
 }
