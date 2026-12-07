@@ -73,6 +73,12 @@ check() {
 package() {
     DESTDIR="$pkgdir" cmake --install "$srcdir/n0ct-setup/build"
 
+    # The setup catalogue references these reviewed add/remove patch files.
+    # Install them into the shared N0ctOS patch tree consumed by n0ct-patch.
+    install -d "$pkgdir/usr/share/N0ctOS/patches/applications"
+    install -m 0644 "$srcdir/n0ct-setup/setup/patches/applications/"*.yaml \
+        "$pkgdir/usr/share/N0ctOS/patches/applications/"
+
     install -d "$pkgdir/usr/share/licenses/$pkgname"
     cp -a "$srcdir/n0ct-setup/LICENSES/." "$pkgdir/usr/share/licenses/$pkgname/"
 }
