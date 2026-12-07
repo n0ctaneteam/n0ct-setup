@@ -797,6 +797,20 @@ N0ctOSUsersViewStep::onActivate()
             {
                 m_selectedApplications.append(QStringLiteral("chromium"));
             }
+            const int installSelectionKey = -1;
+            const QStringList browserMimeTypes{
+                QStringLiteral("x-scheme-handler/http"),
+                QStringLiteral("x-scheme-handler/https"),
+                QStringLiteral("text/html")
+            };
+            for (const QString& mimeType : browserMimeTypes)
+            {
+                if (!m_changesByUid.value(installSelectionKey).contains(mimeType))
+                {
+                    m_changesByUid[installSelectionKey].insert(
+                        mimeType, QStringLiteral("chromium.desktop"));
+                }
+            }
             m_preferencesApplyRequested = true;
             m_installedApplications.clear();
             scanAvailableApplications();
