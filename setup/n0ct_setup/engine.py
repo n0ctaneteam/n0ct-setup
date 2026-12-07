@@ -96,14 +96,20 @@ def apply_template(
     }
 
     if requested_application_adds or requested_application_removes:
-        application_inventory = detect_installed_application_components()
+        application_inventory = detect_installed_application_components(
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or None
+        )
         if application_inventory.get("available"):
             installed_for_plan["applications"] = sorted(
                 set(application_inventory.get("components", []))
             )
 
     if requested_environment_adds or requested_environment_removes:
-        inventory = detect_installed_environment_components()
+        inventory = detect_installed_environment_components(
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
+                "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
+            ).DEFAULT_PATCHES_DIR
+        )
         if inventory.get("available"):
             # The package database, not stale system.json ownership, defines
             # what can currently be removed or retained.
@@ -112,7 +118,11 @@ def apply_template(
             )
 
     if has_session_state_changes:
-        session_inventory = detect_installed_session_components()
+        session_inventory = detect_installed_session_components(
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
+                "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
+            ).DEFAULT_PATCHES_DIR
+        )
         if session_inventory.get("available"):
             for domain in session_domains:
                 installed_for_plan[domain] = sorted(
@@ -243,7 +253,11 @@ def apply_template(
         # database is authoritative, so package removals performed outside the
         # UI are not resurrected by old system.json entries.
         if requested_application_adds or requested_application_removes:
-            final_application_inventory = detect_installed_application_components()
+            final_application_inventory = detect_installed_application_components(
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
+                    "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
+                ).DEFAULT_PATCHES_DIR
+            )
             if final_application_inventory.get("available"):
                 installed_state["applications"] = sorted(
                     set(final_application_inventory.get("components", []))
@@ -255,14 +269,22 @@ def apply_template(
                 installed_state["applications"] = sorted(current)
 
         if requested_environment_adds or requested_environment_removes:
-            final_environment_inventory = detect_installed_environment_components()
+            final_environment_inventory = detect_installed_environment_components(
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
+                    "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
+                ).DEFAULT_PATCHES_DIR
+            )
             if final_environment_inventory.get("available"):
                 installed_state["environments"] = sorted(
                     set(final_environment_inventory.get("components", []))
                 )
 
         if has_session_state_changes:
-            final_session_inventory = detect_installed_session_components()
+            final_session_inventory = detect_installed_session_components(
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or __import__(
+                    "n0ct_setup.paths", fromlist=["DEFAULT_PATCHES_DIR"]
+                ).DEFAULT_PATCHES_DIR
+            )
             if final_session_inventory.get("available"):
                 for domain in session_domains:
                     installed_state[domain] = sorted(
