@@ -249,6 +249,7 @@ def _active_locale_gen_aliases(path: Path) -> set[str]:
 
 
 def _timezone_matches(root: Path, timezone: str, runner) -> bool:
+    systemd_timezone_matches = None
     if root == Path("/"):
         try:
             result = runner(
@@ -258,8 +259,8 @@ def _timezone_matches(root: Path, timezone: str, runner) -> bool:
                 text=True,
                 timeout=15,
             )
-            if result.returncode == 0 and (result.stdout or "").strip() == timezone:
-                return True
+            if result.returncode == 0:
+                systemd_timezone_matches = (result.stdout or "").strip() == timezone
         except (OSError, subprocess.SubprocessError):
             pass
 
@@ -277,6 +278,9 @@ def _timezone_matches(root: Path, timezone: str, runner) -> bool:
         localtime_matches = target.rstrip("/").endswith("/usr/share/zoneinfo/" + timezone)
     except OSError:
         localtime_matches = False
+
+    if systemd_timezone_matches is not None:
+        return systemd_timezone_matches and localtime_matches
     return timezone_file_matches and localtime_matches
 
 
@@ -350,6 +354,10 @@ def reconcile_locale_settings(
         }
 
     locale, timezone = saved
+    if not dry_run:
+        # Canonicalize older system.json values (including legacy LC_ALL) before
+        # checking the deployed files, even when they already happen to match.
+        save_locale_settings(locale, timezone, store=store, target_root=root)
     mismatches = _locale_state_mismatches(locale, timezone, root, runner)
     if not mismatches:
         return {
