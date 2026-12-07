@@ -315,10 +315,10 @@ def run():
         )
 
     if missing:
-        libcalamares.utils.warning(
-            "Some requested locales are not available in the target locale database: {!s}".format(
-                ", ".join(missing)
-            )
+        return (
+            _("Locale configuration failed"),
+            _("The requested locale(s) are not available in the target system's locale database: <pre>{!s}</pre>. "
+              "The desired settings remain saved in system.json.").format(", ".join(missing)),
         )
 
     os.makedirs(os.path.dirname(target_locale_conf_path), exist_ok=True)
