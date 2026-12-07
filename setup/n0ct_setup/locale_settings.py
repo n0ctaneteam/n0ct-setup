@@ -63,10 +63,10 @@ def normalize_locale_settings(value: dict) -> dict[str, str]:
             modifier = locale.find("@")
             base = locale if modifier < 0 else locale[:modifier]
             suffix = "" if modifier < 0 else locale[modifier:]
-            if not re.search(r"\.[A-Za-z0-9_-]+$", base):
-                base += ".UTF-8"
-            elif re.search(r"\.(?:utf8|utf-8)$", base, re.IGNORECASE):
+            if re.search(r"\.(?:utf8|utf-8)$", base, re.IGNORECASE):
                 base = re.sub(r"\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
+            elif not re.search(r"\.[A-Za-z0-9_-]+$", base):
+                base += ".UTF-8"
             locale = base + suffix
         if not _LOCALE_VALUE.fullmatch(locale):
             raise ValueError(f"invalid locale value for {key}: {locale!r}")
