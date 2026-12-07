@@ -1775,7 +1775,11 @@ N0ctOSUsersViewStep::browserOptions() const
         const QString& id = ids.at(i);
         const bool installed = m_installedApplications.contains(id);
         const bool selected = m_selectedApplications.contains(id);
-        const bool required = m_installMode && id == QStringLiteral("chromium");
+        const auto* manager = Calamares::ViewManager::instance();
+        const bool beforeExecution = !manager || !manager->postExecutionNavigation();
+        const bool required = m_installMode
+            && beforeExecution
+            && id == QStringLiteral("chromium");
         result.append(QVariantMap{
             {QStringLiteral("id"), id},
             {QStringLiteral("label"), labels.at(i)},
@@ -1796,7 +1800,11 @@ N0ctOSUsersViewStep::setBrowserSelected(const QString& applicationId, bool selec
     {
         return;
     }
-    if (m_installMode && applicationId == QStringLiteral("chromium") && !selected)
+    const auto* manager = Calamares::ViewManager::instance();
+    if (m_installMode
+        && (!manager || !manager->postExecutionNavigation())
+        && applicationId == QStringLiteral("chromium")
+        && !selected)
     {
         return;
     }
