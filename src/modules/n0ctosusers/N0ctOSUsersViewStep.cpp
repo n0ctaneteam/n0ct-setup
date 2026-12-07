@@ -1306,6 +1306,83 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
         }
     }
 
+    // Compare saved preferences with the live per-user XDG MIME registry.
+    // mimeapps.list is what desktop applications actually consult, so manual
+    // changes made outside N0ctOS are reflected in the selectors immediately.
+    struct passwd* account = getpwuid(static_cast<uid_t>(m_selectedUid));
+    if (account && account->pw_dir)
+    {
+        const QString home = QString::fromLocal8Bit(account->pw_dir);
+        const QStringList liveFiles{
+            QDir(home).filePath(QStringLiteral(".config/mimeapps.list")),
+            QDir(home).filePath(QStringLiteral(".local/share/applications/mimeapps.list"))
+        };
+        bool externalDefaults = false;
+        for (const QString& mimeAppsPath : liveFiles)
+        {
+            if (!QFileInfo::exists(mimeAppsPath))
+            {
+                continue;
+            }
+            QSettings mimeApps(mimeAppsPath, QSettings::IniFormat);
+            mimeApps.beginGroup(QStringLiteral("Default Applications"));
+            for (const MimeChoice& choice : MIME_CHOICES)
+            {
+                const QStringList types = QString::fromLatin1(choice.types)
+                    .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+                for (const QString& mimeType : types)
+                {
+                    const QString configured = mimeApps.value(mimeType).toString().trimmed();
+                    if (configured.isEmpty())
+                    {
+                        continue;
+                    }
+                    const QString actual = configured.split(QLatin1Char(';'), Qt::SkipEmptyParts)
+                        .value(0).trimmed();
+                    if (actual.isEmpty())
+                    {
+                        continue;
+                    }
+                    const QString saved = defaults.value(mimeType).toString();
+                    if (saved != actual)
+                    {
+                        externalDefaults = true;
+                    }
+                    m_currentDefaults.insert(mimeType, actual);
+                }
+            }
+            mimeApps.endGroup();
+        }
+        if (externalDefaults)
+        {
+            m_inventoryNotice = m_inventoryNotice.isEmpty()
+                ? tr("External XDG default changes were detected; displayed defaults match mimeapps.list.")
+                : m_inventoryNotice + QStringLiteral(" ")
+                    + tr("External XDG default changes were detected.");
+        }
+    }
+
+    // A read-only account cannot reconcile system ownership, but it can still
+    // see whether saved app ownership disagrees with the live package inventory.
+    const QJsonObject installed = response.value(QStringLiteral("system")).toObject()
+        .value(QStringLiteral("installed")).toObject();
+    QStringList savedApplications;
+    for (const QJsonValue& value : installed.value(QStringLiteral("applications")).toArray())
+    {
+        if (value.isString())
+        {
+            savedApplications.append(value.toString());
+        }
+    }
+    QStringList actualApplications = m_installedApplications;
+    savedApplications.sort();
+    actualApplications.sort();
+    if (savedApplications != actualApplications && m_inventoryNotice.isEmpty())
+    {
+        m_inventoryNotice = tr(
+            "Saved browser state differs from installed packages. The selectors show the detected package state.");
+    }
+
     scanAvailableApplications();
     rebuildPreferenceRows();
     QString readyMessage = m_canManageOthers
