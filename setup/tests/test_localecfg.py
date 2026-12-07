@@ -117,9 +117,16 @@ class LocalecfgTests(unittest.TestCase):
             }
             self.libcalamares.globalstorage.value = lambda key: values.get(key)
             calls = []
-            self.libcalamares.utils.target_env_call = (
-                lambda command: calls.append(command) or 0
-            )
+            saved_path = root / "usr/share/N0ctOS/local/data/system.json"
+
+            def target_env_call(command):
+                calls.append(command)
+                saved = json.loads(saved_path.read_text(encoding="utf-8"))
+                self.assertEqual(saved["settings"]["locale"]["LANG"], "en_IN.UTF-8")
+                self.assertNotIn("LC_ALL", saved["settings"]["locale"])
+                return 0
+
+            self.libcalamares.utils.target_env_call = target_env_call
 
             result = self.module.run()
 
@@ -135,7 +142,6 @@ class LocalecfgTests(unittest.TestCase):
             self.assertIn("en_IN UTF-8", generated_locale_gen)
             self.assertNotIn("en_IN.UTF-8 UTF-8", generated_locale_gen)
 
-            saved_path = root / "usr/share/N0ctOS/local/data/system.json"
             saved = json.loads(saved_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["settings"]["locale"]["LANG"], "en_IN.UTF-8")
             self.assertEqual(saved["settings"]["locale"]["LC_CTYPE"], "en_IN.UTF-8")
@@ -164,6 +170,10 @@ class LocalecfgTests(unittest.TestCase):
             self.assertIsInstance(result, tuple)
             self.assertIn("Locale generation failed", result[0])
             self.assertFalse((root / "etc/locale.conf").exists())
+            saved_path = root / "usr/share/N0ctOS/local/data/system.json"
+            self.assertTrue(saved_path.exists())
+            saved = json.loads(saved_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["settings"]["locale"]["LANG"], "en_US.UTF-8")
 
     def test_missing_required_utf8_locale_is_reported(self):
         with tempfile.TemporaryDirectory() as temporary:
