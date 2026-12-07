@@ -221,7 +221,7 @@ class LocaleSettingsTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "etc/locale.conf").write_text(
-                "LANG=en_IN\nLC_CTYPE=en_IN\n",
+                "LANG=en_IN\nLC_CTYPE=en_IN\nLC_ALL=en_IN\n",
                 encoding="utf-8",
             )
             (root / "usr/share/i18n").mkdir(parents=True)
@@ -265,6 +265,7 @@ class LocaleSettingsTests(unittest.TestCase):
             self.assertTrue(result["synchronized"])
             self.assertTrue(result["repaired"])
             self.assertIn("/etc/locale.conf: LANG differs", result["mismatches"])
+            self.assertIn("/etc/locale.conf: unexpected LC_ALL is present", result["mismatches"])
             self.assertEqual(calls, [["locale", "-a"], ["locale-gen"]])
             locale_conf = (root / "etc/locale.conf").read_text(encoding="utf-8")
             self.assertIn("LANG=en_IN.UTF-8", locale_conf)
