@@ -1417,7 +1417,7 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
             }
             else if (!inventoryError.isEmpty())
             {
-                cWarning() << "Could not verify installed browser packages:" << inventoryError;
+                qWarning() << "Could not verify installed browser packages:" << inventoryError;
             }
         }
         m_selectedApplications = m_installedApplications;
@@ -1443,7 +1443,7 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
     }
     else if (!xdgInventoryError.isEmpty())
     {
-        cWarning() << "Could not reconcile saved XDG defaults:" << xdgInventoryError;
+        qWarning() << "Could not reconcile saved XDG defaults:" << xdgInventoryError;
     }
 
     QJsonObject response;
@@ -2357,6 +2357,7 @@ N0ctOSUsersViewStep::applyPreferences()
         m_applying = false;
         emit applyingChanged();
 
+        bool inventoryAvailable = false;
         if (exitStatus == QProcess::NormalExit && exitCode == 0)
         {
             for (auto it = changes.cbegin(); it != changes.cend(); ++it)
@@ -2374,7 +2375,6 @@ N0ctOSUsersViewStep::applyPreferences()
 
             QJsonObject inventory;
             QString inventoryError;
-            bool inventoryAvailable = false;
             if (m_canManageOthers
                 && runJsonCommand(
                     {QStringLiteral("reconcile"), QStringLiteral("applications"), QStringLiteral("--json")},
@@ -2401,8 +2401,14 @@ N0ctOSUsersViewStep::applyPreferences()
             }
             else
             {
-                m_installedApplications = jsonStringList(
-                    inventory.value(QStringLiteral("components")));
+                m_installedApplications.clear();
+                for (const QJsonValue& component : inventory.value(QStringLiteral("components")).toArray())
+                {
+                    if (component.isString())
+                    {
+                        m_installedApplications.append(component.toString());
+                    }
+                }
                 m_selectedApplications = m_installedApplications;
                 setErrorMessage(QString{});
                 setStatus(tr("Application defaults and browser packages applied successfully."), true);
