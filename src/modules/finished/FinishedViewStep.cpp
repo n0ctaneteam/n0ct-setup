@@ -86,6 +86,7 @@ FinishedViewStep::back()
         if ( qobject_cast< Calamares::ExecutionViewStep* >( steps.at( index ) ) )
         {
             // Return to Summary, the final configuration page before execution.
+            manager->enablePostExecutionNavigation();
             if ( index > 0 )
             {
                 manager->navigateToStep( index - 1 );
