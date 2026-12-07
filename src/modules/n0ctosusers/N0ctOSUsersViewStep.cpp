@@ -1322,10 +1322,7 @@ N0ctOSUsersViewStep::refreshInstallTargetState()
     m_currentDefaults.clear();
     const QStringList mimeAppsFiles{
         system->targetPath(home + QStringLiteral("/.config/mimeapps.list")),
-        system->targetPath(home + QStringLiteral("/.local/share/applications/mimeapps.list")),
-        system->targetPath(QStringLiteral("/etc/xdg/mimeapps.list")),
-        system->targetPath(QStringLiteral("/usr/local/share/applications/mimeapps.list")),
-        system->targetPath(QStringLiteral("/usr/share/applications/mimeapps.list"))
+        system->targetPath(home + QStringLiteral("/.local/share/applications/mimeapps.list"))
     };
     for (const QString& path : mimeAppsFiles)
     {
@@ -1480,12 +1477,12 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
     if (account && account->pw_dir)
     {
         const QString home = QString::fromLocal8Bit(account->pw_dir);
+        // Only per-user MIME overrides belong in preferences.json. When
+        // none exists, the selector remains "Use system default" and normal
+        // XDG precedence resolves the machine-wide handler.
         const QStringList liveFiles{
             QDir(home).filePath(QStringLiteral(".config/mimeapps.list")),
-            QDir(home).filePath(QStringLiteral(".local/share/applications/mimeapps.list")),
-            QStringLiteral("/etc/xdg/mimeapps.list"),
-            QStringLiteral("/usr/local/share/applications/mimeapps.list"),
-            QStringLiteral("/usr/share/applications/mimeapps.list")
+            QDir(home).filePath(QStringLiteral(".local/share/applications/mimeapps.list"))
         };
         QMap<QString, QString> liveDefaults;
         for (const QString& mimeAppsPath : liveFiles)
