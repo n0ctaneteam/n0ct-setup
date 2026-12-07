@@ -60,6 +60,7 @@ jobs:
           python setup/n0ct-setup locale --help >/dev/null
           python setup/n0ct-setup locale save --help >/dev/null
           python setup/n0ct-setup locale apply --help >/dev/null
+          python setup/n0ct-setup locale reconcile --help >/dev/null
           python setup/n0ct-setup kernel-plan --mode fresh --json | python -m json.tool >/dev/null
           python setup/n0ct-setup schema kernels --json | python -m json.tool >/dev/null
           python setup/n0ct-setup accounts --json | python -m json.tool >/dev/null
