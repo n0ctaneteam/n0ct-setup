@@ -191,7 +191,7 @@ jobs:
           grep -Fq 'save_locale_settings(locale, timezone, store=store, target_root=root)' "$locale_backend"
           grep -Fq 'locale -a' "$locale_backend"
           grep -Fq 'Saved authoritative N0ctOS locale/timezone settings' "$locale_job"
-          grep -Fq 'The requested locale(s) are not available' "$locale_job"
+          python -c 'from pathlib import Path; source = Path("src/modules/localecfg/main.py").read_text(); assert source.index("Saved authoritative N0ctOS locale/timezone settings") < source.index("locale_gen_status = libcalamares.utils.target_env_call"); assert source.index("if missing:") < source.index("locale_gen_status = libcalamares.utils.target_env_call")'
 
       - name: Build package as an unprivileged user
         shell: bash
