@@ -144,6 +144,7 @@ public Q_SLOTS:
     Q_INVOKABLE bool navigateToStep( int index );
 
     void enablePostExecutionNavigation();
+    bool postExecutionNavigation() const { return m_postExecutionNavigation; }
     void next();
     bool nextEnabled() const
     {
