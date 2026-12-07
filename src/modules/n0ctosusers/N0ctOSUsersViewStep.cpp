@@ -2383,13 +2383,15 @@ N0ctOSUsersViewStep::applyPreferences()
 
         if (m_bulkApplyInProgress)
         {
-            const bool succeeded = exitStatus == QProcess::NormalExit && exitCode == 0;
+            const bool succeeded = exitStatus == QProcess::NormalExit
+                && exitCode == 0
+                && inventoryAvailable;
             m_bulkApplyInProgress = false;
             emit pendingApplyFinished(
                 succeeded,
                 succeeded
-                    ? tr("Application defaults applied successfully.")
-                    : tr("Application defaults could not be applied. Review the error shown on the page."));
+                    ? tr("Application defaults and browser packages applied successfully.")
+                    : tr("Changes could not be fully verified. Review the error shown on the page."));
         }
 
         process->deleteLater();
