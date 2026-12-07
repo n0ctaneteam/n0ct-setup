@@ -146,7 +146,12 @@ def _atomic_write_text(path: Path, value: str, mode: int = 0o644) -> None:
 
 
 def _locale_gen_lines(locale: dict, root: Path) -> list[str]:
-    wanted = set(locale.values())
+    # Environment aliases use e.g. en_IN.UTF-8, while Arch's locale.gen and
+    # SUPPORTED files may correctly name the same locale as "en_IN UTF-8".
+    wanted = {
+        value for value in locale.values()
+        if value not in {"", "C", "POSIX"}
+    }
     wanted.add("en_US.UTF-8")
     locale_gen = root / "etc/locale.gen"
     supported = root / "usr/share/i18n/SUPPORTED"
@@ -161,28 +166,30 @@ def _locale_gen_lines(locale: dict, root: Path) -> list[str]:
     try:
         for raw in supported.read_text(encoding="utf-8", errors="replace").splitlines():
             fields = raw.split()
-            if len(fields) >= 2 and "utf" in fields[0].lower():
-                supported_lines[fields[0]] = f"{fields[0]} {fields[1]}"
+            if len(fields) >= 2:
+                key = _locale_gen_key(fields[0], fields[1])
+                if key in wanted:
+                    supported_lines[key] = f"{fields[0]} {fields[1]}"
     except FileNotFoundError:
         pass
 
     enabled = set()
     output = []
-    additions = {}
     for line in source:
         stripped = line.lstrip()
         commented = stripped.startswith("#")
         candidate = stripped[1:].strip() if commented else stripped
         fields = candidate.split()
-        locale_name = fields[0] if len(fields) == 2 else ""
-        if locale_name in wanted and len(fields) == 2 and "utf" in fields[1].lower():
-            additions[locale_name] = f"{locale_name} {fields[1]}"
-            if not commented:
-                enabled.add(locale_name)
-                output.append(line)
-            else:
-                output.append(f"{locale_name} {fields[1]}")
-                enabled.add(locale_name)
+        if len(fields) >= 2:
+            key = _locale_gen_key(fields[0], fields[1])
+        else:
+            key = ""
+
+        if key in wanted:
+            # Preserve the target's canonical locale.gen spelling (for example
+            # "en_IN UTF-8"), but enable a matching commented entry.
+            output.append(f"{fields[0]} {fields[1]}" if commented else line)
+            enabled.add(key)
         else:
             output.append(line)
 
@@ -195,12 +202,11 @@ def _locale_gen_lines(locale: dict, root: Path) -> list[str]:
     missing = sorted(wanted - enabled)
     if "en_US.UTF-8" in missing:
         raise RuntimeError(
-            "the target does not provide en_US.UTF-8 in /usr/share/i18n/SUPPORTED or /etc/locale.gen"
+            "the target does not provide en_US UTF-8 in /usr/share/i18n/SUPPORTED or /etc/locale.gen"
         )
     if missing:
         raise RuntimeError("unsupported UTF-8 locale(s): " + ", ".join(missing))
     return output
-
 
 def apply_locale_settings(
     locale: dict,
