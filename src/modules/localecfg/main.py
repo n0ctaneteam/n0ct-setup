@@ -304,21 +304,21 @@ def run():
             _("Could not prepare UTF-8 locales for the target system: <pre>{!s}</pre>").format(error),
         )
 
+    if missing:
+        return (
+            _("Locale configuration failed"),
+            _("The requested locale(s) are not available in the target system's locale database: <pre>{!s}</pre>. "
+              "The desired settings remain saved in system.json.").format(", ".join(missing)),
+        )
+
     # Do not test /etc/locale.gen in the live installer: it says nothing about
-    # the target root. Generate locales inside the target every time.
+    # the target root. Generate locales inside the target only.
     locale_gen_status = libcalamares.utils.target_env_call(["locale-gen"])
     if locale_gen_status not in (0, None):
         return (
             _("Locale generation failed"),
             _("The target system's locale-gen command failed with exit status {!s}. "
               "The desired locale remains saved in system.json and can be reconciled on the next setup run.").format(locale_gen_status),
-        )
-
-    if missing:
-        return (
-            _("Locale configuration failed"),
-            _("The requested locale(s) are not available in the target system's locale database: <pre>{!s}</pre>. "
-              "The desired settings remain saved in system.json.").format(", ".join(missing)),
         )
 
     os.makedirs(os.path.dirname(target_locale_conf_path), exist_ok=True)
