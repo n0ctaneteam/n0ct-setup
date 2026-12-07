@@ -124,8 +124,7 @@ LocaleViewStep::jobs() const
 void
 LocaleViewStep::onActivate()
 {
-    m_config->setCurrentLocation();  // Finalize persisted / GeoIP / fallback location
-    m_config->applyCurrentSettingsToSystem();  // Reconcile only when persisted settings actually differ
+    m_config->setCurrentLocation();
     if ( !m_actualWidget )
     {
         setUpPage();

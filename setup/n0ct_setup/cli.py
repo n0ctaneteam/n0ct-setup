@@ -12,7 +12,11 @@ from .engine import apply_template, build_plan
 from .hardware import detect_hardware
 from .drivers import apply_driver_choice, detect_driver_cards
 from .kernels import detect_kernels, resolve_kernel_selection
-from .locale_settings import apply_locale_settings, read_locale_settings, save_locale_settings
+from .locale_settings import (
+    apply_locale_settings,
+    reconcile_locale_settings,
+    save_locale_settings,
+)
 from .inventory import (
     detect_installed_environment_components,
     detect_installed_session_components,
@@ -152,6 +156,12 @@ def build_parser() -> argparse.ArgumentParser:
     locale_apply.add_argument("--values-json")
     locale_apply.add_argument("--dry-run", action="store_true")
     locale_apply.add_argument("--json", action="store_true", required=True)
+    locale_reconcile = locale_commands.add_parser(
+        "reconcile",
+        help="verify and repair deployed locale/timezone from authoritative system.json",
+    )
+    locale_reconcile.add_argument("--dry-run", action="store_true")
+    locale_reconcile.add_argument("--json", action="store_true", required=True)
 
     power = commands.add_parser("power", help="apply or restore N0ctOS power settings")
     power_commands = power.add_subparsers(dest="power_command", required=True)
@@ -337,23 +347,22 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
 
             if args.locale_command == "apply":
-                if args.values_json or args.timezone:
+                if not args.values_json and not args.timezone:
+                    result = reconcile_locale_settings(dry_run=args.dry_run)
+                else:
                     if not args.values_json or not args.timezone:
                         raise ValueError("locale apply requires both --values-json and --timezone")
                     values = json.loads(args.values_json)
-                    timezone = args.timezone
-                else:
-                    saved = read_locale_settings()
-                    if saved is None:
-                        values = {"LANG": "en_US.UTF-8", "LC_CTYPE": "en_US.UTF-8"}
-                        timezone = "Asia/Kolkata"
-                    else:
-                        values, timezone = saved
-                result = apply_locale_settings(
-                    values,
-                    timezone,
-                    dry_run=args.dry_run,
-                )
+                    result = apply_locale_settings(
+                        values,
+                        args.timezone,
+                        dry_run=args.dry_run,
+                    )
+                _emit(result, True)
+                return 0
+
+            if args.locale_command == "reconcile":
+                result = reconcile_locale_settings(dry_run=args.dry_run)
                 _emit(result, True)
                 return 0
         if args.command == "power":

@@ -22,6 +22,11 @@ jobs:
       image: archlinux:base-devel
       options: --user 0:0
     steps:
+      - name: Initialize Arch package signing keyring
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+
       - name: Update Arch package database
         run: pacman -Syu --noconfirm
 
@@ -54,6 +59,13 @@ jobs:
 
           users_cpp=src/modules/n0ctosusers/N0ctOSUsersViewStep.cpp
           settings_cpp=src/modules/n0ctossettings/N0ctOSSettingsViewStep.cpp
+          sidebar_widget_cpp=src/calamares/progresstree/ProgressTreeView.cpp
+          sidebar_window_cpp=src/calamares/CalamaresWindow.cpp
+          sidebar_style=src/branding/default/stylesheet.qss
+          locale_cpp=src/modules/locale/Config.cpp
+          locale_backend=setup/n0ct_setup/locale_settings.py
+          locale_cli=setup/n0ct_setup/cli.py
+          locale_job=src/modules/localecfg/main.py
           settings_qml=src/modules/n0ctossettings/n0ctossettings.qml
           users_qml=src/modules/n0ctosusers/n0ctosusers.qml
           keyboard_qml=src/modules/keyboardq/keyboardq.qml
@@ -141,7 +153,19 @@ jobs:
           grep -Fq 'Config::launchInstallAgain' "$welcome_page"
           grep -Fq 'QStandardPaths::findExecutable' "$welcome_config"
           grep -Fq 'pkexec' "$welcome_config"
-          grep -Fq 'Install Again action' "$welcome_config"
+          # The active branding uses the QWidget sidebar, not the QML variant.
+          grep -Fq 'setVerticalScrollBarPolicy( Qt::ScrollBarAlwaysOff )' "$sidebar_widget_cpp"
+          grep -Fq 'setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff )' "$sidebar_widget_cpp"
+          grep -Fq 'Keep About as a lightweight text action' "$sidebar_window_cpp"
+          ! grep -Fq 'aboutDialog->setIcon' "$sidebar_window_cpp"
+          grep -Fq 'QPushButton#aboutButton' "$sidebar_style"
+
+          # LC_ALL is accepted only as a legacy input; it must not be written to locale.conf.
+          grep -Fq 'locale_conf.pop("LC_ALL", None)' src/modules/localecfg/main.py
+          grep -Fq 'key != "LC_ALL"' setup/n0ct_setup/locale_settings.py
+          ! grep -Fq 'add_lc( map, "LC_ALL"' src/modules/locale/LocaleConfiguration.cpp
+
+                    grep -Fq 'Install Again action' "$welcome_config"
           grep -Fq 'confirmCancelInstallation()' "$welcome_config"
           grep -Fq 'quitConfirmed()' "$welcome_config"
 
@@ -161,8 +185,23 @@ jobs:
           grep -Fq 'm_config->setCurrentLocation();' src/modules/locale/LocaleViewStep.cpp
 
           # Locale persistence explicitly records the UTF-8 global locale.
-          grep -Fq 'LC_ALL' src/modules/locale/LocaleConfiguration.cpp
-          grep -Fq 'LC_ALL' src/modules/localecfg/main.py
+          ! grep -Fq 'add_lc( map, "LC_ALL"' src/modules/locale/LocaleConfiguration.cpp
+          grep -Fq 'LC_ALL' "$locale_job"
+
+          # Fresh install must save target system.json and generate locales
+          # before the locale viewmodule places the timezone.
+          python -c 'import yaml; config = yaml.safe_load(open("configs/install/settings.conf")); phases = config["sequence"]; execution = next(phase["exec"] for phase in phases if "exec" in phase); assert execution.index("localecfg") < execution.index("locale")'
+
+          # system.json is authoritative: reconcile on Init and persist before locale-gen.
+          grep -Fq 'QStringLiteral( "locale" )' "$locale_cpp"
+          grep -Fq 'QStringLiteral( "reconcile" )' "$locale_cpp"
+          grep -Fq 'Initial N0ctOS locale reconciliation failed' "$locale_cpp"
+          grep -Fq 'reconcile_locale_settings' "$locale_cli"
+          grep -Fq 'def _locale_state_mismatches' "$locale_backend"
+          grep -Fq 'save_locale_settings(locale, timezone, store=store, target_root=root)' "$locale_backend"
+          grep -Fq 'locale -a' "$locale_backend"
+          grep -Fq 'Saved authoritative N0ctOS locale/timezone settings' "$locale_job"
+          python -c 'from pathlib import Path; source = Path("src/modules/localecfg/main.py").read_text(); assert source.index("Saved authoritative N0ctOS locale/timezone settings") < source.index("locale_gen_status = libcalamares.utils.target_env_call"); assert source.index("if missing:") < source.index("locale_gen_status = libcalamares.utils.target_env_call")'
 
       - name: Build package as an unprivileged user
         shell: bash

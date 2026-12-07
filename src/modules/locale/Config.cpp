@@ -26,6 +26,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QTimeZone>
 
 #include <unistd.h>
@@ -616,7 +617,12 @@ Config::loadSavedSystemLocaleSettings()
 
     m_startingTimezone = timezoneParts;
     m_originalSystemTimezone = timezone;
-    m_originalSystemLocale = locale.toVariantMap();
+    m_originalSystemLocale.clear();
+    const auto normalizedLocale = m_selectedLocaleConfiguration.toMap();
+    for ( auto it = normalizedLocale.cbegin(); it != normalizedLocale.cend(); ++it )
+    {
+        m_originalSystemLocale.insert( it.key(), it.value() );
+    }
     m_hasPersistedLocaleSettings = true;
     cDebug() << "Loaded persisted N0ctOS locale and timezone:" << lang << timezone;
     return true;
@@ -662,17 +668,27 @@ Config::applyCurrentSettingsToSystem( bool force )
         return true;
     }
 
-    if ( !force && m_hasPersistedLocaleSettings
+    const bool unchanged = !force && m_hasPersistedLocaleSettings
         && m_originalSystemTimezone == timezone
-        && m_originalSystemLocale == localeMap )
-    {
-        return true;
-    }
+        && m_originalSystemLocale == localeMap;
 
-    QProcess process;
-    process.start(
-        executable,
-        {
+    QStringList arguments;
+    if ( unchanged )
+    {
+        // system.json is authoritative. Even if the UI selection matches it,
+        // verify /etc/locale.conf, enabled locale.gen entries, generated locales,
+        // and the active timezone on every Location-page initialization.
+        arguments = {
+            QStringLiteral( "locale" ),
+            QStringLiteral( "reconcile" ),
+            QStringLiteral( "--json" )
+        };
+    }
+    else
+    {
+        // Changed selections are persisted to system.json first by the backend,
+        // then generated and deployed into the actual system.
+        arguments = {
             QStringLiteral( "locale" ),
             QStringLiteral( "apply" ),
             QStringLiteral( "--timezone" ),
@@ -680,7 +696,11 @@ Config::applyCurrentSettingsToSystem( bool force )
             QStringLiteral( "--values-json" ),
             QString::fromUtf8( QJsonDocument( locale ).toJson( QJsonDocument::Compact ) ),
             QStringLiteral( "--json" )
-        } );
+        };
+    }
+
+    QProcess process;
+    process.start( executable, arguments );
     if ( !process.waitForStarted( 5000 ) || !process.waitForFinished( 180000 )
         || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0 )
     {
@@ -692,7 +712,9 @@ Config::applyCurrentSettingsToSystem( bool force )
     m_originalSystemTimezone = timezone;
     m_originalSystemLocale = localeMap;
     m_hasPersistedLocaleSettings = true;
-    cDebug() << "Applied and persisted N0ctOS locale/timezone settings.";
+    cDebug() << ( unchanged
+        ? "Verified N0ctOS locale/timezone against system.json."
+        : "Applied and persisted N0ctOS locale/timezone settings." );
     return true;
 }
 
@@ -721,6 +743,19 @@ Config::setConfigurationMap( const QVariantMap& configurationMap )
             Calamares::ModuleManager::instance(), &Calamares::ModuleManager::modulesLoaded, this, &Config::startGeoIP );
     }
 #endif
+
+    // Initialize from the authoritative N0ctOS system.json and immediately
+    // verify the deployed locale files/generated locales against it. If no
+    // saved state exists, persist and deploy the configured fallback instead.
+    if ( Calamares::Settings::instance() && !Calamares::Settings::instance()->doChroot()
+        && !m_geoIPPending )
+    {
+        setCurrentLocation();
+        if ( !applyCurrentSettingsToSystem() )
+        {
+            cWarning() << "Initial N0ctOS locale reconciliation failed; system.json remains the desired state.";
+        }
+    }
 }
 
 Calamares::JobList

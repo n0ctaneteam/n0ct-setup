@@ -514,6 +514,24 @@ QToolButton:disabled {
   border-color: #272B40;
 }
 
+/* Sidebar About is a text action, not a boxed control. */
+QPushButton#aboutButton,
+QPushButton#aboutButton:hover,
+QPushButton#aboutButton:pressed,
+QPushButton#aboutButton:checked,
+QPushButton#aboutButton:focus {
+  color: #A5AEC7;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  outline: none;
+}
+
+QPushButton#aboutButton:hover {
+  color: #00E5FF;
+}
+
 QCheckBox,
 QRadioButton {
   color: #E6EAF8;
