@@ -44,18 +44,31 @@ DEFAULT_MIME_TYPES = (
 )
 
 
-def detect_xdg_defaults(home: Path, environ: dict | None = None) -> dict[str, str | None]:
-    """Read effective default handlers using XDG's user-to-system file order."""
+def detect_xdg_defaults(
+    home: Path,
+    environ: dict | None = None,
+    *,
+    user_only: bool = False,
+) -> dict[str, str | None]:
+    """Read explicit MIME defaults, optionally limiting the scan to user overrides.
+
+    System-wide defaults are deliberately excluded during preference
+    reconciliation: a missing user override means "Use system default", not
+    that the system's current handler should be pinned as a user preference.
+    """
     env = environ or os.environ
     config_home = Path(env.get("XDG_CONFIG_HOME") or (Path(home) / ".config"))
     data_home = Path(env.get("XDG_DATA_HOME") or (Path(home) / ".local/share"))
-    candidates = (
+    candidates = [
         config_home / "mimeapps.list",
         data_home / "applications" / "mimeapps.list",
-        Path("/etc/xdg/mimeapps.list"),
-        Path("/usr/local/share/applications/mimeapps.list"),
-        Path("/usr/share/applications/mimeapps.list"),
-    )
+    ]
+    if not user_only:
+        candidates.extend((
+            Path("/etc/xdg/mimeapps.list"),
+            Path("/usr/local/share/applications/mimeapps.list"),
+            Path("/usr/share/applications/mimeapps.list"),
+        ))
 
     effective: dict[str, str | None] = {mime: None for mime in DEFAULT_MIME_TYPES}
     found: set[str] = set()
@@ -75,8 +88,15 @@ def detect_xdg_defaults(home: Path, environ: dict | None = None) -> dict[str, st
             if mime in found or mime not in section:
                 continue
             handlers = [value.strip() for value in section.get(mime, "").split(";") if value.strip()]
-            if handlers:
-                effective[mime] = handlers[0]
+            if not handlers:
+                found.add(mime)
+                continue
+            handler = handlers[0]
+            if not desktop_entry_exists(handler, Path(home)):
+                # Ignore dangling handlers and allow a lower-priority XDG file
+                # to provide a valid association instead.
+                continue
+            effective[mime] = handler
             found.add(mime)
     return effective
 
@@ -92,6 +112,7 @@ def reconcile_xdg_defaults(
     current = dict(preferences.get("xdg_defaults", {}))
     actual = detect_xdg_defaults(
         context.home,
+        user_only=True,
         environ={
             **os.environ,
             "HOME": str(context.home),
