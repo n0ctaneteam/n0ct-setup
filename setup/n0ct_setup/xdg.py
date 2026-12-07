@@ -141,8 +141,9 @@ def apply_xdg_defaults(
             continue
 
         if not desktop_entry_exists(desktop_file, home):
-            results.append(f"skipped {mime_type}: {desktop_file} is not installed")
-            continue
+            raise RuntimeError(
+                f"cannot set {mime_type}: desktop entry {desktop_file} is not installed"
+            )
         command = [str(executable), "default", desktop_file, mime_type]
         if dry_run:
             results.append("would set " + mime_type + " -> " + desktop_file)
