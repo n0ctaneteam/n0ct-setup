@@ -1315,9 +1315,12 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
         const QString home = QString::fromLocal8Bit(account->pw_dir);
         const QStringList liveFiles{
             QDir(home).filePath(QStringLiteral(".config/mimeapps.list")),
-            QDir(home).filePath(QStringLiteral(".local/share/applications/mimeapps.list"))
+            QDir(home).filePath(QStringLiteral(".local/share/applications/mimeapps.list")),
+            QStringLiteral("/etc/xdg/mimeapps.list"),
+            QStringLiteral("/usr/local/share/applications/mimeapps.list"),
+            QStringLiteral("/usr/share/applications/mimeapps.list")
         };
-        bool externalDefaults = false;
+        QMap<QString, QString> liveDefaults;
         for (const QString& mimeAppsPath : liveFiles)
         {
             if (!QFileInfo::exists(mimeAppsPath))
@@ -1332,26 +1335,42 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
                     .split(QLatin1Char(';'), Qt::SkipEmptyParts);
                 for (const QString& mimeType : types)
                 {
-                    const QString configured = mimeApps.value(mimeType).toString().trimmed();
-                    if (configured.isEmpty())
+                    // Earlier files in the list have higher XDG precedence.
+                    if (liveDefaults.contains(mimeType) || !mimeApps.contains(mimeType))
                     {
                         continue;
                     }
+                    const QString configured = mimeApps.value(mimeType).toString().trimmed();
                     const QString actual = configured.split(QLatin1Char(';'), Qt::SkipEmptyParts)
                         .value(0).trimmed();
-                    if (actual.isEmpty())
-                    {
-                        continue;
-                    }
-                    const QString saved = defaults.value(mimeType).toString();
-                    if (saved != actual)
-                    {
-                        externalDefaults = true;
-                    }
-                    m_currentDefaults.insert(mimeType, actual);
+                    liveDefaults.insert(mimeType, actual);
                 }
             }
             mimeApps.endGroup();
+        }
+
+        bool externalDefaults = false;
+        for (const MimeChoice& choice : MIME_CHOICES)
+        {
+            const QStringList types = QString::fromLatin1(choice.types)
+                .split(QLatin1Char(';'), Qt::SkipEmptyParts);
+            for (const QString& mimeType : types)
+            {
+                const QString saved = defaults.value(mimeType).toString();
+                const QString actual = liveDefaults.value(mimeType);
+                if (saved != actual)
+                {
+                    externalDefaults = true;
+                }
+                if (actual.isEmpty())
+                {
+                    m_currentDefaults.remove(mimeType);
+                }
+                else
+                {
+                    m_currentDefaults.insert(mimeType, actual);
+                }
+            }
         }
         if (externalDefaults)
         {
