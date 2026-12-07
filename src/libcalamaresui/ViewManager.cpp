@@ -289,12 +289,21 @@ ViewManager::canNavigateToStep( int index ) const
         return false;
     }
 
-    // Never navigate into, out of, or across the execution phase.
+    // Execution steps are normally a hard navigation boundary. The one
+    // deliberate exception is the final Finish page: after the operation has
+    // completed, users may return to any configuration page to review or
+    // adjust settings. The execution step itself is never a destination.
+    const bool returningFromFinish = m_currentStep == m_steps.count() - 1
+        && index < m_currentStep
+        && !stepIsExecute( m_steps, m_currentStep )
+        && stepIsExecute( m_steps, m_currentStep - 1 );
+
     const int first = index < m_currentStep ? index : m_currentStep;
     const int last = index > m_currentStep ? index : m_currentStep;
     for ( int i = first; i <= last; ++i )
     {
-        if ( stepIsExecute( m_steps, i ) )
+        if ( stepIsExecute( m_steps, i )
+            && !( returningFromFinish && i == m_currentStep - 1 && index < i ) )
         {
             return false;
         }
