@@ -176,7 +176,7 @@ jobs:
           grep -Fq 'm_config->setCurrentLocation();' src/modules/locale/LocaleViewStep.cpp
 
           # Locale persistence explicitly records the UTF-8 global locale.
-          grep -Fq 'LC_ALL' src/modules/locale/LocaleConfiguration.cpp
+          ! grep -Fq 'add_lc( map, "LC_ALL"' src/modules/locale/LocaleConfiguration.cpp
           grep -Fq 'LC_ALL' src/modules/localecfg/main.py
 
       - name: Build package as an unprivileged user
