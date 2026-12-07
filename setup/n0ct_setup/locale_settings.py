@@ -42,12 +42,11 @@ def _locale_gen_key(locale_name: str, charmap: str) -> str:
     modifier = locale_name.find("@")
     base = locale_name if modifier < 0 else locale_name[:modifier]
     suffix = "" if modifier < 0 else locale_name[modifier:]
-    if re.search(r"\\.(?:utf8|utf-8)$", base, re.IGNORECASE):
-        base = re.sub(r"\\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
-    elif not re.search(r"\\.[A-Za-z0-9_-]+$", base):
+    if re.search(r"\.(?:utf8|utf-8)$", base, re.IGNORECASE):
+        base = re.sub(r"\.(?:utf8|utf-8)$", ".UTF-8", base, flags=re.IGNORECASE)
+    elif not re.search(r"\.[A-Za-z0-9_-]+$", base):
         base += ".UTF-8"
     return base + suffix
-
 
 def normalize_locale_settings(value: dict) -> dict[str, str]:
     if not isinstance(value, dict):
