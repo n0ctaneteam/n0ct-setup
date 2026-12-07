@@ -7,6 +7,7 @@ from .catalog import CONFIG
 from .patches import dispatch_explicit_batch
 from .resolver import resolve_selections
 from .inventory import (
+    detect_installed_application_components,
     detect_installed_environment_components,
     detect_installed_session_components,
 )
@@ -72,6 +73,8 @@ def apply_template(
     system_request = template.get("system", {})
     requested_environment_adds = set(system_request.get("add", {}).get("environments", []))
     requested_environment_removes = set(system_request.get("remove", {}).get("environments", []))
+    requested_application_adds = set(system_request.get("add", {}).get("applications", []))
+    requested_application_removes = set(system_request.get("remove", {}).get("applications", []))
     session_domains = ("window_managers", "desktop_environments", "greeters")
     requested_session_adds = {
         domain: set(system_request.get("add", {}).get(domain, []))
@@ -91,6 +94,13 @@ def apply_template(
         "available": False,
         "components": {domain: [] for domain in session_domains},
     }
+
+    if requested_application_adds or requested_application_removes:
+        application_inventory = detect_installed_application_components()
+        if application_inventory.get("available"):
+            installed_for_plan["applications"] = sorted(
+                set(application_inventory.get("components", []))
+            )
 
     if requested_environment_adds or requested_environment_removes:
         inventory = detect_installed_environment_components()
@@ -232,6 +242,18 @@ def apply_template(
         # Re-query after n0ct-patch completes. The final local package
         # database is authoritative, so package removals performed outside the
         # UI are not resurrected by old system.json entries.
+        if requested_application_adds or requested_application_removes:
+            final_application_inventory = detect_installed_application_components()
+            if final_application_inventory.get("available"):
+                installed_state["applications"] = sorted(
+                    set(final_application_inventory.get("components", []))
+                )
+            else:
+                current = set(installed_state.get("applications", []))
+                current.update(requested_application_adds)
+                current.difference_update(requested_application_removes)
+                installed_state["applications"] = sorted(current)
+
         if requested_environment_adds or requested_environment_removes:
             final_environment_inventory = detect_installed_environment_components()
             if final_environment_inventory.get("available"):
