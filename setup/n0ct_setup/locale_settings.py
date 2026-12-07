@@ -292,8 +292,12 @@ def _locale_state_mismatches(locale: dict, timezone: str, root: Path, runner) ->
     for key, value in expected.items():
         if actual_conf.get(key) != value:
             mismatches.append(f"/etc/locale.conf: {key} differs")
-    if "LC_ALL" in actual_conf:
-        mismatches.append("/etc/locale.conf: unsupported LC_ALL is present")
+    actual_locale_keys = {
+        key for key in actual_conf
+        if key == "LANG" or key.startswith("LC_")
+    }
+    for key in sorted(actual_locale_keys - set(expected)):
+        mismatches.append(f"/etc/locale.conf: unexpected {key} is present")
 
     wanted = {
         value for value in expected.values()
