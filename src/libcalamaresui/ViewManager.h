@@ -143,6 +143,7 @@ public Q_SLOTS:
      */
     Q_INVOKABLE bool navigateToStep( int index );
 
+    void enablePostExecutionNavigation();
     void next();
     bool nextEnabled() const
     {
@@ -269,6 +270,7 @@ private:
     void updateBackAndNextVisibility( bool visible );
     void refreshNavigationStatus();
 
+    bool m_postExecutionNavigation = false;
     inline bool currentStepValid() const { return ( 0 <= m_currentStep ) && ( m_currentStep < m_steps.length() ); }
 
     static ViewManager* s_instance;
