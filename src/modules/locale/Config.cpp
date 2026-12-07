@@ -616,7 +616,7 @@ Config::loadSavedSystemLocaleSettings()
 
     m_startingTimezone = timezoneParts;
     m_originalSystemTimezone = timezone;
-    m_originalSystemLocale = locale.toVariantMap();
+    m_originalSystemLocale = m_selectedLocaleConfiguration.toMap();
     m_hasPersistedLocaleSettings = true;
     cDebug() << "Loaded persisted N0ctOS locale and timezone:" << lang << timezone;
     return true;
@@ -662,17 +662,27 @@ Config::applyCurrentSettingsToSystem( bool force )
         return true;
     }
 
-    if ( !force && m_hasPersistedLocaleSettings
+    const bool unchanged = !force && m_hasPersistedLocaleSettings
         && m_originalSystemTimezone == timezone
-        && m_originalSystemLocale == localeMap )
-    {
-        return true;
-    }
+        && m_originalSystemLocale == localeMap;
 
-    QProcess process;
-    process.start(
-        executable,
-        {
+    QStringList arguments;
+    if ( unchanged )
+    {
+        // system.json is authoritative. Even if the UI selection matches it,
+        // verify /etc/locale.conf, enabled locale.gen entries, generated locales,
+        // and the active timezone on every Location-page initialization.
+        arguments = {
+            QStringLiteral( "locale" ),
+            QStringLiteral( "reconcile" ),
+            QStringLiteral( "--json" )
+        };
+    }
+    else
+    {
+        // Changed selections are persisted to system.json first by the backend,
+        // then generated and deployed into the actual system.
+        arguments = {
             QStringLiteral( "locale" ),
             QStringLiteral( "apply" ),
             QStringLiteral( "--timezone" ),
@@ -680,7 +690,11 @@ Config::applyCurrentSettingsToSystem( bool force )
             QStringLiteral( "--values-json" ),
             QString::fromUtf8( QJsonDocument( locale ).toJson( QJsonDocument::Compact ) ),
             QStringLiteral( "--json" )
-        } );
+        };
+    }
+
+    QProcess process;
+    process.start( executable, arguments );
     if ( !process.waitForStarted( 5000 ) || !process.waitForFinished( 180000 )
         || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0 )
     {
