@@ -1426,6 +1426,29 @@ N0ctOSUsersViewStep::loadSelectedPreferences()
         m_selectedApplications = m_installedApplications;
     }
 
+    QJsonObject xdgInventory;
+    QString xdgInventoryError;
+    if (runJsonCommand(
+            {QStringLiteral("reconcile"),
+             QStringLiteral("xdg"),
+             QStringLiteral("--target-uid"),
+             QString::number(m_selectedUid),
+             QStringLiteral("--json")},
+            &xdgInventory,
+            &xdgInventoryError)
+        && xdgInventory.value(QStringLiteral("available")).toBool()
+        && xdgInventory.value(QStringLiteral("updated")).toBool())
+    {
+        const QString notice = tr(
+            "Saved default handlers were synchronized with the active XDG MIME associations.");
+        m_inventoryNotice = m_inventoryNotice.isEmpty()
+            ? notice : m_inventoryNotice + QStringLiteral(" ") + notice;
+    }
+    else if (!xdgInventoryError.isEmpty())
+    {
+        cWarning() << "Could not reconcile saved XDG defaults:" << xdgInventoryError;
+    }
+
     QJsonObject response;
     QString error;
     if (!runJsonCommand({
