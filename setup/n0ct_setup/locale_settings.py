@@ -54,12 +54,14 @@ def normalize_locale_settings(value: dict) -> dict[str, str]:
             locale = base + suffix
         if not _LOCALE_VALUE.fullmatch(locale):
             raise ValueError(f"invalid locale value for {key}: {locale!r}")
-        normalized[key] = locale
+        # LC_ALL is accepted only so older system.json files can be read.
+        # systemd locale.conf does not support it; persist specific categories.
+        if key != "LC_ALL":
+            normalized[key] = locale
     lang = normalized.get("LANG")
     if not lang:
         raise ValueError("locale settings must include LANG")
     normalized.setdefault("LC_CTYPE", lang)
-    normalized.setdefault("LC_ALL", lang)
     return normalized
 
 
