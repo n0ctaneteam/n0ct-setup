@@ -1999,6 +1999,11 @@ N0ctOSUsersViewStep::applyPendingChanges()
         return;
     }
 
+    if (m_postInstallQueueActive)
+    {
+        return;
+    }
+
     if (m_installMode || !m_applying)
     {
         m_bulkApplyInProgress = false;
@@ -2030,10 +2035,101 @@ N0ctOSUsersViewStep::applyPreferences()
             setStatus(tr("Create the primary account before applying its application defaults."), false);
             return false;
         }
-        m_preferencesApplyRequested = true;
-        setStatus(tr("Chromium and selected browser packages, plus application defaults, are staged for %1.")
-                      .arg(m_installUsername.toHtmlEscaped()), true);
-        emit browserOptionsChanged();
+
+        const auto* viewManager = Calamares::ViewManager::instance();
+        if (!viewManager || !viewManager->postExecutionNavigation())
+        {
+            // Before installation, changes are staged and included in the
+            // normal execution job queue after the primary account is created.
+            m_preferencesApplyRequested = true;
+            setStatus(tr("Chromium and selected browser packages, plus application defaults, are staged for %1.")
+                          .arg(m_installUsername.toHtmlEscaped()), true);
+            emit browserOptionsChanged();
+            return true;
+        }
+
+        Calamares::JobQueue* queue = Calamares::JobQueue::instance();
+        if (!queue || queue->isRunning())
+        {
+            setErrorMessage(tr("The system setup job queue is not available."));
+            setStatus(tr("Could not apply changes to the completed installation."), true);
+            return false;
+        }
+
+        QStringList applicationsToAdd;
+        QStringList applicationsToRemove;
+        for (const QString& id : m_selectedApplications)
+        {
+            if (!m_installedApplications.contains(id))
+            {
+                applicationsToAdd.append(id);
+            }
+        }
+        for (const QString& id : m_installedApplications)
+        {
+            if (!m_selectedApplications.contains(id))
+            {
+                applicationsToRemove.append(id);
+            }
+        }
+
+        Calamares::JobList jobs;
+        jobs.append(Calamares::job_ptr(
+            new N0ctOSPreferencesJob(
+                m_setupExecutable,
+                -1,
+                changes,
+                applicationsToAdd,
+                applicationsToRemove,
+                true,
+                m_installUsername)));
+
+        QObject::disconnect(m_postInstallQueueFinishedConnection);
+        QObject::disconnect(m_postInstallQueueFailedConnection);
+        m_postInstallQueueActive = true;
+        m_postInstallQueueFailed = false;
+        m_applying = true;
+        emit applyingChanged();
+        setErrorMessage(QString{});
+        setStatus(tr("Applying browser packages and XDG defaults to the installed system…"), false);
+
+        m_postInstallQueueFailedConnection = connect(
+            queue, &Calamares::JobQueue::failed, this,
+            [this](const QString& message, const QString& details)
+            {
+                m_postInstallQueueFailed = true;
+                setErrorMessage(details.isEmpty() ? message : details);
+                setStatus(message, true);
+            });
+
+        m_postInstallQueueFinishedConnection = connect(
+            queue, &Calamares::JobQueue::finished, this,
+            [this]()
+            {
+                QObject::disconnect(m_postInstallQueueFinishedConnection);
+                QObject::disconnect(m_postInstallQueueFailedConnection);
+                m_postInstallQueueActive = false;
+                m_applying = false;
+                emit applyingChanged();
+
+                if (m_postInstallQueueFailed)
+                {
+                    setStatus(tr("Some changes could not be applied. Review the error above and try again."), true);
+                    emit pendingApplyFinished(false, m_statusMessage);
+                    return;
+                }
+
+                m_changesByUid.remove(-1);
+                refreshInstallTargetState();
+                setErrorMessage(QString{});
+                setStatus(tr("Browser packages and XDG defaults were applied successfully."), true);
+                emit preferenceRowsChanged();
+                emit browserOptionsChanged();
+                emit pendingApplyFinished(true, m_statusMessage);
+            });
+
+        queue->enqueue(100, jobs);
+        queue->start();
         return true;
     }
 
