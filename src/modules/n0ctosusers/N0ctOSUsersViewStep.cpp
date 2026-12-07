@@ -682,11 +682,23 @@ N0ctOSUsersViewStep::prettyStatus() const
             }
             describedGroups.append(mimeLabel);
 
-            const QString value = !change.value().isValid()
+            QString value = !change.value().isValid()
                     || change.value().isNull()
                     || change.value().toString().isEmpty()
                 ? tr("Use the system default")
                 : change.value().toString();
+            if (value.endsWith(QStringLiteral(".desktop")))
+            {
+                for (const QVariant& application : m_availableApplications)
+                {
+                    const QVariantMap entry = application.toMap();
+                    if (entry.value(QStringLiteral("desktopId")).toString() == value)
+                    {
+                        value = entry.value(QStringLiteral("name")).toString();
+                        break;
+                    }
+                }
+            }
 
             pending.append(tr("%1 — %2: %3")
                                .arg(accountLabel.toHtmlEscaped(),
@@ -708,14 +720,20 @@ N0ctOSUsersViewStep::prettyStatus() const
         {
             if (!m_installedApplications.contains(id))
             {
-                pending.append(tr("Install browser: %1").arg(id.toHtmlEscaped()));
+                const QString label = id == QStringLiteral("chromium")
+                    ? tr("Chromium")
+                    : (id == QStringLiteral("firefox") ? tr("Firefox") : id);
+                pending.append(tr("Install browser: %1").arg(label.toHtmlEscaped()));
             }
         }
         for (const QString& id : m_installedApplications)
         {
             if (!m_selectedApplications.contains(id))
             {
-                pending.append(tr("Remove browser: %1").arg(id.toHtmlEscaped()));
+                const QString label = id == QStringLiteral("chromium")
+                    ? tr("Chromium")
+                    : (id == QStringLiteral("firefox") ? tr("Firefox") : id);
+                pending.append(tr("Remove browser: %1").arg(label.toHtmlEscaped()));
             }
         }
     }
