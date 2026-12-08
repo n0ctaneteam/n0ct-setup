@@ -81,7 +81,7 @@ def _service_row(properties: dict[str, str], file_state: str = "unknown") -> dic
         "drop_in_paths": properties.get("DropInPaths", ""),
         "main_pid": properties.get("MainPID", "0"),
         "result": properties.get("Result", ""),
-        "is_running": active == "active" and sub not in {"dead", "exited"},
+        "is_running": active == "active",
         "is_failed": active == "failed",
         "is_template": "@" in unit and unit.endswith("@.service"),
     }
@@ -140,17 +140,28 @@ def show_service(unit: str) -> dict[str, Any]:
         raise RuntimeError(f"Service unit {unit} was not found.")
     properties = parsed[0]
 
-    unit_file = _systemctl(["cat", "--no-pager", unit]).stdout
-    journal_result = subprocess.run(
-        [shutil.which("journalctl") or "journalctl", "-u", unit, "-n", "60", "--no-pager", "-o", "short-iso"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=20,
-    )
-    journal = journal_result.stdout.strip()
-    if journal_result.returncode != 0 and not journal:
-        journal = (journal_result.stderr or "Journal output is unavailable.").strip()
+    try:
+        unit_file = _systemctl(["cat", "--no-pager", unit]).stdout
+    except RuntimeError:
+        unit_file = "No readable installed unit file (the unit may be generated or transient)."
+
+    journal_executable = shutil.which("journalctl")
+    if journal_executable:
+        try:
+            journal_result = subprocess.run(
+                [journal_executable, "-u", unit, "-n", "60", "--no-pager", "-o", "short-iso"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=20,
+            )
+            journal = journal_result.stdout.strip()
+            if journal_result.returncode != 0 and not journal:
+                journal = (journal_result.stderr or "Journal output is unavailable.").strip()
+        except subprocess.SubprocessError as exc:
+            journal = f"Journal output is unavailable: {exc}"
+    else:
+        journal = "journalctl is not installed."
 
     return {
         **_service_row(properties),
