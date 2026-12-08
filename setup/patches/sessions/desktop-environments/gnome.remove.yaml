@@ -9,5 +9,5 @@ packages:
     - "gnome-session"
     - "gnome-settings-daemon"
     - "gnome-control-center"
-    - "nautilus"
     - "gnome-keyring"
+    - "mutter" 
