@@ -51,7 +51,15 @@ Page {
 
                 id: list
                 ScrollBar.vertical: ScrollBar {
-                    active: true
+                    policy: ScrollBar.AsNeeded
+                    width: 10
+                    implicitWidth: 10
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: width / 2
+                        color: highlightColor
+                        opacity: parent.active ? 0.85 : 0.45
+                    }
                 }
 
                 width: parent.width / 2
@@ -124,7 +132,15 @@ Page {
 
                     id: list2
                     ScrollBar.vertical: ScrollBar {
-                        active: true
+                        policy: ScrollBar.AsNeeded
+                        width: 10
+                        implicitWidth: 10
+                        contentItem: Rectangle {
+                            implicitWidth: 4
+                            radius: width / 2
+                            color: highlightColor
+                            opacity: parent.active ? 0.85 : 0.45
+                        }
                     }
 
                     width: parent.width / 2
