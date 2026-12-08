@@ -40,23 +40,37 @@ class SystemdServiceTests(unittest.TestCase):
             subprocess.CompletedProcess(
                 ["systemctl"], 0,
                 stdout=(
+                    "alpha.service loaded active running Alpha daemon\n"
+                    "beta.service loaded inactive dead Beta daemon\n"
+                    "transient.service loaded active running Runtime-only service\n"
+                ),
+                stderr="",
+            ),
+            subprocess.CompletedProcess(
+                ["systemctl"], 0,
+                stdout=(
                     "Id=alpha.service\nDescription=Alpha daemon\nLoadState=loaded\n"
                     "ActiveState=active\nSubState=running\nMainPID=123\n\n"
                     "Id=beta.service\nDescription=Beta daemon\nLoadState=loaded\n"
-                    "ActiveState=inactive\nSubState=dead\nMainPID=0\n"
+                    "ActiveState=inactive\nSubState=dead\nMainPID=0\n\n"
+                    "Id=transient.service\nDescription=Runtime-only service\nLoadState=loaded\n"
+                    "ActiveState=active\nSubState=running\nMainPID=456\nUnitFileState=transient\n"
                 ),
                 stderr="",
             ),
         ]
         inventory = list_services()
-        self.assertEqual(inventory["count"], 2)
-        alpha, beta = inventory["services"]
+        self.assertEqual(inventory["count"], 3)
+        alpha, beta, transient = inventory["services"]
         self.assertEqual(alpha["unit"], "alpha.service")
         self.assertEqual(alpha["unit_file_state"], "enabled")
         self.assertTrue(alpha["is_running"])
         self.assertEqual(alpha["main_pid"], "123")
         self.assertEqual(beta["unit_file_state"], "disabled")
         self.assertFalse(beta["is_running"])
+        self.assertEqual(transient["unit"], "transient.service")
+        self.assertEqual(transient["unit_file_state"], "transient")
+        self.assertTrue(transient["is_running"])
 
     @patch("n0ct_setup.services._systemctl")
     @patch("n0ct_setup.services.os.geteuid", return_value=1000)
