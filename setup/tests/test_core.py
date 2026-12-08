@@ -143,7 +143,7 @@ class SessionCatalogAndServiceTests(unittest.TestCase):
             patch_root = root / "patches"
             patch_root.mkdir()
             (patch_root / "gdm.add.yaml").write_text(
-                "packages:\\n  add:\\n    - gdm\\n", encoding="utf-8"
+                "packages:\n  add:\n    - gdm\n", encoding="utf-8"
             )
             alias = root / "etc/systemd/system/display-manager.service"
             alias.parent.mkdir(parents=True)
@@ -160,7 +160,7 @@ class SessionCatalogAndServiceTests(unittest.TestCase):
                 },
             }
             runner = lambda command, **kwargs: SimpleNamespace(
-                returncode=0, stdout="gdm\\n", stderr=""
+                returncode=0, stdout="gdm\n", stderr=""
             )
 
             result = detect_installed_session_components(
