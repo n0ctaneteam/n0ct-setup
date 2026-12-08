@@ -233,10 +233,8 @@ def _fix_user_ownership(
     candidates: set[Path] = set()
     for path in paths:
         candidate = Path(path)
-        while candidate == home or home in candidate.parents:
+        while candidate != home and home in candidate.parents:
             candidates.add(candidate)
-            if candidate == home:
-                break
             candidate = candidate.parent
 
     # xdg-mime may create ~/.config or ~/.local/share/applications while
