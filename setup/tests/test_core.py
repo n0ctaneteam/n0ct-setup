@@ -1447,10 +1447,10 @@ class ApplicationInventoryReconciliationTests(unittest.TestCase):
             patch_root = root / "patches"
             patch_root.mkdir()
             (patch_root / "chromium.add.yaml").write_text(
-                "packages:\\n  add:\\n    - chromium\\n", encoding="utf-8"
+                "packages:\n  add:\n    - chromium\n", encoding="utf-8"
             )
             (patch_root / "firefox.add.yaml").write_text(
-                "packages:\\n  add:\\n    - firefox\\n", encoding="utf-8"
+                "packages:\n  add:\n    - firefox\n", encoding="utf-8"
             )
             catalog = {
                 "domains": {
@@ -1464,7 +1464,7 @@ class ApplicationInventoryReconciliationTests(unittest.TestCase):
             }
 
             runner = lambda command, **kwargs: SimpleNamespace(
-                returncode=0, stdout="chromium\\n", stderr=""
+                returncode=0, stdout="chromium\n", stderr=""
             )
             with patch("n0ct_setup.inventory.require_administrator_caller"):
                 result = reconcile_installed_application_components(
@@ -1504,7 +1504,7 @@ class SessionInventoryReconciliationTests(unittest.TestCase):
             }
             for filename, package in patch_contents.items():
                 (patch_root / filename).write_text(
-                    f"packages:\\n  add:\\n    - {package}\\n", encoding="utf-8"
+                    f"packages:\n  add:\n    - {package}\n", encoding="utf-8"
                 )
 
             catalog = {
@@ -1537,7 +1537,7 @@ class SessionInventoryReconciliationTests(unittest.TestCase):
             store.save_system(initial)
 
             runner = lambda command, **kwargs: SimpleNamespace(
-                returncode=0, stdout="sddm\\n", stderr=""
+                returncode=0, stdout="sddm\n", stderr=""
             )
             with patch("n0ct_setup.inventory.require_administrator_caller"):
                 result = reconcile_installed_session_components(
