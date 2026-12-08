@@ -224,12 +224,27 @@ def _fix_user_ownership(
     paths: tuple[Path, ...],
     uid: int | None,
     gid: int | None,
+    home: Path,
 ) -> None:
     if uid is None or gid is None or os.geteuid() != 0:
         return
+
+    home = Path(home)
+    candidates: set[Path] = set()
     for path in paths:
+        candidate = Path(path)
+        while candidate == home or home in candidate.parents:
+            candidates.add(candidate)
+            if candidate == home:
+                break
+            candidate = candidate.parent
+
+    # xdg-mime may create ~/.config or ~/.local/share/applications while
+    # running elevated. Fix directory ownership as well as the MIME files so
+    # the desktop user can edit those paths after the setup application exits.
+    for path in sorted(candidates, key=lambda item: len(item.parts), reverse=True):
         try:
-            if path.is_file() and not path.is_symlink():
+            if path.exists() and not path.is_symlink():
                 os.chown(path, uid, gid)
         except OSError as exc:
             raise RuntimeError(f"could not set ownership on {path}: {exc}") from exc
@@ -287,6 +302,7 @@ def apply_xdg_defaults(
         if completed.returncode != 0:
             detail = (completed.stderr or completed.stdout or "").strip()
             raise RuntimeError(f"xdg-mime failed for {mime_type}: {detail or completed.returncode}")
-        _fix_user_ownership(user_files, uid, gid)
         results.append(f"set {mime_type} -> {desktop_file}")
+
+    _fix_user_ownership(user_files, uid, gid, Path(home))
     return results
