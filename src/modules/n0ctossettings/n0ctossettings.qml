@@ -65,17 +65,94 @@ N0ctUI.PageShell {
     }
 
     property string environmentCategory: "all"
+    property string softwareSearchText: ""
+    property string advancedTab: "services"
+    property string serviceActionUnit: ""
+    property string serviceActionName: ""
+
+    function visibleSoftwareItems(items, profileInfo, groupInfo) {
+        var query = softwareSearchText.trim().toLocaleLowerCase()
+        if (!query || (profileInfo.label + " " + profileInfo.description + " "
+                + groupInfo.label).toLocaleLowerCase().indexOf(query) >= 0)
+            return items
+        var filtered = []
+        for (var i = 0; i < items.length; ++i) {
+            var item = items[i]
+            var haystack = (item.label + " " + item.description + " "
+                + item.warning + " " + item.id).toLocaleLowerCase()
+            if (haystack.indexOf(query) >= 0)
+                filtered.push(item)
+        }
+        return filtered
+    }
+
+    function visibleServices() {
+        var all = config.services || []
+        var query = serviceSearchText.trim().toLocaleLowerCase()
+        if (!query)
+            return all
+        var filtered = []
+        for (var i = 0; i < all.length; ++i) {
+            var item = all[i]
+            var haystack = (item.unit + " " + item.name + " " + item.description + " "
+                + item.unit_file_state + " " + item.active_state + " " + item.sub_state
+                + " " + item.fragment_path).toLocaleLowerCase()
+            if (haystack.indexOf(query) >= 0)
+                filtered.push(item)
+        }
+        return filtered
+    }
+
+    function requestServiceAction(unit, action) {
+        serviceActionUnit = unit
+        serviceActionName = action
+        serviceActionDialog.open()
+    }
     // Keep independent card expansion state across backend model refreshes.
     property var expandedEnvironmentProfileIds: []
 
+    function profileMatchesSoftwareTab(profile) {
+        var id = String(profile.id || "")
+        if (environmentCategory === "all") return true
+        if (environmentCategory === "gaming") return id === "gaming.core"
+        if (environmentCategory === "minecraft") return id === "gaming.minecraft"
+        if (environmentCategory === "development") return id === "development.core"
+        if (environmentCategory === "languages")
+            return id.indexOf("development.") === 0 && id !== "development.core"
+        return profile.category === "professional" || profile.category === "other"
+    }
+
     function visibleEnvironmentProfiles() {
         var profiles = config.environmentProfiles || []
-        if (environmentCategory === "all")
-            return profiles
         var filtered = []
+        var query = softwareSearchText.trim().toLocaleLowerCase()
         for (var i = 0; i < profiles.length; ++i) {
-            if (profiles[i].category === environmentCategory)
-                filtered.push(profiles[i])
+            var profile = profiles[i]
+            if (!profileMatchesSoftwareTab(profile))
+                continue
+            if (query) {
+                var matches = (profile.id + " " + profile.label + " " + profile.description)
+                    .toLocaleLowerCase().indexOf(query) >= 0
+                var groups = profile.groups || []
+                for (var g = 0; !matches && g < groups.length; ++g) {
+                    if (String(groups[g].label || "").toLocaleLowerCase().indexOf(query) >= 0) {
+                        matches = true
+                        break
+                    }
+                    var items = groups[g].items || []
+                    for (var c = 0; c < items.length; ++c) {
+                        var haystack = (items[c].label + " " + items[c].description
+                            + " " + items[c].warning + " " + items[c].id).toLocaleLowerCase()
+                        if (haystack.indexOf(query) >= 0) {
+                            matches = true
+                            break
+                        }
+                    }
+                }
+                if (!matches)
+                    continue
+            }
+            filtered.push(profile)
         }
         return filtered
     }
@@ -83,15 +160,23 @@ N0ctUI.PageShell {
     function environmentCategoryLabel(category) {
         if (category === "gaming") return "Gaming"
         if (category === "development") return "Development"
-        if (category === "professional") return "Professional"
+        if (category === "professional") return "Other"
         return "Other"
     }
 
     function environmentCategoryHasPending(category) {
         var profiles = config.environmentProfiles || []
         for (var i = 0; i < profiles.length; ++i) {
-            if ((category === "all" || profiles[i].category === category)
-                    && profiles[i].hasChanges)
+            var profile = profiles[i]
+            var matches = category === "all"
+                || (category === "gaming" && profile.id === "gaming.core")
+                || (category === "minecraft" && profile.id === "gaming.minecraft")
+                || (category === "development" && profile.id === "development.core")
+                || (category === "languages" && profile.id.indexOf("development.") === 0
+                    && profile.id !== "development.core")
+                || (category === "professional"
+                    && (profile.category === "professional" || profile.category === "other"))
+            if (matches && profile.hasChanges)
                 return true
         }
         return false
@@ -159,8 +244,201 @@ N0ctUI.PageShell {
             width: advancedScroll.availableWidth
             spacing: 14
 
+            TabBar {
+                id: advancedTabs
+                Layout.fillWidth: true
+                currentIndex: 0
+                onCurrentIndexChanged: {
+                    if (currentIndex === 0) page.advancedTab = "services"
+                    else if (currentIndex === 1) page.advancedTab = "kernels"
+                    else if (currentIndex === 2) page.advancedTab = "security"
+                    else page.advancedTab = "other"
+                }
+                TabButton { text: "Services" }
+                TabButton { text: "Kernels" }
+                TabButton { text: "Security" }
+                TabButton { text: "Other" }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: page.advancedTab === "services"
+                spacing: 10
+
+                TextField {
+                    Layout.fillWidth: true
+                    placeholderText: "Search services by name, unit, description or state…"
+                    text: page.serviceSearchText
+                    onTextChanged: page.serviceSearchText = text
+                    selectByMouse: true
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: config.mode !== "modify"
+                    text: "Service management is available after N0ctOS is installed and booted. This installer session's services are intentionally left untouched."
+                    color: page.mutedColor
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: config.mode === "modify"
+                    Label {
+                        Layout.fillWidth: true
+                        text: (config.services || []).length + " services  ·  "
+                            + (config.services || []).filter(function(service) { return service.is_running }).length
+                            + " running"
+                        color: page.mutedColor
+                        font.pixelSize: 11
+                    }
+                    Button {
+                        text: "Refresh"
+                        enabled: !config.serviceActionRunning
+                        onClicked: config.loadServices()
+                    }
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    visible: config.mode === "modify"
+                    columns: Math.max(1, Math.floor(advancedScroll.availableWidth / 390))
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Repeater {
+                        model: page.visibleServices()
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 148
+                            radius: 12
+                            color: "#171B2B"
+                            border.width: 1
+                            border.color: modelData.is_failed ? page.primaryColor : page.borderColor
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 11
+                                spacing: 7
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        ToolButton {
+                                            Layout.fillWidth: true
+                                            text: modelData.name
+                                            display: AbstractButton.TextOnly
+                                            horizontalPadding: 0
+                                            contentItem: Label {
+                                                text: modelData.name
+                                                color: page.textColor
+                                                font.pixelSize: 13
+                                                font.weight: Font.DemiBold
+                                                elide: Text.ElideRight
+                                            }
+                                            onClicked: {
+                                                config.inspectService(modelData.unit)
+                                                serviceDetailsDialog.open()
+                                            }
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: modelData.unit
+                                            color: page.mutedColor
+                                            font.pixelSize: 10
+                                            elide: Text.ElideMiddle
+                                        }
+                                    }
+                                    Label {
+                                        text: modelData.is_failed ? "FAILED"
+                                            : (modelData.is_running ? "RUNNING" : modelData.active_state.toUpperCase())
+                                        color: modelData.is_failed ? page.primaryColor
+                                            : (modelData.is_running ? page.accentColor : page.mutedColor)
+                                        font.pixelSize: 9
+                                        font.weight: Font.Bold
+                                    }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: (modelData.unit_file_state || "unknown").toUpperCase()
+                                        + "  ·  " + (modelData.sub_state || "unknown")
+                                        + (Number(modelData.main_pid || 0) > 0 ? "  ·  PID " + modelData.main_pid : "")
+                                    color: page.mutedColor
+                                    font.pixelSize: 9
+                                    elide: Text.ElideRight
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: page.borderColor
+                                    opacity: 0.65
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 5
+                                    Button {
+                                        text: "Enable"
+                                        visible: modelData.unit_file_state === "disabled"
+                                        enabled: !config.serviceActionRunning
+                                        onClicked: page.requestServiceAction(modelData.unit, "enable")
+                                    }
+                                    Button {
+                                        text: "Disable"
+                                        visible: modelData.unit_file_state === "enabled"
+                                            || modelData.unit_file_state === "enabled-runtime"
+                                        enabled: !config.serviceActionRunning
+                                        onClicked: page.requestServiceAction(modelData.unit, "disable")
+                                    }
+                                    Button {
+                                        text: modelData.is_running ? "Stop" : "Start"
+                                        enabled: !config.serviceActionRunning && modelData.load_state === "loaded"
+                                        onClicked: page.requestServiceAction(
+                                            modelData.unit, modelData.is_running ? "stop" : "start")
+                                    }
+                                    Button {
+                                        text: "Restart"
+                                        visible: modelData.is_running
+                                        enabled: !config.serviceActionRunning
+                                        onClicked: page.requestServiceAction(modelData.unit, "restart")
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    ToolButton {
+                                        text: "Details"
+                                        onClicked: {
+                                            config.inspectService(modelData.unit)
+                                            serviceDetailsDialog.open()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: config.mode === "modify" && page.visibleServices().length === 0
+                    text: (config.services || []).length === 0
+                        ? "No service units were returned by systemd."
+                        : "No services match this search."
+                    color: page.mutedColor
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+
+            }
+
             Rectangle {
                 Layout.fillWidth: true
+                visible: page.advancedTab === "kernels"
                 implicitHeight: kernelLayout.implicitHeight + 32
                 radius: 14
                 color: page.surfaceColor
@@ -285,6 +563,10 @@ N0ctUI.PageShell {
                 delegate: Rectangle {
                     property var domainInfo: modelData
                     visible: domainInfo.advanced
+                        && ((page.advancedTab === "security" && domainInfo.id === "security")
+                            || (page.advancedTab === "other"
+                                && domainInfo.id !== "security"
+                                && domainInfo.id !== "services"))
                     Layout.fillWidth: true
                     implicitHeight: domainLayout.implicitHeight + 32
                     radius: 14
@@ -706,104 +988,33 @@ N0ctUI.PageShell {
             spacing: 14
 
 
+            TextField {
+                Layout.fillWidth: true
+                placeholderText: "Search software, runtimes, tools and applications…"
+                text: page.softwareSearchText
+                onTextChanged: page.softwareSearchText = text
+                selectByMouse: true
+            }
+
             TabBar {
                 id: environmentTabs
                 Layout.fillWidth: true
                 currentIndex: 0
                 onCurrentIndexChanged: {
-                    if (currentIndex === 0)
-                        page.environmentCategory = "all"
-                    else if (currentIndex === 1)
-                        page.environmentCategory = "gaming"
-                    else if (currentIndex === 2)
-                        page.environmentCategory = "development"
-                    else
-                        page.environmentCategory = "professional"
+                    if (currentIndex === 0) page.environmentCategory = "all"
+                    else if (currentIndex === 1) page.environmentCategory = "gaming"
+                    else if (currentIndex === 2) page.environmentCategory = "minecraft"
+                    else if (currentIndex === 3) page.environmentCategory = "development"
+                    else if (currentIndex === 4) page.environmentCategory = "languages"
+                    else page.environmentCategory = "professional"
                 }
 
-                TabButton {
-                    id: allEnvironmentTab
-                    text: "All"
-                    contentItem: RowLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            text: allEnvironmentTab.text
-                            color: allEnvironmentTab.checked ? page.textColor : page.mutedColor
-                            horizontalAlignment: Text.AlignHCenter
-                            font.weight: allEnvironmentTab.checked ? Font.DemiBold : Font.Normal
-                        }
-                        Label {
-                            visible: page.environmentCategoryHasPending("all")
-                            text: "⚠"
-                            color: page.primaryColor
-                            font.pixelSize: 12
-                        }
-                    }
-                }
-
-                TabButton {
-                    id: gamingEnvironmentTab
-                    text: "Gaming"
-                    contentItem: RowLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            text: gamingEnvironmentTab.text
-                            color: gamingEnvironmentTab.checked ? page.textColor : page.mutedColor
-                            horizontalAlignment: Text.AlignHCenter
-                            font.weight: gamingEnvironmentTab.checked ? Font.DemiBold : Font.Normal
-                        }
-                        Label {
-                            visible: page.environmentCategoryHasPending("gaming")
-                            text: "⚠"
-                            color: page.primaryColor
-                            font.pixelSize: 12
-                        }
-                    }
-                }
-
-                TabButton {
-                    id: developmentEnvironmentTab
-                    text: "Development"
-                    contentItem: RowLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            text: developmentEnvironmentTab.text
-                            color: developmentEnvironmentTab.checked ? page.textColor : page.mutedColor
-                            horizontalAlignment: Text.AlignHCenter
-                            font.weight: developmentEnvironmentTab.checked ? Font.DemiBold : Font.Normal
-                        }
-                        Label {
-                            visible: page.environmentCategoryHasPending("development")
-                            text: "⚠"
-                            color: page.primaryColor
-                            font.pixelSize: 12
-                        }
-                    }
-                }
-
-                TabButton {
-                    id: professionalEnvironmentTab
-                    text: "Professional"
-                    contentItem: RowLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            text: professionalEnvironmentTab.text
-                            color: professionalEnvironmentTab.checked ? page.textColor : page.mutedColor
-                            horizontalAlignment: Text.AlignHCenter
-                            font.weight: professionalEnvironmentTab.checked ? Font.DemiBold : Font.Normal
-                        }
-                        Label {
-                            visible: page.environmentCategoryHasPending("professional")
-                            text: "⚠"
-                            color: page.primaryColor
-                            font.pixelSize: 12
-                        }
-                    }
-                }
+                TabButton { text: "All" }
+                TabButton { text: "Gaming" }
+                TabButton { text: "Minecraft" }
+                TabButton { text: "Development" }
+                TabButton { text: "Languages" }
+                TabButton { text: "Other" }
             }
 
             Repeater {
@@ -1028,7 +1239,7 @@ N0ctUI.PageShell {
                                     }
 
                                     Repeater {
-                                        model: groupInfo.items
+                                        model: page.visibleSoftwareItems(groupInfo.items, profileInfo, groupInfo)
 
                                         delegate: ColumnLayout {
                                             property var componentInfo: modelData
@@ -2523,4 +2734,195 @@ N0ctUI.PageShell {
             horizontalAlignment: Text.AlignHCenter
         }
     }
+    Dialog {
+        id: serviceDetailsDialog
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(page.width - 36, 920)
+        height: Math.min(page.height - 36, 740)
+        title: config.selectedService.name || config.selectedService.unit || "Service details"
+        standardButtons: Dialog.Close
+
+        contentItem: ColumnLayout {
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                visible: config.serviceDetailLoading
+                text: "Loading systemd properties, unit source and journal…"
+                color: page.mutedColor
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: (config.selectedService.error || "").length > 0
+                text: config.selectedService.error || ""
+                color: page.primaryColor
+                wrapMode: Text.WordWrap
+            }
+
+            TabBar {
+                id: serviceDetailTabs
+                Layout.fillWidth: true
+                TabButton { text: "Overview" }
+                TabButton { text: "Dependencies" }
+                TabButton { text: "Unit file" }
+                TabButton { text: "Journal" }
+                TabButton { text: "All properties" }
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: serviceDetailTabs.currentIndex
+
+                ScrollView {
+                    clip: true
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 8
+                        Label { text: "Unit"; color: page.mutedColor; font.pixelSize: 10 }
+                        Label {
+                            Layout.fillWidth: true
+                            text: config.selectedService.unit || "—"
+                            color: page.textColor
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
+                        }
+                        Label { text: "Description"; color: page.mutedColor; font.pixelSize: 10 }
+                        Label {
+                            Layout.fillWidth: true
+                            text: config.selectedService.description || "—"
+                            color: page.textColor
+                            wrapMode: Text.WordWrap
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 18
+                            rowSpacing: 8
+                            Label { text: "Load state"; color: page.mutedColor }
+                            Label { text: config.selectedService.load_state || "—"; color: page.textColor }
+                            Label { text: "Active state"; color: page.mutedColor }
+                            Label { text: (config.selectedService.active_state || "—") + " / " + (config.selectedService.sub_state || "—"); color: page.textColor }
+                            Label { text: "Unit file state"; color: page.mutedColor }
+                            Label { text: config.selectedService.unit_file_state || "—"; color: page.textColor }
+                            Label { text: "Main PID"; color: page.mutedColor }
+                            Label { text: config.selectedService.main_pid || "0"; color: page.textColor }
+                            Label { text: "User / Group"; color: page.mutedColor }
+                            Label {
+                                text: (config.selectedService.properties || {}).User || "root"
+                                    + " / " + ((config.selectedService.properties || {}).Group || "root")
+                                color: page.textColor
+                            }
+                        }
+                        Label { text: "Unit source"; color: page.mutedColor; font.pixelSize: 10 }
+                        Label {
+                            Layout.fillWidth: true
+                            text: config.selectedService.fragment_path || "—"
+                            color: page.textColor
+                            wrapMode: Text.WrapAnywhere
+                        }
+                        Label { text: "Drop-ins"; color: page.mutedColor; font.pixelSize: 10 }
+                        Label {
+                            Layout.fillWidth: true
+                            text: config.selectedService.drop_in_paths || "None"
+                            color: page.textColor
+                            wrapMode: Text.WrapAnywhere
+                        }
+                        Label { text: "ExecStart"; color: page.mutedColor; font.pixelSize: 10 }
+                        Label {
+                            Layout.fillWidth: true
+                            text: ((config.selectedService.properties || {}).ExecStart) || "—"
+                            color: page.textColor
+                            wrapMode: Text.WrapAnywhere
+                        }
+                    }
+                }
+
+                ScrollView {
+                    clip: true
+                    TextArea {
+                        width: parent.width
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                        text: {
+                            var p = config.selectedService.properties || {}
+                            var keys = ["After", "Before", "Wants", "Requires", "Requisite",
+                                "BindsTo", "PartOf", "ConsistsOf", "Conflicts", "ConflictedBy",
+                                "Triggers", "TriggeredBy", "PropagatesReloadTo",
+                                "ReloadPropagatedFrom", "JoinsNamespaceOf"]
+                            var lines = []
+                            for (var i = 0; i < keys.length; ++i)
+                                lines.push(keys[i] + ": " + (p[keys[i]] || "—"))
+                            return lines.join("\n")
+                        }
+                    }
+                }
+
+                ScrollView {
+                    clip: true
+                    TextArea {
+                        width: parent.width
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.NoWrap
+                        text: config.selectedService.unit_file || "The unit file content is unavailable."
+                    }
+                }
+
+                ScrollView {
+                    clip: true
+                    TextArea {
+                        width: parent.width
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.NoWrap
+                        text: config.selectedService.journal || "No journal entries were returned."
+                    }
+                }
+
+                ScrollView {
+                    clip: true
+                    TextArea {
+                        width: parent.width
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.NoWrap
+                        text: JSON.stringify(config.selectedService.properties || {}, null, 2)
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: "System service controls are privileged. Changes take effect immediately and can affect boot or desktop availability."
+                color: page.mutedColor
+                font.pixelSize: 10
+                wrapMode: Text.WordWrap
+            }
+        }
+    }
+
+    Dialog {
+        id: serviceActionDialog
+        modal: true
+        title: serviceActionName.length > 0
+            ? serviceActionName.charAt(0).toUpperCase() + serviceActionName.slice(1) + " service?"
+            : "Confirm service action"
+        standardButtons: Dialog.Yes | Dialog.No
+        anchors.centerIn: Overlay.overlay
+
+        Label {
+            width: Math.min(page.width - 80, 460)
+            text: "Run systemctl " + serviceActionName + " " + serviceActionUnit
+                + "? This changes the live system service immediately."
+            color: page.textColor
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: config.applyServiceAction(serviceActionUnit, serviceActionName)
+    }
+
+
 }
