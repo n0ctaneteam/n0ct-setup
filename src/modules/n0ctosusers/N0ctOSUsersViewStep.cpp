@@ -2340,7 +2340,7 @@ N0ctOSUsersViewStep::applyPreferences()
         updateProgressText();
     });
     connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [this, process, changes, selectionKey, templatePath](int exitCode, QProcess::ExitStatus exitStatus)
+            this, [this, process, changes, selectionKey, templatePath, browserChanges](int exitCode, QProcess::ExitStatus exitStatus)
     {
         m_preferencesOutput += process->readAllStandardOutput();
         m_preferencesError += process->readAllStandardError();
@@ -2393,13 +2393,7 @@ N0ctOSUsersViewStep::applyPreferences()
                 }
             }
 
-            if (!inventoryAvailable)
-            {
-                setErrorMessage(tr("Changes were applied, but installed browser state could not be verified: %1")
-                                    .arg(inventoryError));
-                setStatus(tr("Browser packages changed, but inventory verification failed."), true);
-            }
-            else
+            if (inventoryAvailable)
             {
                 m_installedApplications.clear();
                 for (const QJsonValue& component : inventory.value(QStringLiteral("components")).toArray())
@@ -2410,8 +2404,21 @@ N0ctOSUsersViewStep::applyPreferences()
                     }
                 }
                 m_selectedApplications = m_installedApplications;
+            }
+
+            if (browserChanges && !inventoryAvailable)
+            {
+                setErrorMessage(tr("Browser packages changed, but their installed state could not be verified: %1")
+                                    .arg(inventoryError));
+                setStatus(tr("Browser package changes could not be verified. Review the error above."), true);
+            }
+            else
+            {
                 setErrorMessage(QString{});
-                setStatus(tr("Application defaults and browser packages applied successfully."), true);
+                setStatus(browserChanges
+                              ? tr("Application defaults and browser packages applied successfully.")
+                              : tr("Application defaults applied successfully."),
+                          true);
             }
 
             scanAvailableApplications();
@@ -2439,7 +2446,7 @@ N0ctOSUsersViewStep::applyPreferences()
         {
             const bool succeeded = exitStatus == QProcess::NormalExit
                 && exitCode == 0
-                && inventoryAvailable;
+                && (!browserChanges || inventoryAvailable);
             m_bulkApplyInProgress = false;
             emit pendingApplyFinished(
                 succeeded,
