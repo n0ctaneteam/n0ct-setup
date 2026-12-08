@@ -79,6 +79,22 @@ class SystemdServiceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 service_action("sshd.service", "mask")
 
+    def test_oneshot_active_exited_unit_is_not_reported_as_running(self):
+        from n0ct_setup.services import _service_row
+
+        row = _service_row({
+            "Id": "maintenance.service",
+            "ActiveState": "active",
+            "SubState": "exited",
+            "MainPID": "0",
+        })
+        self.assertFalse(row["is_running"])
+        self.assertFalse(row["is_failed"])
+
+    def test_service_unit_names_cannot_be_parsed_as_systemctl_options(self):
+        with self.assertRaises(ValueError):
+            _validate_unit("--help.service")
+
 
 if __name__ == "__main__":
     unittest.main()
