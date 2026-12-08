@@ -615,6 +615,9 @@ class PatchPersistenceTests(unittest.TestCase):
             "preferences": {},
         }
         with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.detect_installed_environment_components",
+            return_value={"available": True, "components": [], "package_count": 0},
+        ), patch(
             "n0ct_setup.engine.dispatch_explicit_batch",
             side_effect=RuntimeError("patch batch failed"),
         ):
