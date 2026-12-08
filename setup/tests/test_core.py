@@ -1069,15 +1069,91 @@ class XdgTests(unittest.TestCase):
             )
             self.assertIn("set x-scheme-handler/https", result[0])
 
-    def test_skips_missing_desktop_entry(self):
+    def test_rejects_missing_desktop_entry(self):
         with tempfile.TemporaryDirectory() as temporary:
             with patch("n0ct_setup.xdg.shutil.which", return_value="/usr/bin/xdg-mime"):
-                result = apply_xdg_defaults(
-                    {"text/html": "missing.desktop"},
-                    Path(temporary),
-                    runner=lambda *args, **kwargs: self.fail("must not run"),
-                )
-            self.assertIn("skipped", result[0])
+                with self.assertRaisesRegex(RuntimeError, "missing.desktop is not installed"):
+                    apply_xdg_defaults(
+                        {"text/html": "missing.desktop"},
+                        Path(temporary),
+                        runner=lambda *args, **kwargs: self.fail("must not run"),
+                    )
+
+    def test_clears_only_the_selected_user_mime_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            config_home = home / ".config"
+            config_home.mkdir()
+            mimeapps = config_home / "mimeapps.list"
+            mimeapps.write_text(
+                "[Default Applications]\\n"
+                "text/html=browser.desktop;\\n"
+                "application/pdf=reader.desktop;\\n"
+                "\\n[Added Associations]\\n"
+                "text/html=browser.desktop;\\n",
+                encoding="utf-8",
+            )
+
+            result = apply_xdg_defaults(
+                {"text/html": None},
+                home,
+                environ={
+                    "HOME": str(home),
+                    "XDG_CONFIG_HOME": str(config_home),
+                    "XDG_DATA_HOME": str(home / ".local/share"),
+                },
+            )
+
+            content = mimeapps.read_text(encoding="utf-8")
+            self.assertIn("cleared text/html", result[0])
+            self.assertNotIn("text/html=browser.desktop;", content.split("[Added Associations]")[0])
+            self.assertIn("application/pdf=reader.desktop;", content)
+            self.assertIn("text/html=browser.desktop;", content.split("[Added Associations]")[1])
+
+    def test_reconcile_xdg_defaults_tracks_user_overrides_and_clears_removed_handlers(self):
+        from n0ct_setup.xdg import reconcile_xdg_defaults
+
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            applications = home / ".local/share/applications"
+            applications.mkdir(parents=True)
+            (applications / "browser.desktop").write_text("[Desktop Entry]\\n", encoding="utf-8")
+            mimeapps = home / ".config/mimeapps.list"
+            mimeapps.parent.mkdir(parents=True)
+            mimeapps.write_text(
+                "[Default Applications]\\n"
+                "text/html=browser.desktop;\\n",
+                encoding="utf-8",
+            )
+
+            class Store:
+                def __init__(self):
+                    self.preferences = {
+                        "schema_version": 1,
+                        "xdg_defaults": {
+                            "text/html": "old-browser.desktop",
+                            "application/pdf": "reader.desktop",
+                        },
+                        "keybindings": {},
+                    }
+                    self.saved = None
+
+                def load_preferences(self, _context):
+                    return self.preferences, True
+
+                def save_preferences(self, value, context):
+                    self.saved = (value, context)
+
+            context = UserContext(uid=1000, gid=1000, home=home)
+            store = Store()
+            with patch("n0ct_setup.xdg.resolve_user_context", return_value=context):
+                result = reconcile_xdg_defaults(target_uid=1000, store=store)
+
+            self.assertTrue(result["available"])
+            self.assertTrue(result["updated"])
+            self.assertEqual(store.saved[0]["xdg_defaults"]["text/html"], "browser.desktop")
+            self.assertIsNone(store.saved[0]["xdg_defaults"]["application/pdf"])
+            self.assertEqual(store.saved[1], context)
 
 
 class StoreTests(unittest.TestCase):
@@ -1593,6 +1669,7 @@ class StartupTests(unittest.TestCase):
         defaults = apply.call_args.args[0]
         self.assertEqual(defaults, {
             "text/html": "user-browser.desktop",
+            "application/pdf": None,
             "x-scheme-handler/https": "user-browser.desktop",
         })
         self.assertEqual(apply.call_args.args[1], context.home)
