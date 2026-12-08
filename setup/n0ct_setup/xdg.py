@@ -120,12 +120,19 @@ def reconcile_xdg_defaults(
             "XDG_DATA_HOME": str(context.home / ".local/share"),
         },
     )
-    updated = any(current.get(mime) != handler or mime not in current
-                  for mime, handler in actual.items())
+    updated = False
+    for mime, handler in actual.items():
+        # An absent user override is already "Use system default". Only
+        # convert a previously saved handler to an explicit clear when that
+        # saved handler has disappeared from mimeapps.list.
+        if handler is None and mime not in current:
+            continue
+        if current.get(mime) != handler or mime not in current:
+            current[mime] = handler
+            updated = True
+
     if updated:
-        # Replace only the MIME groups managed by the Apps page. Unknown
-        # associations stored by other N0ctOS components remain untouched.
-        current.update(actual)
+        # Replace only managed MIME groups; preserve unrelated preferences.
         preferences["xdg_defaults"] = current
         store.save_preferences(preferences, context)
     return {
