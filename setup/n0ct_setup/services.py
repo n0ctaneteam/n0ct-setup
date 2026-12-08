@@ -58,6 +58,9 @@ def _parse_properties(output: str) -> list[dict[str, str]]:
             continue
         key, separator, value = line.partition("=")
         if separator:
+            if key == "Id" and "Id" in current:
+                records.append(current)
+                current = {}
             current[key] = value
     if current:
         records.append(current)
