@@ -1433,6 +1433,137 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
             self.assertEqual(saved["installed"]["environments"], ["gaming-lutris"])
 
 
+class ApplicationInventoryReconciliationTests(unittest.TestCase):
+    def test_saved_browser_ownership_is_replaced_by_actual_package_inventory(self):
+        from n0ct_setup.inventory import reconcile_installed_application_components
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            store = ConfigStore(root / "system.json")
+            initial = empty_system_config()
+            initial["installed"]["applications"] = ["chromium", "firefox"]
+            store.save_system(initial)
+
+            patch_root = root / "patches"
+            patch_root.mkdir()
+            (patch_root / "chromium.add.yaml").write_text(
+                "packages:\\n  add:\\n    - chromium\\n", encoding="utf-8"
+            )
+            (patch_root / "firefox.add.yaml").write_text(
+                "packages:\\n  add:\\n    - firefox\\n", encoding="utf-8"
+            )
+            catalog = {
+                "domains": {
+                    "applications": {
+                        "options": {
+                            "chromium": {"patches": {"add": ["chromium.add.yaml"]}},
+                            "firefox": {"patches": {"add": ["firefox.add.yaml"]}},
+                        },
+                    },
+                },
+            }
+
+            runner = lambda command, **kwargs: SimpleNamespace(
+                returncode=0, stdout="chromium\\n", stderr=""
+            )
+            with patch("n0ct_setup.inventory.require_administrator_caller"):
+                result = reconcile_installed_application_components(
+                    store=store,
+                    catalog=catalog,
+                    runner=runner,
+                    patches_dir=patch_root,
+                )
+
+            saved, exists = store.load_system()
+            self.assertTrue(exists)
+            self.assertTrue(result["available"])
+            self.assertEqual(result["components"], ["chromium"])
+            self.assertEqual(result["added"], [])
+            self.assertEqual(result["removed"], ["firefox"])
+            self.assertEqual(saved["installed"]["applications"], ["chromium"])
+
+
+class SessionInventoryReconciliationTests(unittest.TestCase):
+    def test_removed_sessions_and_greeter_are_cleared_from_saved_state(self):
+        from n0ct_setup.inventory import reconcile_installed_session_components
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            system_root = root / "system"
+            display_manager = system_root / "etc/systemd/system/display-manager.service"
+            display_manager.parent.mkdir(parents=True)
+            display_manager.symlink_to("/usr/lib/systemd/system/sddm.service")
+
+            patch_root = root / "patches"
+            patch_root.mkdir()
+            patch_contents = {
+                "hyprland.add.yaml": "hyprland",
+                "gnome.add.yaml": "gnome-shell",
+                "gdm.add.yaml": "gdm",
+                "sddm.add.yaml": "sddm",
+            }
+            for filename, package in patch_contents.items():
+                (patch_root / filename).write_text(
+                    f"packages:\\n  add:\\n    - {package}\\n", encoding="utf-8"
+                )
+
+            catalog = {
+                "domains": {
+                    "window_managers": {
+                        "options": {
+                            "hyprland": {"patches": {"add": ["hyprland.add.yaml"]}},
+                        },
+                    },
+                    "desktop_environments": {
+                        "options": {
+                            "gnome": {"patches": {"add": ["gnome.add.yaml"]}},
+                        },
+                    },
+                    "greeters": {
+                        "options": {
+                            "gdm": {"patches": {"add": ["gdm.add.yaml"]}},
+                            "sddm": {"patches": {"add": ["sddm.add.yaml"]}},
+                        },
+                    },
+                },
+            }
+
+            store = ConfigStore(root / "system.json")
+            initial = empty_system_config()
+            initial["installed"]["window_managers"] = ["hyprland"]
+            initial["installed"]["desktop_environments"] = ["gnome"]
+            initial["installed"]["greeters"] = ["gdm"]
+            initial["settings"]["sessions"] = {"default_greeter": "gdm"}
+            store.save_system(initial)
+
+            runner = lambda command, **kwargs: SimpleNamespace(
+                returncode=0, stdout="sddm\\n", stderr=""
+            )
+            with patch("n0ct_setup.inventory.require_administrator_caller"):
+                result = reconcile_installed_session_components(
+                    store=store,
+                    catalog=catalog,
+                    runner=runner,
+                    system_root=system_root,
+                    patches_dir=patch_root,
+                )
+
+            saved, exists = store.load_system()
+            self.assertTrue(exists)
+            self.assertTrue(result["available"])
+            self.assertEqual(result["components"]["window_managers"], [])
+            self.assertEqual(result["components"]["desktop_environments"], [])
+            self.assertEqual(result["components"]["greeters"], ["sddm"])
+            self.assertEqual(result["removed"]["window_managers"], ["hyprland"])
+            self.assertEqual(result["removed"]["desktop_environments"], ["gnome"])
+            self.assertEqual(result["removed"]["greeters"], ["gdm"])
+            self.assertEqual(result["default_greeter"], "sddm")
+            self.assertEqual(saved["installed"]["window_managers"], [])
+            self.assertEqual(saved["installed"]["desktop_environments"], [])
+            self.assertEqual(saved["installed"]["greeters"], ["sddm"])
+            self.assertEqual(saved["settings"]["sessions"]["default_greeter"], "sddm")
+
+
 class SharedEnvironmentResolverTests(unittest.TestCase):
     @staticmethod
     def catalog():
