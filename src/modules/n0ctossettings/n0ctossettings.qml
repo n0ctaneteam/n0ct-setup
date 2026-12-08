@@ -2743,164 +2743,130 @@ N0ctUI.PageShell {
         title: config.selectedService.name || config.selectedService.unit || "Service details"
         standardButtons: Dialog.Close
 
-        contentItem: ColumnLayout {
-            spacing: 8
+        contentItem: ScrollView {
+            clip: true
+            contentWidth: availableWidth
 
-            Label {
-                Layout.fillWidth: true
-                visible: config.serviceDetailLoading
-                text: "Loading systemd properties, unit source and journal…"
-                color: page.mutedColor
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: (config.selectedService.error || "").length > 0
-                text: config.selectedService.error || ""
-                color: page.primaryColor
-                wrapMode: Text.WordWrap
-            }
+            ColumnLayout {
+                width: parent.width
+                spacing: 10
 
-            TabBar {
-                id: serviceDetailTabs
-                Layout.fillWidth: true
-                TabButton { text: "Overview" }
-                TabButton { text: "Dependencies" }
-                TabButton { text: "Unit file" }
-                TabButton { text: "Journal" }
-                TabButton { text: "All properties" }
-            }
-
-            StackLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                currentIndex: serviceDetailTabs.currentIndex
-
-                ScrollView {
-                    clip: true
-                    ColumnLayout {
-                        width: parent.width
-                        spacing: 8
-                        Label { text: "Unit"; color: page.mutedColor; font.pixelSize: 10 }
-                        Label {
-                            Layout.fillWidth: true
-                            text: config.selectedService.unit || "—"
-                            color: page.textColor
-                            font.pixelSize: 14
-                            font.weight: Font.DemiBold
-                            wrapMode: Text.WordWrap
-                        }
-                        Label { text: "Description"; color: page.mutedColor; font.pixelSize: 10 }
-                        Label {
-                            Layout.fillWidth: true
-                            text: config.selectedService.description || "—"
-                            color: page.textColor
-                            wrapMode: Text.WordWrap
-                        }
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: 2
-                            columnSpacing: 18
-                            rowSpacing: 8
-                            Label { text: "Load state"; color: page.mutedColor }
-                            Label { text: config.selectedService.load_state || "—"; color: page.textColor }
-                            Label { text: "Active state"; color: page.mutedColor }
-                            Label { text: (config.selectedService.active_state || "—") + " / " + (config.selectedService.sub_state || "—"); color: page.textColor }
-                            Label { text: "Unit file state"; color: page.mutedColor }
-                            Label { text: config.selectedService.unit_file_state || "—"; color: page.textColor }
-                            Label { text: "Main PID"; color: page.mutedColor }
-                            Label { text: config.selectedService.main_pid || "0"; color: page.textColor }
-                            Label { text: "User / Group"; color: page.mutedColor }
-                            Label {
-                                text: ((config.selectedService.properties || {}).User || "root")
-                                    + " / " + ((config.selectedService.properties || {}).Group || "root")
-                                color: page.textColor
-                            }
-                        }
-                        Label { text: "Unit source"; color: page.mutedColor; font.pixelSize: 10 }
-                        Label {
-                            Layout.fillWidth: true
-                            text: config.selectedService.fragment_path || "—"
-                            color: page.textColor
-                            wrapMode: Text.WrapAnywhere
-                        }
-                        Label { text: "Drop-ins"; color: page.mutedColor; font.pixelSize: 10 }
-                        Label {
-                            Layout.fillWidth: true
-                            text: config.selectedService.drop_in_paths || "None"
-                            color: page.textColor
-                            wrapMode: Text.WrapAnywhere
-                        }
-                        Label { text: "ExecStart"; color: page.mutedColor; font.pixelSize: 10 }
-                        Label {
-                            Layout.fillWidth: true
-                            text: ((config.selectedService.properties || {}).ExecStart) || "—"
-                            color: page.textColor
-                            wrapMode: Text.WrapAnywhere
-                        }
+                Label {
+                    Layout.fillWidth: true
+                    visible: config.serviceDetailLoading
+                    text: "Loading systemd properties, unit source and journal…"
+                    color: page.mutedColor
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: (config.selectedService.error || "").length > 0
+                    text: config.selectedService.error || ""
+                    color: page.primaryColor
+                    wrapMode: Text.WordWrap
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 18
+                    rowSpacing: 8
+                    Label { text: "Unit"; color: page.mutedColor }
+                    Label { text: config.selectedService.unit || "—"; color: page.textColor }
+                    Label { text: "Description"; color: page.mutedColor }
+                    Label {
+                        Layout.fillWidth: true
+                        text: config.selectedService.description || "—"
+                        color: page.textColor
+                        wrapMode: Text.WordWrap
+                    }
+                    Label { text: "Load state"; color: page.mutedColor }
+                    Label { text: config.selectedService.load_state || "—"; color: page.textColor }
+                    Label { text: "Active state"; color: page.mutedColor }
+                    Label {
+                        text: (config.selectedService.active_state || "—")
+                            + " / " + (config.selectedService.sub_state || "—")
+                        color: page.textColor
+                    }
+                    Label { text: "Unit file state"; color: page.mutedColor }
+                    Label { text: config.selectedService.unit_file_state || "—"; color: page.textColor }
+                    Label { text: "Main PID"; color: page.mutedColor }
+                    Label { text: config.selectedService.main_pid || "0"; color: page.textColor }
+                    Label { text: "User / Group"; color: page.mutedColor }
+                    Label {
+                        text: ((config.selectedService.properties || {}).User || "root")
+                            + " / " + ((config.selectedService.properties || {}).Group || "root")
+                        color: page.textColor
+                    }
+                    Label { text: "Unit source"; color: page.mutedColor }
+                    Label {
+                        Layout.fillWidth: true
+                        text: config.selectedService.fragment_path || "—"
+                        color: page.textColor
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    Label { text: "Drop-ins"; color: page.mutedColor }
+                    Label {
+                        Layout.fillWidth: true
+                        text: config.selectedService.drop_in_paths || "None"
+                        color: page.textColor
+                        wrapMode: Text.WrapAnywhere
                     }
                 }
 
-                ScrollView {
-                    clip: true
-                    TextArea {
-                        width: parent.width
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.Wrap
-                        text: {
-                            var p = config.selectedService.properties || {}
-                            var keys = ["After", "Before", "Wants", "Requires", "Requisite",
-                                "BindsTo", "PartOf", "ConsistsOf", "Conflicts", "ConflictedBy",
-                                "Triggers", "TriggeredBy", "PropagatesReloadTo",
-                                "ReloadPropagatedFrom", "JoinsNamespaceOf"]
-                            var lines = []
-                            for (var i = 0; i < keys.length; ++i)
-                                lines.push(keys[i] + ": " + (p[keys[i]] || "—"))
-                            return lines.join("\n")
-                        }
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    text: "Systemd properties"
+                    color: page.textColor
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                }
+                TextArea {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 220
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.NoWrap
+                    text: JSON.stringify(config.selectedService.properties || {}, null, 2)
                 }
 
-                ScrollView {
-                    clip: true
-                    TextArea {
-                        width: parent.width
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.NoWrap
-                        text: config.selectedService.unit_file || "The unit file content is unavailable."
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    text: "Unit file"
+                    color: page.textColor
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                }
+                TextArea {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 220
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.NoWrap
+                    text: config.selectedService.unit_file || "The unit file content is unavailable."
                 }
 
-                ScrollView {
-                    clip: true
-                    TextArea {
-                        width: parent.width
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.NoWrap
-                        text: config.selectedService.journal || "No journal entries were returned."
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    text: "Recent journal entries"
+                    color: page.textColor
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                }
+                TextArea {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 220
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.NoWrap
+                    text: config.selectedService.journal || "No journal entries were returned."
                 }
 
-                ScrollView {
-                    clip: true
-                    TextArea {
-                        width: parent.width
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.NoWrap
-                        text: JSON.stringify(config.selectedService.properties || {}, null, 2)
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    text: "System service controls are privileged. Changes take effect immediately and can affect boot or desktop availability."
+                    color: page.mutedColor
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
                 }
-            }
-
-            Label {
-                Layout.fillWidth: true
-                text: "System service controls are privileged. Changes take effect immediately and can affect boot or desktop availability."
-                color: page.mutedColor
-                font.pixelSize: 10
-                wrapMode: Text.WordWrap
             }
         }
     }
