@@ -147,7 +147,9 @@ jobs:
             printf '%s\n' 'Settings QML configures a nullable attached ScrollBar object.' >&2
             exit 1
           fi
-          test "$(grep -Fc 'ScrollBar.vertical: ScrollBar {' "$settings_qml")" -eq 7
+          # Seven main page ScrollViews have both scrollbars. Detail dialogs
+          # may add independent vertical-only panes for properties and logs.
+          test "$(grep -Fc 'ScrollBar.vertical: ScrollBar {' "$settings_qml")" -ge 7
           test "$(grep -Fc 'ScrollBar.horizontal: ScrollBar {' "$settings_qml")" -eq 7
 
           # The active install/modify profiles use the QWidget welcome module.
