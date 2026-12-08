@@ -363,7 +363,7 @@ N0ctOSSettingsViewStep::prettyStatus() const
         const QStringList after = m_mode == QStringLiteral("install") && m_environmentApplyRequested
             ? m_environmentQueuedSelections
             : m_selectedSelections.value(QStringLiteral("environments"));
-        appendSelectionDiff(tr("Environments"), before, after);
+        appendSelectionDiff(tr("Software"), before, after);
         if (m_mode == QStringLiteral("install") && m_environmentApplyRequested
             && m_queuedEnvironmentSettings != m_originalEnvironmentSettings)
         {
@@ -1365,7 +1365,7 @@ N0ctOSSettingsViewStep::loadBackendData()
         else if (m_pageId == QStringLiteral("environments"))
         {
             setStatus(statusWithNotice(
-                tr("Loaded %1 environment profiles. Select components and settings, then use Apply to reconcile the system.")
+                tr("Loaded %1 software collections. Select components and settings, then use Apply to reconcile the system.")
                     .arg(m_environmentProfileRows.size())), true);
         }
         else if (m_pageId == QStringLiteral("sessions"))
