@@ -244,7 +244,7 @@ N0ctOSSettingsViewStep::pageTitle() const
     if (m_pageId == QStringLiteral("accounts")) return tr("Accounts");
     if (m_pageId == QStringLiteral("drivers")) return tr("Drivers");
     if (m_pageId == QStringLiteral("updates")) return tr("Updates");
-    if (m_pageId == QStringLiteral("environments")) return tr("Environments");
+    if (m_pageId == QStringLiteral("environments")) return tr("Software");
     if (m_pageId == QStringLiteral("power")) return tr("Power");
     if (m_pageId == QStringLiteral("sessions")) return tr("Sessions");
     if (m_pageId == QStringLiteral("swap")) return tr("Memory & Swap");
@@ -257,7 +257,7 @@ N0ctOSSettingsViewStep::pageSubtitle() const
     if (m_pageId == QStringLiteral("accounts")) return tr("Create, update and manage local user accounts.");
     if (m_pageId == QStringLiteral("drivers")) return tr("Inspect hardware, select CPU and GPU drivers, and review driver updates.");
     if (m_pageId == QStringLiteral("updates")) return tr("Choose a reviewed automatic update policy for this system.");
-    if (m_pageId == QStringLiteral("environments")) return tr("Build gaming and development environments from individually selected components.");
+    if (m_pageId == QStringLiteral("environments")) return tr("Browse software collections and select individual apps, runtimes, tools and game components.");
     if (m_pageId == QStringLiteral("power")) return tr("Choose a power profile and configure battery-aware behaviour.");
     if (m_pageId == QStringLiteral("sessions")) return tr("Manage desktop sessions, login greeters and the default session.");
     if (m_pageId == QStringLiteral("swap")) return tr("Configure ZRAM and swap behaviour for this system.");
