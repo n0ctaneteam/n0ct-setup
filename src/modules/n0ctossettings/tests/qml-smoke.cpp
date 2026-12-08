@@ -32,6 +32,13 @@ main( int argc, char** argv )
     set( "statusMessage", QString() );
     set( "errorMessage", QString() );
     set( "defaultGreeter", QString() );
+    set( "services", emptyList );
+    set( "selectedService", QVariantMap{
+        { QStringLiteral( "unit" ), QString() },
+        { QStringLiteral( "properties" ), emptyMap }
+    } );
+    set( "serviceDetailLoading", false );
+    set( "serviceActionRunning", false );
     set( "applying", false );
     set( "ready", true );
     set( "environmentPendingCount", 0 );
