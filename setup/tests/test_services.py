@@ -3,6 +3,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
+from n0ct_setup.cli import build_parser
 from n0ct_setup.services import (
     _parse_properties,
     _validate_unit,
@@ -63,6 +64,15 @@ class SystemdServiceTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             service_action("sshd.service", "disable")
         systemctl.assert_not_called()
+
+    def test_cli_exposes_services_list_show_and_action_commands(self):
+        parser = build_parser()
+        listed = parser.parse_args(["services", "list", "--json"])
+        shown = parser.parse_args(["services", "show", "sshd.service", "--json"])
+        changed = parser.parse_args(["services", "action", "sshd.service", "disable", "--json"])
+        self.assertEqual(listed.services_command, "list")
+        self.assertEqual(shown.unit, "sshd.service")
+        self.assertEqual(changed.action, "disable")
 
     def test_unknown_actions_are_rejected(self):
         with patch("n0ct_setup.services.os.geteuid", return_value=0):
