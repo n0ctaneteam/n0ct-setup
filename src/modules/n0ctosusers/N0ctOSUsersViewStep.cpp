@@ -1864,17 +1864,6 @@ N0ctOSUsersViewStep::setBrowserSelected(const QString& applicationId, bool selec
 }
 
 void
-N0ctOSUsersViewStep::setRelevantOptionsOnly(bool enabled)
-{
-    if (m_relevantOptionsOnly == enabled)
-    {
-        return;
-    }
-    m_relevantOptionsOnly = enabled;
-    emit preferenceRowsChanged();
-}
-
-void
 N0ctOSUsersViewStep::rebuildPreferenceRows()
 {
     m_preferenceRows.clear();
