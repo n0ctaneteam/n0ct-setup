@@ -68,6 +68,9 @@ N0ctUI.PageShell {
     property string advancedTab: "services"
     property string serviceSearchText: ""
     property string softwareSearchText: ""
+    property string pendingServiceUnit: ""
+    property string pendingServiceAction: ""
+    property int serviceDetailTabIndex: 0
     // Keep independent card expansion state across backend model refreshes.
     property var expandedEnvironmentProfileIds: []
 
@@ -175,6 +178,31 @@ N0ctUI.PageShell {
                 result.push(service)
         }
         return result
+    }
+
+    function serviceUnitIsEnabled(service) {
+        var state = String(service.unit_file_state || "").toLowerCase()
+        return ["enabled", "enabled-runtime", "linked", "linked-runtime"].indexOf(state) >= 0
+    }
+
+    function serviceCanToggle(service) {
+        var state = String(service.unit_file_state || "").toLowerCase()
+        return ["enabled", "enabled-runtime", "linked", "linked-runtime",
+                "disabled", "disabled-runtime"].indexOf(state) >= 0
+    }
+
+    function requestServiceAction(unit, action) {
+        pendingServiceUnit = unit
+        pendingServiceAction = action
+        serviceActionConfirm.open()
+    }
+
+    function confirmServiceAction() {
+        if (!pendingServiceUnit || !pendingServiceAction)
+            return
+        config.applyServiceAction(pendingServiceUnit, pendingServiceAction)
+        pendingServiceAction = ""
+        pendingServiceUnit = ""
     }
 
     function zramAlgorithmOptions() {
@@ -302,7 +330,7 @@ N0ctUI.PageShell {
                         model: page.visibleServices()
                         delegate: Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 118
+                            Layout.preferredHeight: 148
                             radius: 12
                             color: "#171B2B"
                             border.width: 1
@@ -355,12 +383,34 @@ N0ctUI.PageShell {
                                     elide: Text.ElideRight
                                 }
 
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.fragment_path || "No on-disk unit file (generated or transient)"
+                                    color: page.mutedColor
+                                    font.pixelSize: 9
+                                    elide: Text.ElideMiddle
+                                }
+
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    spacing: 6
                                     Item { Layout.fillWidth: true }
                                     Button {
+                                        visible: page.serviceCanToggle(modelData)
+                                        text: page.serviceUnitIsEnabled(modelData) ? "Disable" : "Enable"
+                                        enabled: !config.serviceActionRunning
+                                        onClicked: page.requestServiceAction(
+                                            modelData.unit,
+                                            page.serviceUnitIsEnabled(modelData) ? "disable" : "enable")
+                                    }
+                                    Button {
                                         text: "Details"
-                                        onClicked: config.inspectService(modelData.unit)
+                                        enabled: !config.serviceActionRunning
+                                        onClicked: {
+                                            config.inspectService(modelData.unit)
+                                            page.serviceDetailTabIndex = 0
+                                            serviceDetailsDialog.open()
+                                        }
                                     }
                                 }
                             }
@@ -2643,6 +2693,251 @@ N0ctUI.PageShell {
                 }
             }
 
+        }
+    }
+
+    Dialog {
+        id: serviceDetailsDialog
+        modal: true
+        focus: true
+        title: config.selectedService.unit || "Service details"
+        width: Math.min(page.width - 28, 940)
+        height: Math.min(page.height - 36, 760)
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Close
+        padding: 14
+        background: Rectangle {
+            radius: 14
+            color: "#171B2B"
+            border.width: 1
+            border.color: page.borderColor
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    text: config.selectedService.name || config.selectedService.description || "System service"
+                    color: page.textColor
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+                Label {
+                    text: (config.selectedService.active_state || "unknown").toUpperCase()
+                    color: config.selectedService.is_failed ? page.primaryColor
+                        : (config.selectedService.is_running ? page.accentColor : page.mutedColor)
+                    font.pixelSize: 9
+                    font.weight: Font.Bold
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: config.serviceDetailLoading
+                text: "Reading unit properties, unit file and recent journal entries…"
+                color: page.mutedColor
+                font.pixelSize: 11
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: !!config.selectedService.error
+                text: config.selectedService.error || ""
+                color: page.primaryColor
+                wrapMode: Text.WordWrap
+            }
+
+            TabBar {
+                id: serviceDetailsTabs
+                Layout.fillWidth: true
+                currentIndex: page.serviceDetailTabIndex
+                onCurrentIndexChanged: page.serviceDetailTabIndex = currentIndex
+                TabButton { text: "Overview" }
+                TabButton { text: "Properties" }
+                TabButton { text: "Unit file" }
+                TabButton { text: "Journal" }
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: serviceDetailsTabs.currentIndex
+
+                ScrollView {
+                    clip: true
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 10
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: config.selectedService.description || "No unit description was provided."
+                            color: page.textColor
+                            wrapMode: Text.WordWrap
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 12
+                            rowSpacing: 7
+                            Label { text: "Unit"; color: page.mutedColor }
+                            Label { Layout.fillWidth: true; text: config.selectedService.unit || "—"; color: page.textColor; elide: Text.ElideMiddle }
+                            Label { text: "Load state"; color: page.mutedColor }
+                            Label { Layout.fillWidth: true; text: config.selectedService.load_state || "—"; color: page.textColor }
+                            Label { text: "Active state"; color: page.mutedColor }
+                            Label { Layout.fillWidth: true; text: (config.selectedService.active_state || "—") + " / " + (config.selectedService.sub_state || "—"); color: page.textColor }
+                            Label { text: "Unit file state"; color: page.mutedColor }
+                            Label { Layout.fillWidth: true; text: config.selectedService.unit_file_state || "—"; color: page.textColor }
+                            Label { text: "Fragment path"; color: page.mutedColor }
+                            Label { Layout.fillWidth: true; text: config.selectedService.fragment_path || "—"; color: page.textColor; wrapMode: Text.WrapAnywhere }
+                            Label { text: "Drop-ins"; color: page.mutedColor }
+                            Label { Layout.fillWidth: true; text: config.selectedService.drop_in_paths || "—"; color: page.textColor; wrapMode: Text.WrapAnywhere }
+                            Label { text: "Main PID"; color: page.mutedColor }
+                            Label { Layout.fillWidth: true; text: config.selectedService.main_pid || "0"; color: page.textColor }
+                            Label { text: "Result"; color: page.mutedColor }
+                            Label { Layout.fillWidth: true; text: config.selectedService.result || "—"; color: page.textColor }
+                        }
+                    }
+                }
+
+                ScrollView {
+                    clip: true
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 5
+                        Repeater {
+                            model: Object.keys(config.selectedService.properties || {}).sort()
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: propertyRow.implicitHeight + 12
+                                radius: 7
+                                color: "#1D2233"
+                                border.width: 1
+                                border.color: "#30364B"
+                                RowLayout {
+                                    id: propertyRow
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 8
+                                    Label {
+                                        Layout.preferredWidth: 180
+                                        text: modelData
+                                        color: page.accentColor
+                                        font.pixelSize: 10
+                                        elide: Text.ElideRight
+                                    }
+                                    TextField {
+                                        Layout.fillWidth: true
+                                        text: String((config.selectedService.properties || {})[modelData] || "")
+                                        readOnly: true
+                                        selectByMouse: true
+                                        font.pixelSize: 10
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ScrollView {
+                    clip: true
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    TextArea {
+                        width: parent.width
+                        text: config.selectedService.unit_file || "Unit file contents are unavailable."
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.NoWrap
+                        font.family: "monospace"
+                        font.pixelSize: 10
+                        color: page.textColor
+                    }
+                }
+
+                ScrollView {
+                    clip: true
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    TextArea {
+                        width: parent.width
+                        text: config.selectedService.journal || "No journal output is available."
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                        font.family: "monospace"
+                        font.pixelSize: 10
+                        color: page.textColor
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Button {
+                    visible: page.serviceCanToggle(config.selectedService)
+                    text: page.serviceUnitIsEnabled(config.selectedService) ? "Disable" : "Enable"
+                    enabled: !config.serviceActionRunning && !config.serviceDetailLoading
+                    onClicked: page.requestServiceAction(
+                        config.selectedService.unit,
+                        page.serviceUnitIsEnabled(config.selectedService) ? "disable" : "enable")
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: config.selectedService.active_state === "active" ? "Stop" : "Start"
+                    enabled: !config.serviceActionRunning && !config.serviceDetailLoading
+                        && config.selectedService.load_state === "loaded"
+                    onClicked: page.requestServiceAction(
+                        config.selectedService.unit,
+                        config.selectedService.active_state === "active" ? "stop" : "start")
+                }
+                Button {
+                    text: "Restart"
+                    visible: config.selectedService.active_state === "active"
+                    enabled: !config.serviceActionRunning && !config.serviceDetailLoading
+                    onClicked: page.requestServiceAction(config.selectedService.unit, "restart")
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: serviceActionConfirm
+        modal: true
+        title: "Confirm service action"
+        width: Math.min(page.width - 44, 480)
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Yes | Dialog.Cancel
+        background: Rectangle {
+            radius: 12
+            color: "#171B2B"
+            border.width: 1
+            border.color: page.borderColor
+        }
+        contentItem: Label {
+            width: parent ? parent.width : 420
+            text: page.pendingServiceAction === "disable"
+                ? "Disable " + page.pendingServiceUnit + " so it no longer starts automatically? This does not stop a currently running service."
+                : (page.pendingServiceAction === "enable"
+                    ? "Enable " + page.pendingServiceUnit + " so it starts automatically at boot?"
+                    : (page.pendingServiceAction.length > 0
+                        ? page.pendingServiceAction.charAt(0).toUpperCase()
+                            + page.pendingServiceAction.slice(1) + " " + page.pendingServiceUnit + "?"
+                        : "Confirm this service action?"))
+            color: page.textColor
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: page.confirmServiceAction()
+        onRejected: {
+            page.pendingServiceAction = ""
+            page.pendingServiceUnit = ""
         }
     }
 
