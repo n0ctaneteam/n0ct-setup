@@ -65,6 +65,8 @@ N0ctUI.PageShell {
     }
 
     property string environmentCategory: "all"
+    property string advancedTab: "services"
+    property string serviceSearchText: ""
     property string softwareSearchText: ""
     // Keep independent card expansion state across backend model refreshes.
     property var expandedEnvironmentProfileIds: []
@@ -157,6 +159,24 @@ N0ctUI.PageShell {
     }
 
 
+    function visibleServices() {
+        var source = config.services || []
+        var query = serviceSearchText.trim().toLocaleLowerCase()
+        if (!query)
+            return source
+        var result = []
+        for (var i = 0; i < source.length; ++i) {
+            var service = source[i]
+            var searchText = [
+                service.unit, service.name, service.description, service.unit_file_state,
+                service.active_state, service.sub_state, service.fragment_path
+            ].join(" ").toLocaleLowerCase()
+            if (searchText.indexOf(query) >= 0)
+                result.push(service)
+        }
+        return result
+    }
+
     function zramAlgorithmOptions() {
         var result = ["auto"]
         var supported = config.zramInventory.supported_algorithms || []
@@ -218,8 +238,150 @@ N0ctUI.PageShell {
             width: advancedScroll.availableWidth
             spacing: 14
 
+            TabBar {
+                id: advancedTabs
+                Layout.fillWidth: true
+                currentIndex: 0
+                onCurrentIndexChanged: {
+                    if (currentIndex === 0) page.advancedTab = "services"
+                    else if (currentIndex === 1) page.advancedTab = "kernels"
+                    else if (currentIndex === 2) page.advancedTab = "security"
+                    else page.advancedTab = "other"
+                }
+                TabButton { text: "Services" }
+                TabButton { text: "Kernels" }
+                TabButton { text: "Security" }
+                TabButton { text: "Other" }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: page.advancedTab === "services"
+                spacing: 10
+
+                TextField {
+                    Layout.fillWidth: true
+                    placeholderText: "Search services by name, unit or state…"
+                    text: page.serviceSearchText
+                    onTextChanged: page.serviceSearchText = text
+                    selectByMouse: true
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: config.mode !== "modify"
+                    text: "Service management is available after N0ctOS is installed and booted. The installer session's services are left untouched."
+                    color: page.mutedColor
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: config.mode === "modify"
+                    Label {
+                        Layout.fillWidth: true
+                        text: (config.services || []).length + " service units"
+                        color: page.mutedColor
+                        font.pixelSize: 11
+                    }
+                    Button {
+                        text: "Refresh"
+                        enabled: !config.serviceActionRunning
+                        onClicked: config.loadServices()
+                    }
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    visible: config.mode === "modify"
+                    columns: Math.max(1, Math.floor(advancedScroll.availableWidth / 360))
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Repeater {
+                        model: page.visibleServices()
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 118
+                            radius: 12
+                            color: "#171B2B"
+                            border.width: 1
+                            border.color: modelData.is_failed ? page.primaryColor : page.borderColor
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 11
+                                spacing: 7
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: modelData.name
+                                            color: page.textColor
+                                            font.pixelSize: 13
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: modelData.unit
+                                            color: page.mutedColor
+                                            font.pixelSize: 10
+                                            elide: Text.ElideMiddle
+                                        }
+                                    }
+                                    Label {
+                                        text: modelData.is_failed ? "FAILED"
+                                            : (modelData.is_running ? "RUNNING" : (modelData.active_state || "UNKNOWN").toUpperCase())
+                                        color: modelData.is_failed ? page.primaryColor
+                                            : (modelData.is_running ? page.accentColor : page.mutedColor)
+                                        font.pixelSize: 9
+                                        font.weight: Font.Bold
+                                    }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: (modelData.unit_file_state || "unknown").toUpperCase()
+                                        + "  ·  " + (modelData.sub_state || "unknown")
+                                        + (Number(modelData.main_pid || 0) > 0 ? "  ·  PID " + modelData.main_pid : "")
+                                    color: page.mutedColor
+                                    font.pixelSize: 9
+                                    elide: Text.ElideRight
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Item { Layout.fillWidth: true }
+                                    Button {
+                                        text: "Details"
+                                        onClicked: config.inspectService(modelData.unit)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: config.mode === "modify" && page.visibleServices().length === 0
+                    text: (config.services || []).length === 0
+                        ? "No service units were returned by systemd."
+                        : "No services match this search."
+                    color: page.mutedColor
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
+
             Rectangle {
                 Layout.fillWidth: true
+                visible: page.advancedTab === "kernels"
                 implicitHeight: kernelLayout.implicitHeight + 32
                 radius: 14
                 color: page.surfaceColor
@@ -344,6 +506,10 @@ N0ctUI.PageShell {
                 delegate: Rectangle {
                     property var domainInfo: modelData
                     visible: domainInfo.advanced
+                        && ((page.advancedTab === "security" && domainInfo.id === "security")
+                            || (page.advancedTab === "other"
+                                && domainInfo.id !== "security"
+                                && domainInfo.id !== "services"))
                     Layout.fillWidth: true
                     implicitHeight: domainLayout.implicitHeight + 32
                     radius: 14
