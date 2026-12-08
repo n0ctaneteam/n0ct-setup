@@ -26,6 +26,7 @@ from .inventory import (
     reconcile_installed_session_components,
 )
 from .power import apply_power_settings, detect_power
+from .services import list_services, service_action, show_service
 from .zram import detect_zram
 from .xdg import reconcile_xdg_defaults
 from .paths import SCHEMA_DIR
@@ -170,6 +171,18 @@ def build_parser() -> argparse.ArgumentParser:
     power = commands.add_parser("power", help="apply or restore N0ctOS power settings")
     power_commands = power.add_subparsers(dest="power_command", required=True)
     power_commands.add_parser("restore", help="restore saved system CPU and battery settings")
+
+    services = commands.add_parser("services", help="inspect and manage systemd services")
+    service_commands = services.add_subparsers(dest="services_command", required=True)
+    service_list = service_commands.add_parser("list", help="list installed services and runtime states")
+    service_list.add_argument("--json", action="store_true", required=True)
+    service_show = service_commands.add_parser("show", help="inspect a service in detail")
+    service_show.add_argument("unit")
+    service_show.add_argument("--json", action="store_true", required=True)
+    service_control = service_commands.add_parser("action", help="perform an explicit service action")
+    service_control.add_argument("unit")
+    service_control.add_argument("action", choices=("enable", "disable", "start", "stop", "restart"))
+    service_control.add_argument("--json", action="store_true", required=True)
 
     commands.add_parser("configure", help="show CLI configuration capabilities")
     return parser
@@ -340,6 +353,16 @@ def main(argv: list[str] | None = None) -> int:
             )
             _emit(result, True)
             return 0
+        if args.command == "services":
+            if args.services_command == "list":
+                _emit(list_services(), True)
+                return 0
+            if args.services_command == "show":
+                _emit(show_service(args.unit), True)
+                return 0
+            if args.services_command == "action":
+                _emit(service_action(args.unit, args.action), True)
+                return 0
         if args.command == "driver":
             if args.driver_command == "set":
                 _emit(
