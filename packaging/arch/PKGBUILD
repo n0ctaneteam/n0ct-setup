@@ -73,6 +73,11 @@ check() {
 package() {
     DESTDIR="$pkgdir" cmake --install "$srcdir/n0ct-setup/build"
 
+    # Install the privilege-routing launcher referenced by n0ct-setup.desktop.
+    # The actual GUI binary stays under /usr/lib/n0ct-setup for the Polkit rule.
+    install -Dm755 "$srcdir/n0ct-setup/packaging/arch/n0ct-setup-ui" \
+        "$pkgdir/usr/bin/n0ct-setup-ui"
+
     # The setup catalogue references these reviewed add/remove patch files.
     # Install them into the shared N0ctOS patch tree consumed by n0ct-patch.
     install -d "$pkgdir/usr/share/N0ctOS/patches/applications"
