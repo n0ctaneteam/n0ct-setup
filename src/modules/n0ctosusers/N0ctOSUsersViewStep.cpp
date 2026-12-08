@@ -1765,44 +1765,10 @@ N0ctOSUsersViewStep::scanAvailableApplications()
 QVariantList
 N0ctOSUsersViewStep::applicationsForPreference(const QString& preferenceId) const
 {
-    QStringList acceptedTypes;
-    for (const MimeChoice& choice : MIME_CHOICES)
-    {
-        if (preferenceId == QString::fromLatin1(choice.id))
-        {
-            acceptedTypes = QString::fromLatin1(choice.types).split(QLatin1Char(';'), Qt::SkipEmptyParts);
-            break;
-        }
-    }
-    if (acceptedTypes.isEmpty())
-    {
-        return {};
-    }
-
-    QVariantList result;
-    for (const QVariant& item : m_availableApplications)
-    {
-        const QVariantMap application = item.toMap();
-        const QString desktopId = application.value(QStringLiteral("desktopId")).toString();
-        if (desktopId.isEmpty() || !m_relevantOptionsOnly)
-        {
-            result.append(item);
-            continue;
-        }
-
-        const QStringList supported = m_applicationMimeTypes.value(
-            desktopId, application.value(QStringLiteral("mimeTypes")).toStringList());
-        const QStringList groupTypes = acceptedTypes;
-        const QString selectedDesktop = m_currentDefaults.value(groupTypes.value(0)).toString();
-        const bool relevant = desktopId == selectedDesktop || std::any_of(
-            acceptedTypes.cbegin(), acceptedTypes.cend(),
-            [&supported](const QString& mime) { return supported.contains(mime); });
-        if (relevant)
-        {
-            result.append(item);
-        }
-    }
-    return result;
+    Q_UNUSED(preferenceId)
+    // Defaults must expose the full installed desktop-entry catalogue. The MIME
+    // registry may be incomplete or third-party apps may register handlers late.
+    return m_availableApplications;
 }
 
 QVariantList
