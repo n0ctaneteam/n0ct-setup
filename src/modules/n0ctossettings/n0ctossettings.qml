@@ -2701,8 +2701,8 @@ N0ctUI.PageShell {
         modal: true
         focus: true
         title: config.selectedService.unit || "Service details"
-        width: Math.min(page.width - 28, 940)
-        height: Math.min(page.height - 36, 760)
+        width: Math.max(320, Math.min(page.width - 28, 940))
+        height: Math.max(240, Math.min(page.height - 36, 760))
         anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.Close
         padding: 14
@@ -2912,7 +2912,7 @@ N0ctUI.PageShell {
         id: serviceActionConfirm
         modal: true
         title: "Confirm service action"
-        width: Math.min(page.width - 44, 480)
+        width: Math.max(320, Math.min(page.width - 44, 480))
         anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.Yes | Dialog.Cancel
         background: Rectangle {
