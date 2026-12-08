@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from typing import Any
 
-_SERVICE_NAME = re.compile(r"^[A-Za-z0-9_.:@-]+\.service$")
+_SERVICE_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:@-]*\.service$")
 _ACTIONS = frozenset({"enable", "disable", "start", "stop", "restart"})
 _LIST_TIMEOUT = 45
 _ACTION_TIMEOUT = 90
@@ -84,7 +84,7 @@ def _service_row(properties: dict[str, str], file_state: str = "unknown") -> dic
         "drop_in_paths": properties.get("DropInPaths", ""),
         "main_pid": properties.get("MainPID", "0"),
         "result": properties.get("Result", ""),
-        "is_running": active == "active",
+        "is_running": active == "active" and sub not in {"exited", "dead"},
         "is_failed": active == "failed",
         "is_template": "@" in unit and unit.endswith("@.service"),
     }
