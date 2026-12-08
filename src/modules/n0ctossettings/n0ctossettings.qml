@@ -1457,7 +1457,7 @@ N0ctUI.PageShell {
             Label {
                 Layout.fillWidth: true
                 visible: page.visibleEnvironmentProfiles().length === 0
-                text: "No profiles are published in this category yet."
+                text: "No software collections match this category or search."
                 color: page.mutedColor
                 font.pixelSize: 12
                 horizontalAlignment: Text.AlignHCenter
