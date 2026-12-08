@@ -65,20 +65,79 @@ N0ctUI.PageShell {
     }
 
     property string environmentCategory: "all"
+    property string softwareSearchText: ""
     // Keep independent card expansion state across backend model refreshes.
     property var expandedEnvironmentProfileIds: []
 
+    function softwareMatchesCategory(profile) {
+        var id = String(profile.id || "")
+        if (environmentCategory === "all") return true
+        if (environmentCategory === "gaming") return id === "gaming.core"
+        if (environmentCategory === "minecraft") return id === "gaming.minecraft"
+        if (environmentCategory === "development") return id === "development.core"
+        if (environmentCategory === "languages")
+            return id.indexOf("development.") === 0 && id !== "development.core"
+        return profile.category === "professional" || profile.category === "other"
+    }
+
+    function softwareItemMatches(item, query) {
+        var haystack = (item.label + " " + item.description + " "
+            + (item.warning || "") + " " + item.id).toLocaleLowerCase()
+        return haystack.indexOf(query) >= 0
+    }
+
     function visibleEnvironmentProfiles() {
         var profiles = config.environmentProfiles || []
-        if (environmentCategory === "all")
-            return profiles
-        var filtered = []
+        var query = softwareSearchText.trim().toLocaleLowerCase()
+        var result = []
         for (var i = 0; i < profiles.length; ++i) {
-            if (profiles[i].category === environmentCategory)
-                filtered.push(profiles[i])
+            var profile = profiles[i]
+            if (!softwareMatchesCategory(profile))
+                continue
+            if (!query) {
+                result.push(profile)
+                continue
+            }
+            var profileText = (profile.id + " " + profile.label + " " + profile.description)
+                .toLocaleLowerCase()
+            var matches = profileText.indexOf(query) >= 0
+            var groups = profile.groups || []
+            for (var g = 0; !matches && g < groups.length; ++g) {
+                var group = groups[g]
+                if (String(group.label || "").toLocaleLowerCase().indexOf(query) >= 0) {
+                    matches = true
+                    break
+                }
+                var items = group.items || []
+                for (var c = 0; c < items.length; ++c) {
+                    if (softwareItemMatches(items[c], query)) {
+                        matches = true
+                        break
+                    }
+                }
+            }
+            if (matches)
+                result.push(profile)
         }
-        return filtered
+        return result
     }
+
+    function visibleSoftwareItems(items, profileInfo, groupInfo) {
+        var query = softwareSearchText.trim().toLocaleLowerCase()
+        if (!query)
+            return items
+        var profileText = (profileInfo.label + " " + profileInfo.description).toLocaleLowerCase()
+        var groupText = String(groupInfo.label || "").toLocaleLowerCase()
+        if (profileText.indexOf(query) >= 0 || groupText.indexOf(query) >= 0)
+            return items
+        var result = []
+        for (var i = 0; i < items.length; ++i) {
+            if (softwareItemMatches(items[i], query))
+                result.push(items[i])
+        }
+        return result
+    }
+
 
     function environmentCategoryLabel(category) {
         if (category === "gaming") return "Gaming"
@@ -706,104 +765,32 @@ N0ctUI.PageShell {
             spacing: 14
 
 
+            TextField {
+                Layout.fillWidth: true
+                placeholderText: "Search software, runtimes, tools and components…"
+                text: page.softwareSearchText
+                onTextChanged: page.softwareSearchText = text
+                selectByMouse: true
+            }
+
             TabBar {
                 id: environmentTabs
                 Layout.fillWidth: true
                 currentIndex: 0
                 onCurrentIndexChanged: {
-                    if (currentIndex === 0)
-                        page.environmentCategory = "all"
-                    else if (currentIndex === 1)
-                        page.environmentCategory = "gaming"
-                    else if (currentIndex === 2)
-                        page.environmentCategory = "development"
-                    else
-                        page.environmentCategory = "professional"
+                    if (currentIndex === 0) page.environmentCategory = "all"
+                    else if (currentIndex === 1) page.environmentCategory = "gaming"
+                    else if (currentIndex === 2) page.environmentCategory = "minecraft"
+                    else if (currentIndex === 3) page.environmentCategory = "development"
+                    else if (currentIndex === 4) page.environmentCategory = "languages"
+                    else page.environmentCategory = "other"
                 }
-
-                TabButton {
-                    id: allEnvironmentTab
-                    text: "All"
-                    contentItem: RowLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            text: allEnvironmentTab.text
-                            color: allEnvironmentTab.checked ? page.textColor : page.mutedColor
-                            horizontalAlignment: Text.AlignHCenter
-                            font.weight: allEnvironmentTab.checked ? Font.DemiBold : Font.Normal
-                        }
-                        Label {
-                            visible: page.environmentCategoryHasPending("all")
-                            text: "⚠"
-                            color: page.primaryColor
-                            font.pixelSize: 12
-                        }
-                    }
-                }
-
-                TabButton {
-                    id: gamingEnvironmentTab
-                    text: "Gaming"
-                    contentItem: RowLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            text: gamingEnvironmentTab.text
-                            color: gamingEnvironmentTab.checked ? page.textColor : page.mutedColor
-                            horizontalAlignment: Text.AlignHCenter
-                            font.weight: gamingEnvironmentTab.checked ? Font.DemiBold : Font.Normal
-                        }
-                        Label {
-                            visible: page.environmentCategoryHasPending("gaming")
-                            text: "⚠"
-                            color: page.primaryColor
-                            font.pixelSize: 12
-                        }
-                    }
-                }
-
-                TabButton {
-                    id: developmentEnvironmentTab
-                    text: "Development"
-                    contentItem: RowLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            text: developmentEnvironmentTab.text
-                            color: developmentEnvironmentTab.checked ? page.textColor : page.mutedColor
-                            horizontalAlignment: Text.AlignHCenter
-                            font.weight: developmentEnvironmentTab.checked ? Font.DemiBold : Font.Normal
-                        }
-                        Label {
-                            visible: page.environmentCategoryHasPending("development")
-                            text: "⚠"
-                            color: page.primaryColor
-                            font.pixelSize: 12
-                        }
-                    }
-                }
-
-                TabButton {
-                    id: professionalEnvironmentTab
-                    text: "Professional"
-                    contentItem: RowLayout {
-                        spacing: 5
-                        Label {
-                            Layout.fillWidth: true
-                            text: professionalEnvironmentTab.text
-                            color: professionalEnvironmentTab.checked ? page.textColor : page.mutedColor
-                            horizontalAlignment: Text.AlignHCenter
-                            font.weight: professionalEnvironmentTab.checked ? Font.DemiBold : Font.Normal
-                        }
-                        Label {
-                            visible: page.environmentCategoryHasPending("professional")
-                            text: "⚠"
-                            color: page.primaryColor
-                            font.pixelSize: 12
-                        }
-                    }
-                }
+                TabButton { text: "All" }
+                TabButton { text: "Gaming" }
+                TabButton { text: "Minecraft" }
+                TabButton { text: "Development" }
+                TabButton { text: "Languages" }
+                TabButton { text: "Other" }
             }
 
             Repeater {
@@ -1028,7 +1015,7 @@ N0ctUI.PageShell {
                                     }
 
                                     Repeater {
-                                        model: groupInfo.items
+                                        model: page.visibleSoftwareItems(groupInfo.items, profileInfo, groupInfo)
 
                                         delegate: ColumnLayout {
                                             property var componentInfo: modelData
