@@ -331,7 +331,6 @@ N0ctUI.PageShell {
                                         ToolButton {
                                             Layout.fillWidth: true
                                             text: modelData.name
-                                            horizontalPadding: 0
                                             contentItem: Label {
                                                 text: modelData.name
                                                 color: page.textColor
