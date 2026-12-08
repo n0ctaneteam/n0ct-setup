@@ -28,6 +28,10 @@ class PLUGINDLLEXPORT N0ctOSSettingsViewStep : public Calamares::QmlViewStep
     Q_OBJECT
 
     Q_PROPERTY(QVariantList domains READ domains NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList services READ services NOTIFY servicesChanged)
+    Q_PROPERTY(QVariantMap selectedService READ selectedService NOTIFY servicesChanged)
+    Q_PROPERTY(bool serviceDetailLoading READ serviceDetailLoading NOTIFY servicesChanged)
+    Q_PROPERTY(bool serviceActionRunning READ serviceActionRunning NOTIFY statusChanged)
     Q_PROPERTY(QVariantList environmentProfiles READ environmentProfiles NOTIFY settingsChanged)
     Q_PROPERTY(int environmentPendingCount READ environmentPendingCount NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList availableGreeters READ availableGreeters NOTIFY settingsChanged)
@@ -77,6 +81,10 @@ public:
     void setConfigurationMap(const QVariantMap& configurationMap) override;
 
     QVariantList domains() const;
+    QVariantList services() const { return m_services; }
+    QVariantMap selectedService() const { return m_selectedService; }
+    bool serviceDetailLoading() const { return m_serviceDetailLoading; }
+    bool serviceActionRunning() const { return m_serviceActionRunning; }
     QVariantList environmentProfiles() const;
     int environmentPendingCount() const;
     QVariantList availableGreeters() const;
@@ -111,6 +119,9 @@ public:
     bool ready() const { return m_ready; }
 
     Q_INVOKABLE bool optionSelected(const QString& domain, const QString& option) const;
+    Q_INVOKABLE void loadServices();
+    Q_INVOKABLE void inspectService(const QString& unit);
+    Q_INVOKABLE bool applyServiceAction(const QString& unit, const QString& action);
     Q_INVOKABLE void setEnvironmentComponentSelected(
         const QString& profileId, const QString& componentId, bool selected);
     Q_INVOKABLE void setEnvironmentSetting(
@@ -149,6 +160,7 @@ protected:
 Q_SIGNALS:
     void pageChanged();
     void settingsChanged();
+    void servicesChanged();
     void inventoryChanged();
     void statusChanged();
     void pendingApplyFinished(bool success, const QString& message);
@@ -185,6 +197,10 @@ private:
     QString m_statusMessage;
     QString m_errorMessage;
     QString m_reconciliationNotice;
+    QVariantList m_services;
+    QVariantMap m_selectedService;
+    bool m_serviceDetailLoading = false;
+    bool m_serviceActionRunning = false;
     bool m_ready = false;
     bool m_applying = false;
     bool m_bulkApplyInProgress = false;
