@@ -444,179 +444,105 @@ N0ctUI.PageShell {
             }
 
             // -----------------------------------------------------------------
-            // Apps — compact browser choices and XDG default handlers
+            // -----------------------------------------------------------------
+            // Apps — XDG default handlers only
             // -----------------------------------------------------------------
             ColumnLayout {
                 Layout.fillWidth: true
                 visible: config.pageId === "apps"
-                spacing: 8
+                spacing: 10
 
-                Label {
-                    text: "Browsers"
-                    color: page.textColor
-                    font.pixelSize: 16
-                    font.weight: Font.DemiBold
-                }
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: config.installMode
-                        ? "Chromium is required for every N0ctOS installation. Additional browsers are optional."
-                        : "Choose which browsers are installed on this system."
-                    color: page.mutedColor
-                    font.pixelSize: 11
-                    wrapMode: Text.WordWrap
+                    spacing: 10
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+                        Label {
+                            text: "Default applications"
+                            color: page.textColor
+                            font.pixelSize: 17
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: config.installMode
+                                ? (config.installUsername.length > 0
+                                    ? "These defaults will be assigned to " + config.installUsername + "."
+                                    : "Create the primary account in Accounts before continuing.")
+                                : "Choose the desktop application used for each common file and link type."
+                            color: page.mutedColor
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    ToolButton {
+                        text: "Open external app manager ↗"
+                        onClicked: config.openAppManager()
+                        enabled: config.ready && !config.applying
+                    }
                 }
 
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
-                    columnSpacing: 8
-                    rowSpacing: 8
+                    columnSpacing: 10
+                    rowSpacing: 10
 
                     Repeater {
-                        model: config.browserOptions
+                        model: config.preferenceRows
                         delegate: Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 58
+                            Layout.preferredHeight: 82
                             radius: 9
-                            color: modelData.selected ? "#211D34" : "#171B2B"
-                            border.width: modelData.selected ? 1 : 0
-                            border.color: modelData.required ? page.accentColor : "#51416B"
+                            color: "#171B2B"
+                            border.width: 1
+                            border.color: "#302D45"
 
-                            RowLayout {
+                            ColumnLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 8
+                                anchors.margins: 10
+                                spacing: 7
 
-                                ColumnLayout {
+                                Label {
                                     Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Label {
-                                        text: modelData.label
-                                        color: page.textColor
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Label {
-                                        text: !config.installMode && !config.canManageOthers
-                                            ? "Administrator required to change packages"
-                                            : (modelData.required ? "Required · will install"
-                                                : (modelData.installed && modelData.selected ? "Installed"
-                                                    : (modelData.selected ? "Will install"
-                                                        : "Not selected")))
-                                        color: modelData.selected ? page.accentColor : page.mutedColor
-                                        font.pixelSize: 10
-                                    }
+                                    text: modelData.label
+                                    color: page.textColor
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
                                 }
 
-                                CheckBox {
-                                    checked: modelData.selected
-                                    enabled: (config.installMode || config.canManageOthers)
-                                        && !modelData.required && !config.applying
-                                    onToggled: config.setBrowserSelected(modelData.id, checked)
+                                ComboBox {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 34
+                                    model: config.availableApplications
+                                    textRole: "name"
+                                    valueRole: "desktopId"
+                                    currentIndex: {
+                                        const choices = config.availableApplications
+                                        for (let i = 0; i < choices.length; ++i) {
+                                            if (choices[i].desktopId === modelData.desktopId)
+                                                return i
+                                        }
+                                        return 0
+                                    }
+                                    enabled: config.ready && !config.applying
+                                    onActivated: config.setDefaultApplication(modelData.id, currentValue)
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Rectangle {
-                Layout.fillWidth: true
-                visible: config.pageId === "apps"
-                implicitHeight: preferencesLayout.implicitHeight + 22
-                radius: 12
-                color: "#171B2B"
-                border.width: 1
-                border.color: page.borderColor
-
-                ColumnLayout {
-                    id: preferencesLayout
-                    anchors.fill: parent
-                    anchors.margins: 11
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
-                        Label {
-                            Layout.fillWidth: true
-                            text: "Default applications"
-                            color: page.textColor
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
-                        }
-                        CheckBox {
-                            text: "Relevant only"
-                            checked: config.relevantOptionsOnly
-                            onToggled: config.setRelevantOptionsOnly(checked)
-                            font.pixelSize: 11
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: config.installMode
-                        text: config.installUsername.length > 0
-                            ? "Defaults will be assigned to " + config.installUsername + "."
-                            : "Create the primary account in Accounts before continuing."
-                        color: page.mutedColor
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 10
-                    }
-
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: 8
-                        rowSpacing: 8
-
-                        Repeater {
-                            model: config.preferenceRows
-                            delegate: Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 76
-                                radius: 8
-                                color: "#1B2032"
-                                border.width: 1
-                                border.color: "#302D45"
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    spacing: 5
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: modelData.label
-                                        color: page.textColor
-                                        font.pixelSize: 11
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                    }
-
-                                    ComboBox {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 32
-                                        model: config.applicationsForPreference(modelData.id)
-                                        textRole: "name"
-                                        valueRole: "desktopId"
-                                        currentIndex: {
-                                            const choices = config.applicationsForPreference(modelData.id)
-                                            for (let i = 0; i < choices.length; ++i) {
-                                                if (choices[i].desktopId === modelData.desktopId)
-                                                    return i
-                                            }
-                                            return 0
-                                        }
-                                        onActivated: config.setDefaultApplication(modelData.id, currentValue)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    text: "The external app manager is opened using its XDG scheme-handler association. N0ctOS Setup only manages these per-user defaults here."
+                    color: page.mutedColor
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
                 }
             }
         }
