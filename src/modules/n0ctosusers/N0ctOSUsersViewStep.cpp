@@ -618,7 +618,7 @@ N0ctOSUsersViewStep::pageSubtitle() const
             ? tr("Create the primary account for your new N0ctOS installation.")
             : tr("Create accounts, update account details and manage administrator access.");
     }
-    return tr("Choose your browser and the applications used for common file types.");
+    return tr("Set the default applications for common file and link types, or open your external app manager.");
 }
 
 QString
@@ -1629,11 +1629,11 @@ N0ctOSUsersViewStep::scanAvailableApplications()
         for (const QFileInfo& file : files)
         {
             const QString desktopId = file.fileName();
-            if ((desktopId == QStringLiteral("chromium.desktop")
-                    && !m_selectedApplications.contains(QStringLiteral("chromium")))
-                || (desktopId == QStringLiteral("firefox.desktop")
-                    && !m_selectedApplications.contains(QStringLiteral("firefox")))
-                || entries.contains(desktopId))
+            // Keep the full installed desktop-entry catalogue available for
+            // every MIME preference. Some third-party entries omit or lag
+            // behind their MIMEType declarations, so filtering here loses
+            // valid applications from the user's choices.
+            if (entries.contains(desktopId))
             {
                 continue;
             }
@@ -1765,44 +1765,10 @@ N0ctOSUsersViewStep::scanAvailableApplications()
 QVariantList
 N0ctOSUsersViewStep::applicationsForPreference(const QString& preferenceId) const
 {
-    QStringList acceptedTypes;
-    for (const MimeChoice& choice : MIME_CHOICES)
-    {
-        if (preferenceId == QString::fromLatin1(choice.id))
-        {
-            acceptedTypes = QString::fromLatin1(choice.types).split(QLatin1Char(';'), Qt::SkipEmptyParts);
-            break;
-        }
-    }
-    if (acceptedTypes.isEmpty())
-    {
-        return {};
-    }
-
-    QVariantList result;
-    for (const QVariant& item : m_availableApplications)
-    {
-        const QVariantMap application = item.toMap();
-        const QString desktopId = application.value(QStringLiteral("desktopId")).toString();
-        if (desktopId.isEmpty() || !m_relevantOptionsOnly)
-        {
-            result.append(item);
-            continue;
-        }
-
-        const QStringList supported = m_applicationMimeTypes.value(
-            desktopId, application.value(QStringLiteral("mimeTypes")).toStringList());
-        const QStringList groupTypes = acceptedTypes;
-        const QString selectedDesktop = m_currentDefaults.value(groupTypes.value(0)).toString();
-        const bool relevant = desktopId == selectedDesktop || std::any_of(
-            acceptedTypes.cbegin(), acceptedTypes.cend(),
-            [&supported](const QString& mime) { return supported.contains(mime); });
-        if (relevant)
-        {
-            result.append(item);
-        }
-    }
-    return result;
+    Q_UNUSED(preferenceId)
+    // Defaults must expose the full installed desktop-entry catalogue. The MIME
+    // registry may be incomplete or third-party apps may register handlers late.
+    return m_availableApplications;
 }
 
 QVariantList
@@ -1895,17 +1861,6 @@ N0ctOSUsersViewStep::setBrowserSelected(const QString& applicationId, bool selec
 
     rebuildPreferenceRows();
     emit browserOptionsChanged();
-}
-
-void
-N0ctOSUsersViewStep::setRelevantOptionsOnly(bool enabled)
-{
-    if (m_relevantOptionsOnly == enabled)
-    {
-        return;
-    }
-    m_relevantOptionsOnly = enabled;
-    emit preferenceRowsChanged();
 }
 
 void

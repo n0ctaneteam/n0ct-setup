@@ -244,7 +244,7 @@ N0ctOSSettingsViewStep::pageTitle() const
     if (m_pageId == QStringLiteral("accounts")) return tr("Accounts");
     if (m_pageId == QStringLiteral("drivers")) return tr("Drivers");
     if (m_pageId == QStringLiteral("updates")) return tr("Updates");
-    if (m_pageId == QStringLiteral("environments")) return tr("Environments");
+    if (m_pageId == QStringLiteral("environments")) return tr("Software");
     if (m_pageId == QStringLiteral("power")) return tr("Power");
     if (m_pageId == QStringLiteral("sessions")) return tr("Sessions");
     if (m_pageId == QStringLiteral("swap")) return tr("Memory & Swap");
@@ -257,7 +257,7 @@ N0ctOSSettingsViewStep::pageSubtitle() const
     if (m_pageId == QStringLiteral("accounts")) return tr("Create, update and manage local user accounts.");
     if (m_pageId == QStringLiteral("drivers")) return tr("Inspect hardware, select CPU and GPU drivers, and review driver updates.");
     if (m_pageId == QStringLiteral("updates")) return tr("Choose a reviewed automatic update policy for this system.");
-    if (m_pageId == QStringLiteral("environments")) return tr("Build gaming and development environments from individually selected components.");
+    if (m_pageId == QStringLiteral("environments")) return tr("Browse software collections and select individual apps, runtimes, tools and game components.");
     if (m_pageId == QStringLiteral("power")) return tr("Choose a power profile and configure battery-aware behaviour.");
     if (m_pageId == QStringLiteral("sessions")) return tr("Manage desktop sessions, login greeters and the default session.");
     if (m_pageId == QStringLiteral("swap")) return tr("Configure ZRAM and swap behaviour for this system.");
@@ -363,7 +363,7 @@ N0ctOSSettingsViewStep::prettyStatus() const
         const QStringList after = m_mode == QStringLiteral("install") && m_environmentApplyRequested
             ? m_environmentQueuedSelections
             : m_selectedSelections.value(QStringLiteral("environments"));
-        appendSelectionDiff(tr("Environments"), before, after);
+        appendSelectionDiff(tr("Software"), before, after);
         if (m_mode == QStringLiteral("install") && m_environmentApplyRequested
             && m_queuedEnvironmentSettings != m_originalEnvironmentSettings)
         {
@@ -833,6 +833,139 @@ N0ctOSSettingsViewStep::loadPageData()
 
 
 void
+N0ctOSSettingsViewStep::loadServices()
+{
+    if (m_pageId != QStringLiteral("advanced"))
+    {
+        return;
+    }
+
+    if (m_mode != QStringLiteral("modify"))
+    {
+        m_services.clear();
+        m_selectedService.clear();
+        m_serviceDetailLoading = false;
+        emit servicesChanged();
+        setStatus(tr("Service management becomes available after N0ctOS is installed and booted."), true);
+        return;
+    }
+
+    setStatus(tr("Inspecting installed system services…"), false);
+    runJsonCommandAsync(
+        {QStringLiteral("services"), QStringLiteral("list"), QStringLiteral("--json")},
+        [this](bool success, QJsonObject inventory, const QString& error)
+        {
+            if (!success)
+            {
+                m_services.clear();
+                emit servicesChanged();
+                setStatus(tr("Could not load system services: %1").arg(error), true);
+                return;
+            }
+
+            m_services = inventory.value(QStringLiteral("services")).toArray().toVariantList();
+            emit servicesChanged();
+            setStatus(
+                tr("Loaded %1 system service units. Select a service for low-level details and controls.")
+                    .arg(inventory.value(QStringLiteral("count")).toInt(m_services.size())),
+                true);
+        });
+}
+
+void
+N0ctOSSettingsViewStep::inspectService(const QString& unit)
+{
+    if (m_mode != QStringLiteral("modify") || unit.trimmed().isEmpty())
+    {
+        return;
+    }
+
+    m_selectedService = {
+        {QStringLiteral("unit"), unit},
+        {QStringLiteral("loading"), true}
+    };
+    m_serviceDetailLoading = true;
+    emit servicesChanged();
+
+    runJsonCommandAsync(
+        {QStringLiteral("services"), QStringLiteral("show"), unit, QStringLiteral("--json")},
+        [this, unit](bool success, QJsonObject detail, const QString& error)
+        {
+            m_serviceDetailLoading = false;
+            if (!success)
+            {
+                m_selectedService = {
+                    {QStringLiteral("unit"), unit},
+                    {QStringLiteral("error"), error}
+                };
+                setStatus(tr("Could not inspect %1: %2").arg(unit, error), true);
+            }
+            else
+            {
+                m_selectedService = detail.toVariantMap();
+            }
+            emit servicesChanged();
+        });
+}
+
+bool
+N0ctOSSettingsViewStep::applyServiceAction(const QString& unit, const QString& action)
+{
+    static const QStringList allowedActions{
+        QStringLiteral("enable"),
+        QStringLiteral("disable"),
+        QStringLiteral("start"),
+        QStringLiteral("stop"),
+        QStringLiteral("restart")
+    };
+    if (m_mode != QStringLiteral("modify")
+        || m_serviceActionRunning
+        || unit.trimmed().isEmpty()
+        || !allowedActions.contains(action))
+    {
+        return false;
+    }
+
+    m_serviceActionRunning = true;
+    emit statusChanged();
+    setStatus(tr("%1 %2…").arg(action.left(1).toUpper() + action.mid(1), unit), false);
+
+    runJsonCommandAsync(
+        {QStringLiteral("services"), QStringLiteral("action"), unit, action, QStringLiteral("--json")},
+        [this, unit, action](bool success, QJsonObject result, const QString& error)
+        {
+            m_serviceActionRunning = false;
+            emit statusChanged();
+            if (!success)
+            {
+                setStatus(tr("Could not %1 %2: %3").arg(action, unit, error), true);
+                return;
+            }
+
+            m_selectedService = result.value(QStringLiteral("service")).toObject().toVariantMap();
+            emit servicesChanged();
+            runJsonCommandAsync(
+                {QStringLiteral("services"), QStringLiteral("list"), QStringLiteral("--json")},
+                [this, action, unit](bool listed, QJsonObject inventory, const QString& inventoryError)
+                {
+                    if (listed)
+                    {
+                        m_services = inventory.value(QStringLiteral("services")).toArray().toVariantList();
+                        emit servicesChanged();
+                    }
+                    else
+                    {
+                        cWarning() << "Service action succeeded but the refreshed inventory failed:"
+                                   << inventoryError;
+                    }
+                    setStatus(tr("%1 %2 successfully.")
+                                  .arg(action.left(1).toUpper() + action.mid(1), unit), true);
+                });
+        });
+    return true;
+}
+
+void
 N0ctOSSettingsViewStep::loadHardwareData()
 {
     setStatus(tr("Inspecting CPU and PCI hardware…"), false);
@@ -1198,6 +1331,10 @@ N0ctOSSettingsViewStep::loadBackendData()
                                         ? tr("Settings are ready. Kernel inventory could not be loaded.")
                                         : tr("Settings are ready. Review the selections before continuing.")));
                             setStatus(statusWithNotice(status), true);
+                            if (m_mode == QStringLiteral("modify"))
+                            {
+                                loadServices();
+                            }
                         });
                 });
             return;
@@ -1228,7 +1365,7 @@ N0ctOSSettingsViewStep::loadBackendData()
         else if (m_pageId == QStringLiteral("environments"))
         {
             setStatus(statusWithNotice(
-                tr("Loaded %1 environment profiles. Select components and settings, then use Apply to reconcile the system.")
+                tr("Loaded %1 software collections. Select components and settings, then use Apply to reconcile the system.")
                     .arg(m_environmentProfileRows.size())), true);
         }
         else if (m_pageId == QStringLiteral("sessions"))

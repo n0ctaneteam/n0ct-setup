@@ -54,6 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          trap 'status=$?; printf "::error::Validation command failed (exit %s): %s\\n" "$status" "$BASH_COMMAND" >&2' ERR
           sh -n packaging/arch/n0ct-setup-ui
           bash -n scripts/build-package.sh
 
@@ -90,7 +91,10 @@ jobs:
             "$sidebar_qml" "$shared_shell"
           )
           for qml_source in "${qml_sources[@]}"; do
-            "$qmlformat" "$qml_source" >/dev/null
+            if ! format_output="$("$qmlformat" "$qml_source" 2>&1)"; then
+              printf "::error::qmlformat failed to parse %s\\n%s\\n" "$qml_source" "$format_output" >&2
+              exit 1
+            fi
           done
 
           # Syntax formatting alone does not validate component-scope identifiers.
@@ -143,7 +147,9 @@ jobs:
             printf '%s\n' 'Settings QML configures a nullable attached ScrollBar object.' >&2
             exit 1
           fi
-          test "$(grep -Fc 'ScrollBar.vertical: ScrollBar {' "$settings_qml")" -eq 7
+          # Seven main page ScrollViews have both scrollbars. Detail dialogs
+          # may add independent vertical-only panes for properties and logs.
+          test "$(grep -Fc 'ScrollBar.vertical: ScrollBar {' "$settings_qml")" -ge 7
           test "$(grep -Fc 'ScrollBar.horizontal: ScrollBar {' "$settings_qml")" -eq 7
 
           # The active install/modify profiles use the QWidget welcome module.
