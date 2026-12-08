@@ -22,11 +22,10 @@ def run_startup(store: ConfigStore | None = None, runner=None, dry_run: bool = F
 
     defaults = dict(system_config.get("settings", {}).get("xdg_defaults", {}))
     for mime_type, desktop_file in preferences.get("xdg_defaults", {}).items():
-        if desktop_file is None:
-            # A user may explicitly clear a system-wide default.
-            defaults.pop(mime_type, None)
-        else:
-            defaults[mime_type] = desktop_file
+        # Keep explicit clears in the apply map: apply_xdg_defaults removes
+        # the user's stored MIME override, allowing normal system XDG rules
+        # to take effect instead of accidentally retaining an older choice.
+        defaults[mime_type] = desktop_file
 
     if not defaults:
         if not preferences_exist and not system_config.get("settings", {}).get("xdg_defaults"):
