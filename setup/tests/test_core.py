@@ -558,8 +558,12 @@ class PatchPersistenceTests(unittest.TestCase):
             "system": {"remove": {"environments": ["gaming-steam"]}},
             "preferences": {},
         }
-        inventory = {"available": True, "components": ["gaming-steam"], "package_count": 1}
-        with patch("n0ct_setup.engine.detect_installed_environment_components", return_value=inventory), patch(
+        inventory_before = {"available": True, "components": ["gaming-steam"], "package_count": 1}
+        inventory_after = {"available": True, "components": [], "package_count": 0}
+        with patch(
+            "n0ct_setup.engine.detect_installed_environment_components",
+            side_effect=[inventory_before, inventory_after],
+        ), patch(
             "n0ct_setup.engine.require_administrator_caller"
         ), patch("n0ct_setup.engine.dispatch_explicit_batch"):
             class Store:
@@ -1384,7 +1388,7 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
             }
 
             def runner(command, **kwargs):
-                return SimpleNamespace(returncode=0, stdout="steam\nlutris\n", stderr="")
+                return SimpleNamespace(returncode=0, stdout="steam\n", stderr="")
 
             with patch("n0ct_setup.inventory.require_administrator_caller"):
                 result = reconcile_installed_environment_components(
@@ -1398,10 +1402,8 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
             self.assertTrue(exists)
             self.assertTrue(result["available"])
             self.assertEqual(result["added"], ["gaming-steam"])
-            self.assertEqual(
-                saved["installed"]["environments"],
-                ["gaming-lutris", "gaming-steam"],
-            )
+            self.assertEqual(result["removed"], ["gaming-lutris"])
+            self.assertEqual(saved["installed"]["environments"], ["gaming-steam"])
             self.assertEqual(saved["settings"]["unrelated"], {"keep": True})
 
     def test_unavailable_package_inventory_does_not_modify_system_config(self):
@@ -1537,7 +1539,10 @@ class EnvironmentRemovalApplyTests(unittest.TestCase):
         }
         with patch("n0ct_setup.engine.require_administrator_caller"), patch(
             "n0ct_setup.engine.detect_installed_environment_components",
-            return_value={"available": True, "components": []},
+            side_effect=[
+                {"available": True, "components": ["minecraft-launcher"]},
+                {"available": True, "components": []},
+            ],
         ), patch("n0ct_setup.engine.dispatch_explicit_batch") as dispatch:
             apply_template(template, store=store)
 
@@ -1553,7 +1558,7 @@ class EnvironmentRemovalApplyTests(unittest.TestCase):
         }
         with patch("n0ct_setup.engine.require_administrator_caller"), patch(
             "n0ct_setup.engine.detect_installed_environment_components",
-            return_value={"available": True, "components": []},
+            return_value={"available": True, "components": ["minecraft-launcher"]},
         ), patch(
             "n0ct_setup.engine.dispatch_explicit_batch",
             side_effect=RuntimeError("package removal failed"),
