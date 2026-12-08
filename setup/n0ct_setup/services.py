@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from typing import Any
 
-_SERVICE_NAME = re.compile(r"^[A-Za-z0-9_.:@\\-]+\\.service$")
+_SERVICE_NAME = re.compile(r"^[A-Za-z0-9_.:@-]+\.service$")
 _ACTIONS = frozenset({"enable", "disable", "start", "stop", "restart"})
 _LIST_TIMEOUT = 45
 _ACTION_TIMEOUT = 90
