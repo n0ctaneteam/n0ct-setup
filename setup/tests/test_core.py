@@ -135,6 +135,45 @@ class SessionCatalogAndServiceTests(unittest.TestCase):
         self.assertEqual(detected["components"]["greeters"], ["sddm"])
         self.assertEqual(detected["default_greeter"], "sddm")
 
+    def test_dangling_display_manager_alias_is_not_a_default_greeter(self):
+        from n0ct_setup.inventory import detect_installed_session_components
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            patch_root = root / "patches"
+            patch_root.mkdir()
+            (patch_root / "gdm.add.yaml").write_text(
+                "packages:\\n  add:\\n    - gdm\\n", encoding="utf-8"
+            )
+            alias = root / "etc/systemd/system/display-manager.service"
+            alias.parent.mkdir(parents=True)
+            alias.symlink_to("/usr/lib/systemd/system/gdm.service")
+            catalog = {
+                "domains": {
+                    "window_managers": {"options": {}},
+                    "desktop_environments": {"options": {}},
+                    "greeters": {
+                        "options": {
+                            "gdm": {"patches": {"add": ["gdm.add.yaml"]}},
+                        },
+                    },
+                },
+            }
+            runner = lambda command, **kwargs: SimpleNamespace(
+                returncode=0, stdout="gdm\\n", stderr=""
+            )
+
+            result = detect_installed_session_components(
+                catalog=catalog,
+                runner=runner,
+                system_root=root,
+                patches_dir=patch_root,
+            )
+
+        self.assertTrue(result["available"])
+        self.assertEqual(result["components"]["greeters"], ["gdm"])
+        self.assertIsNone(result["default_greeter"])
+
     def test_default_greeter_updates_alias_without_starting_display_manager(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -1490,6 +1529,9 @@ class SessionInventoryReconciliationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             system_root = root / "system"
+            unit_dir = system_root / "usr/lib/systemd/system"
+            unit_dir.mkdir(parents=True)
+            (unit_dir / "sddm.service").write_text("[Unit]\\n", encoding="utf-8")
             display_manager = system_root / "etc/systemd/system/display-manager.service"
             display_manager.parent.mkdir(parents=True)
             display_manager.symlink_to("/usr/lib/systemd/system/sddm.service")
