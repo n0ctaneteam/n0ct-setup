@@ -67,6 +67,7 @@ N0ctUI.PageShell {
     property string environmentCategory: "all"
     property string softwareSearchText: ""
     property string advancedTab: "services"
+    property string serviceSearchText: ""
     property string serviceActionUnit: ""
     property string serviceActionName: ""
 
@@ -330,7 +331,6 @@ N0ctUI.PageShell {
                                         ToolButton {
                                             Layout.fillWidth: true
                                             text: modelData.name
-                                            display: AbstractButton.TextOnly
                                             horizontalPadding: 0
                                             contentItem: Label {
                                                 text: modelData.name
@@ -398,6 +398,7 @@ N0ctUI.PageShell {
                                     Button {
                                         text: modelData.is_running ? "Stop" : "Start"
                                         enabled: !config.serviceActionRunning && modelData.load_state === "loaded"
+                                            && modelData.unit_file_state !== "masked"
                                         onClicked: page.requestServiceAction(
                                             modelData.unit, modelData.is_running ? "stop" : "start")
                                     }
@@ -2811,7 +2812,7 @@ N0ctUI.PageShell {
                             Label { text: config.selectedService.main_pid || "0"; color: page.textColor }
                             Label { text: "User / Group"; color: page.mutedColor }
                             Label {
-                                text: (config.selectedService.properties || {}).User || "root"
+                                text: ((config.selectedService.properties || {}).User || "root")
                                     + " / " + ((config.selectedService.properties || {}).Group || "root")
                                 color: page.textColor
                             }
