@@ -446,8 +446,10 @@ class SystemApplyAuthorizationTests(unittest.TestCase):
         with patch("n0ct_setup.engine.resolve_user_context", return_value=context), patch(
             "n0ct_setup.engine.require_administrator_caller",
             side_effect=AssertionError("self-only preference updates must not require admin"),
-        ):
+        ), patch("n0ct_setup.engine.apply_xdg_defaults") as apply_defaults:
             result = apply_template(template, store=store, target_uid=context.uid)
+
+        apply_defaults.assert_called_once()
 
         self.assertFalse(result["dry_run"])
         self.assertEqual(
@@ -1086,11 +1088,11 @@ class XdgTests(unittest.TestCase):
             config_home.mkdir()
             mimeapps = config_home / "mimeapps.list"
             mimeapps.write_text(
-                "[Default Applications]\\n"
-                "text/html=browser.desktop;\\n"
-                "application/pdf=reader.desktop;\\n"
-                "\\n[Added Associations]\\n"
-                "text/html=browser.desktop;\\n",
+                "[Default Applications]\n"
+                "text/html=browser.desktop;\n"
+                "application/pdf=reader.desktop;\n"
+                "\n[Added Associations]\n"
+                "text/html=browser.desktop;\n",
                 encoding="utf-8",
             )
 
@@ -1117,12 +1119,12 @@ class XdgTests(unittest.TestCase):
             home = Path(temporary)
             applications = home / ".local/share/applications"
             applications.mkdir(parents=True)
-            (applications / "browser.desktop").write_text("[Desktop Entry]\\n", encoding="utf-8")
+            (applications / "browser.desktop").write_text("[Desktop Entry]\n", encoding="utf-8")
             mimeapps = home / ".config/mimeapps.list"
             mimeapps.parent.mkdir(parents=True)
             mimeapps.write_text(
-                "[Default Applications]\\n"
-                "text/html=browser.desktop;\\n",
+                "[Default Applications]\n"
+                "text/html=browser.desktop;\n",
                 encoding="utf-8",
             )
 
