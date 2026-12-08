@@ -262,11 +262,21 @@ def detect_installed_session_components(
         )
 
     default_greeter = None
-    display_manager = Path(system_root) / "etc/systemd/system/display-manager.service"
+    root = Path(system_root)
+    display_manager = root / "etc/systemd/system/display-manager.service"
     try:
         if display_manager.is_symlink():
-            unit_name = display_manager.readlink().name
-            default_greeter = _GREETER_BY_UNIT.get(unit_name)
+            link_target = display_manager.readlink()
+            unit_path = (
+                root / link_target.relative_to("/")
+                if link_target.is_absolute()
+                else display_manager.parent / link_target
+            )
+            # A dangling alias is stale configuration, not an active greeter.
+            # Resolve the alias inside the inspected system root so tests and
+            # fresh-install target inventories never consult the host's units.
+            if unit_path.is_file():
+                default_greeter = _GREETER_BY_UNIT.get(link_target.name)
     except OSError:
         pass
 
