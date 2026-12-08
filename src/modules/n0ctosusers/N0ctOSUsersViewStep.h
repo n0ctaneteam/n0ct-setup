@@ -38,7 +38,6 @@ class PLUGINDLLEXPORT N0ctOSUsersViewStep : public Calamares::QmlViewStep
     Q_PROPERTY(bool accountCreationPending READ accountCreationPending NOTIFY accountCreationChanged)
     Q_PROPERTY(QVariantList preferenceRows READ preferenceRows NOTIFY preferenceRowsChanged)
     Q_PROPERTY(QVariantList browserOptions READ browserOptions NOTIFY browserOptionsChanged)
-    Q_PROPERTY(bool relevantOptionsOnly READ relevantOptionsOnly WRITE setRelevantOptionsOnly NOTIFY preferenceRowsChanged)
     Q_PROPERTY(int selectedUid READ selectedUid NOTIFY selectedAccountChanged)
     Q_PROPERTY(int selectedAccountIndex READ selectedAccountIndex NOTIFY selectedAccountChanged)
     Q_PROPERTY(bool canManageOthers READ canManageOthers NOTIFY accountsChanged)
@@ -72,7 +71,6 @@ public:
     bool accountCreationPending() const { return m_accountCreationPending; }
     QVariantList preferenceRows() const { return m_preferenceRows; }
     QVariantList browserOptions() const;
-    bool relevantOptionsOnly() const { return m_relevantOptionsOnly; }
     int selectedUid() const { return m_selectedUid; }
     int selectedAccountIndex() const;
     bool canManageOthers() const { return m_canManageOthers; }
@@ -93,7 +91,6 @@ public:
     Q_INVOKABLE void clearDefaultApplication(const QString& preferenceId);
     Q_INVOKABLE QVariantList applicationsForPreference(const QString& preferenceId) const;
     Q_INVOKABLE void setBrowserSelected(const QString& applicationId, bool selected);
-    Q_INVOKABLE void setRelevantOptionsOnly(bool enabled);
     Q_INVOKABLE bool openAppManager();
     Q_INVOKABLE void reloadAccounts();
     Q_INVOKABLE bool applyPreferences();
@@ -160,7 +157,6 @@ private:
     bool m_installMode = false;
     bool m_accountCreationPending = false;
     bool m_preferencesApplyRequested = false;
-    bool m_relevantOptionsOnly = true;
     bool m_postInstallQueueActive = false;
     bool m_postInstallQueueFailed = false;
     bool m_installTargetSynchronized = false;
