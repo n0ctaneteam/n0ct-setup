@@ -91,7 +91,10 @@ jobs:
             "$sidebar_qml" "$shared_shell"
           )
           for qml_source in "${qml_sources[@]}"; do
-            "$qmlformat" "$qml_source" >/dev/null
+            if ! "$qmlformat" "$qml_source" >/dev/null; then
+              printf "::error::qmlformat failed to parse %s\\n" "$qml_source" >&2
+              exit 1
+            fi
           done
 
           # Syntax formatting alone does not validate component-scope identifiers.
