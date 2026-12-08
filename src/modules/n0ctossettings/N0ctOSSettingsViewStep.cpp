@@ -1144,15 +1144,23 @@ N0ctOSSettingsViewStep::loadZramInventory(bool)
 void
 N0ctOSSettingsViewStep::loadBackendData()
 {
+    m_reconciliationNotice.clear();
     setStatus(tr("Loading the N0ctOS component catalogue…"), false);
 
-    const auto finishPage = [this]()
+    const auto statusWithNotice = [this](const QString& message)
+    {
+        return m_reconciliationNotice.isEmpty()
+            ? message
+            : message + QStringLiteral(" ") + m_reconciliationNotice;
+    };
+
+    const auto finishPage = [this, statusWithNotice]()
     {
         if (m_pageId == QStringLiteral("advanced"))
         {
             runJsonCommandAsync(
                 {QStringLiteral("detect"), QStringLiteral("hardware"), QStringLiteral("--mode"), m_mode, QStringLiteral("--json")},
-                [this](bool hardwareOk, QJsonObject hardware, const QString& hardwareError)
+                [this, statusWithNotice](bool hardwareOk, QJsonObject hardware, const QString& hardwareError)
                 {
                     if (hardwareOk)
                     {
@@ -1165,7 +1173,7 @@ N0ctOSSettingsViewStep::loadBackendData()
 
                     runJsonCommandAsync(
                         {QStringLiteral("detect"), QStringLiteral("kernels"), QStringLiteral("--json")},
-                        [this, hardwareOk](bool kernelsOk, QJsonObject kernels, const QString& kernelError)
+                        [this, hardwareOk, statusWithNotice](bool kernelsOk, QJsonObject kernels, const QString& kernelError)
                         {
                             if (kernelsOk)
                             {
@@ -1189,7 +1197,7 @@ N0ctOSSettingsViewStep::loadBackendData()
                                     : (!kernelsOk
                                         ? tr("Settings are ready. Kernel inventory could not be loaded.")
                                         : tr("Settings are ready. Review the selections before continuing.")));
-                            setStatus(status, true);
+                            setStatus(statusWithNotice(status), true);
                         });
                 });
             return;
@@ -1219,10 +1227,9 @@ N0ctOSSettingsViewStep::loadBackendData()
         }
         else if (m_pageId == QStringLiteral("environments"))
         {
-            setStatus(
+            setStatus(statusWithNotice(
                 tr("Loaded %1 environment profiles. Select components and settings, then use Apply to reconcile the system.")
-                    .arg(m_environmentProfileRows.size()),
-                true);
+                    .arg(m_environmentProfileRows.size())), true);
         }
         else if (m_pageId == QStringLiteral("sessions"))
         {
@@ -1237,23 +1244,20 @@ N0ctOSSettingsViewStep::loadBackendData()
                     sessionOptions += value.toMap().value(QStringLiteral("options")).toList().size();
                 }
             }
-            setStatus(
+            setStatus(statusWithNotice(
                 tr("Loaded %1 session and greeter options. Select the components you want and apply changes.")
-                    .arg(sessionOptions),
-                true);
+                    .arg(sessionOptions)), true);
         }
         else if (optionCount == 0)
         {
-            setStatus(
-                tr("No reviewed update policies are published yet. No update timer or background service will be created."),
-                true);
+            setStatus(statusWithNotice(
+                tr("No reviewed update policies are published yet. No update timer or background service will be created.")), true);
         }
         else
         {
-            setStatus(
+            setStatus(statusWithNotice(
                 tr("Loaded %1 reviewed update policies. Select a policy and continue to apply it.")
-                    .arg(optionCount),
-                true);
+                    .arg(optionCount)), true);
         }
     };
 
@@ -1307,14 +1311,12 @@ N0ctOSSettingsViewStep::loadBackendData()
                             {
                                 if (inventoryKind == QStringLiteral("environments"))
                                 {
-                                    QStringList installed = m_originalSelections.value(QStringLiteral("environments"));
-                                    for (const QString& component : jsonStringList(
-                                             physicalInventory.value(QStringLiteral("components"))))
+                                    const QStringList installed = jsonStringList(
+                                        physicalInventory.value(QStringLiteral("components")));
+                                    if (installed != m_originalSelections.value(QStringLiteral("environments")))
                                     {
-                                        if (!installed.contains(component))
-                                        {
-                                            installed.append(component);
-                                        }
+                                        m_reconciliationNotice = tr(
+                                            "Saved environment state differs from installed packages; the page now reflects the detected packages.");
                                     }
                                     m_originalSelections.insert(QStringLiteral("environments"), installed);
                                     m_selectedSelections.insert(QStringLiteral("environments"), installed);
@@ -1328,24 +1330,24 @@ N0ctOSSettingsViewStep::loadBackendData()
                                              QStringLiteral("desktop_environments"),
                                              QStringLiteral("greeters")})
                                     {
-                                        QStringList installed = m_originalSelections.value(domain);
-                                        for (const QString& component : jsonStringList(components.value(domain)))
+                                        const QStringList installed = jsonStringList(components.value(domain));
+                                        if (installed != m_originalSelections.value(domain))
                                         {
-                                            if (!installed.contains(component))
-                                            {
-                                                installed.append(component);
-                                            }
+                                            m_reconciliationNotice = tr(
+                                                "Saved session state differs from installed packages; the page now reflects the detected packages.");
                                         }
                                         m_originalSelections.insert(domain, installed);
                                         m_selectedSelections.insert(domain, installed);
                                     }
                                     const QString detectedDefault = physicalInventory.value(
                                         QStringLiteral("default_greeter")).toString();
-                                    if (!detectedDefault.isEmpty())
+                                    if (detectedDefault != m_originalDefaultGreeter)
                                     {
-                                        m_defaultGreeter = detectedDefault;
-                                        m_originalDefaultGreeter = detectedDefault;
+                                        m_reconciliationNotice = tr(
+                                            "The saved default greeter differs from the active display-manager service; the page now reflects the active service.");
                                     }
+                                    m_defaultGreeter = detectedDefault;
+                                    m_originalDefaultGreeter = detectedDefault;
                                 }
                                 emit settingsChanged();
                             }
@@ -1372,9 +1374,14 @@ N0ctOSSettingsViewStep::loadBackendData()
             : QStringLiteral("environments");
         runJsonCommandAsync(
             {QStringLiteral("reconcile"), inventoryKind, QStringLiteral("--json")},
-            [loadStoredState](bool success, QJsonObject result, const QString& error)
+            [this, loadStoredState](bool success, QJsonObject result, const QString& error)
             {
                 const bool reconciled = success && result.value(QStringLiteral("available")).toBool();
+                if (reconciled && result.value(QStringLiteral("updated")).toBool())
+                {
+                    m_reconciliationNotice = tr(
+                        "External package changes were detected; saved ownership now matches the installed software.");
+                }
                 loadStoredState(
                     reconciled,
                     success ? QStringLiteral("package inventory was unavailable") : error);

@@ -135,6 +135,45 @@ class SessionCatalogAndServiceTests(unittest.TestCase):
         self.assertEqual(detected["components"]["greeters"], ["sddm"])
         self.assertEqual(detected["default_greeter"], "sddm")
 
+    def test_dangling_display_manager_alias_is_not_a_default_greeter(self):
+        from n0ct_setup.inventory import detect_installed_session_components
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            patch_root = root / "patches"
+            patch_root.mkdir()
+            (patch_root / "gdm.add.yaml").write_text(
+                "packages:\n  add:\n    - gdm\n", encoding="utf-8"
+            )
+            alias = root / "etc/systemd/system/display-manager.service"
+            alias.parent.mkdir(parents=True)
+            alias.symlink_to("/usr/lib/systemd/system/gdm.service")
+            catalog = {
+                "domains": {
+                    "window_managers": {"options": {}},
+                    "desktop_environments": {"options": {}},
+                    "greeters": {
+                        "options": {
+                            "gdm": {"patches": {"add": ["gdm.add.yaml"]}},
+                        },
+                    },
+                },
+            }
+            runner = lambda command, **kwargs: SimpleNamespace(
+                returncode=0, stdout="gdm\n", stderr=""
+            )
+
+            result = detect_installed_session_components(
+                catalog=catalog,
+                runner=runner,
+                system_root=root,
+                patches_dir=patch_root,
+            )
+
+        self.assertTrue(result["available"])
+        self.assertEqual(result["components"]["greeters"], ["gdm"])
+        self.assertIsNone(result["default_greeter"])
+
     def test_default_greeter_updates_alias_without_starting_display_manager(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -446,8 +485,10 @@ class SystemApplyAuthorizationTests(unittest.TestCase):
         with patch("n0ct_setup.engine.resolve_user_context", return_value=context), patch(
             "n0ct_setup.engine.require_administrator_caller",
             side_effect=AssertionError("self-only preference updates must not require admin"),
-        ):
+        ), patch("n0ct_setup.engine.apply_xdg_defaults") as apply_defaults:
             result = apply_template(template, store=store, target_uid=context.uid)
+
+        apply_defaults.assert_called_once()
 
         self.assertFalse(result["dry_run"])
         self.assertEqual(
@@ -556,8 +597,12 @@ class PatchPersistenceTests(unittest.TestCase):
             "system": {"remove": {"environments": ["gaming-steam"]}},
             "preferences": {},
         }
-        inventory = {"available": True, "components": ["gaming-steam"], "package_count": 1}
-        with patch("n0ct_setup.engine.detect_installed_environment_components", return_value=inventory), patch(
+        inventory_before = {"available": True, "components": ["gaming-steam"], "package_count": 1}
+        inventory_after = {"available": True, "components": [], "package_count": 0}
+        with patch(
+            "n0ct_setup.engine.detect_installed_environment_components",
+            side_effect=[inventory_before, inventory_after],
+        ), patch(
             "n0ct_setup.engine.require_administrator_caller"
         ), patch("n0ct_setup.engine.dispatch_explicit_batch"):
             class Store:
@@ -609,6 +654,9 @@ class PatchPersistenceTests(unittest.TestCase):
             "preferences": {},
         }
         with patch("n0ct_setup.engine.require_administrator_caller"), patch(
+            "n0ct_setup.engine.detect_installed_environment_components",
+            return_value={"available": True, "components": [], "package_count": 0},
+        ), patch(
             "n0ct_setup.engine.dispatch_explicit_batch",
             side_effect=RuntimeError("patch batch failed"),
         ):
@@ -1069,15 +1117,91 @@ class XdgTests(unittest.TestCase):
             )
             self.assertIn("set x-scheme-handler/https", result[0])
 
-    def test_skips_missing_desktop_entry(self):
+    def test_rejects_missing_desktop_entry(self):
         with tempfile.TemporaryDirectory() as temporary:
             with patch("n0ct_setup.xdg.shutil.which", return_value="/usr/bin/xdg-mime"):
-                result = apply_xdg_defaults(
-                    {"text/html": "missing.desktop"},
-                    Path(temporary),
-                    runner=lambda *args, **kwargs: self.fail("must not run"),
-                )
-            self.assertIn("skipped", result[0])
+                with self.assertRaisesRegex(RuntimeError, "missing.desktop is not installed"):
+                    apply_xdg_defaults(
+                        {"text/html": "missing.desktop"},
+                        Path(temporary),
+                        runner=lambda *args, **kwargs: self.fail("must not run"),
+                    )
+
+    def test_clears_only_the_selected_user_mime_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            config_home = home / ".config"
+            config_home.mkdir()
+            mimeapps = config_home / "mimeapps.list"
+            mimeapps.write_text(
+                "[Default Applications]\n"
+                "text/html=browser.desktop;\n"
+                "application/pdf=reader.desktop;\n"
+                "\n[Added Associations]\n"
+                "text/html=browser.desktop;\n",
+                encoding="utf-8",
+            )
+
+            result = apply_xdg_defaults(
+                {"text/html": None},
+                home,
+                environ={
+                    "HOME": str(home),
+                    "XDG_CONFIG_HOME": str(config_home),
+                    "XDG_DATA_HOME": str(home / ".local/share"),
+                },
+            )
+
+            content = mimeapps.read_text(encoding="utf-8")
+            self.assertIn("cleared text/html", result[0])
+            self.assertNotIn("text/html=browser.desktop;", content.split("[Added Associations]")[0])
+            self.assertIn("application/pdf=reader.desktop;", content)
+            self.assertIn("text/html=browser.desktop;", content.split("[Added Associations]")[1])
+
+    def test_reconcile_xdg_defaults_tracks_user_overrides_and_clears_removed_handlers(self):
+        from n0ct_setup.xdg import reconcile_xdg_defaults
+
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            applications = home / ".local/share/applications"
+            applications.mkdir(parents=True)
+            (applications / "browser.desktop").write_text("[Desktop Entry]\n", encoding="utf-8")
+            mimeapps = home / ".config/mimeapps.list"
+            mimeapps.parent.mkdir(parents=True)
+            mimeapps.write_text(
+                "[Default Applications]\n"
+                "text/html=browser.desktop;\n",
+                encoding="utf-8",
+            )
+
+            class Store:
+                def __init__(self):
+                    self.preferences = {
+                        "schema_version": 1,
+                        "xdg_defaults": {
+                            "text/html": "old-browser.desktop",
+                            "application/pdf": "reader.desktop",
+                        },
+                        "keybindings": {},
+                    }
+                    self.saved = None
+
+                def load_preferences(self, _context):
+                    return self.preferences, True
+
+                def save_preferences(self, value, context):
+                    self.saved = (value, context)
+
+            context = UserContext(uid=1000, gid=1000, home=home)
+            store = Store()
+            with patch("n0ct_setup.xdg.resolve_user_context", return_value=context):
+                result = reconcile_xdg_defaults(target_uid=1000, store=store)
+
+            self.assertTrue(result["available"])
+            self.assertTrue(result["updated"])
+            self.assertEqual(store.saved[0]["xdg_defaults"]["text/html"], "browser.desktop")
+            self.assertIsNone(store.saved[0]["xdg_defaults"]["application/pdf"])
+            self.assertEqual(store.saved[1], context)
 
 
 class StoreTests(unittest.TestCase):
@@ -1306,7 +1430,7 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
             }
 
             def runner(command, **kwargs):
-                return SimpleNamespace(returncode=0, stdout="steam\nlutris\n", stderr="")
+                return SimpleNamespace(returncode=0, stdout="steam\n", stderr="")
 
             with patch("n0ct_setup.inventory.require_administrator_caller"):
                 result = reconcile_installed_environment_components(
@@ -1320,10 +1444,8 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
             self.assertTrue(exists)
             self.assertTrue(result["available"])
             self.assertEqual(result["added"], ["gaming-steam"])
-            self.assertEqual(
-                saved["installed"]["environments"],
-                ["gaming-lutris", "gaming-steam"],
-            )
+            self.assertEqual(result["removed"], ["gaming-lutris"])
+            self.assertEqual(saved["installed"]["environments"], ["gaming-steam"])
             self.assertEqual(saved["settings"]["unrelated"], {"keep": True})
 
     def test_unavailable_package_inventory_does_not_modify_system_config(self):
@@ -1348,6 +1470,140 @@ class EnvironmentInventoryReconciliationTests(unittest.TestCase):
             self.assertFalse(result["available"])
             self.assertFalse(result["updated"])
             self.assertEqual(saved["installed"]["environments"], ["gaming-lutris"])
+
+
+class ApplicationInventoryReconciliationTests(unittest.TestCase):
+    def test_saved_browser_ownership_is_replaced_by_actual_package_inventory(self):
+        from n0ct_setup.inventory import reconcile_installed_application_components
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            store = ConfigStore(root / "system.json")
+            initial = empty_system_config()
+            initial["installed"]["applications"] = ["chromium", "firefox"]
+            store.save_system(initial)
+
+            patch_root = root / "patches"
+            patch_root.mkdir()
+            (patch_root / "chromium.add.yaml").write_text(
+                "packages:\n  add:\n    - chromium\n", encoding="utf-8"
+            )
+            (patch_root / "firefox.add.yaml").write_text(
+                "packages:\n  add:\n    - firefox\n", encoding="utf-8"
+            )
+            catalog = {
+                "domains": {
+                    "applications": {
+                        "options": {
+                            "chromium": {"patches": {"add": ["chromium.add.yaml"]}},
+                            "firefox": {"patches": {"add": ["firefox.add.yaml"]}},
+                        },
+                    },
+                },
+            }
+
+            runner = lambda command, **kwargs: SimpleNamespace(
+                returncode=0, stdout="chromium\n", stderr=""
+            )
+            with patch("n0ct_setup.inventory.require_administrator_caller"):
+                result = reconcile_installed_application_components(
+                    store=store,
+                    catalog=catalog,
+                    runner=runner,
+                    patches_dir=patch_root,
+                )
+
+            saved, exists = store.load_system()
+            self.assertTrue(exists)
+            self.assertTrue(result["available"])
+            self.assertEqual(result["components"], ["chromium"])
+            self.assertEqual(result["added"], [])
+            self.assertEqual(result["removed"], ["firefox"])
+            self.assertEqual(saved["installed"]["applications"], ["chromium"])
+
+
+class SessionInventoryReconciliationTests(unittest.TestCase):
+    def test_removed_sessions_and_greeter_are_cleared_from_saved_state(self):
+        from n0ct_setup.inventory import reconcile_installed_session_components
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            system_root = root / "system"
+            unit_dir = system_root / "usr/lib/systemd/system"
+            unit_dir.mkdir(parents=True)
+            (unit_dir / "sddm.service").write_text("[Unit]\\n", encoding="utf-8")
+            display_manager = system_root / "etc/systemd/system/display-manager.service"
+            display_manager.parent.mkdir(parents=True)
+            display_manager.symlink_to("/usr/lib/systemd/system/sddm.service")
+
+            patch_root = root / "patches"
+            patch_root.mkdir()
+            patch_contents = {
+                "hyprland.add.yaml": "hyprland",
+                "gnome.add.yaml": "gnome-shell",
+                "gdm.add.yaml": "gdm",
+                "sddm.add.yaml": "sddm",
+            }
+            for filename, package in patch_contents.items():
+                (patch_root / filename).write_text(
+                    f"packages:\n  add:\n    - {package}\n", encoding="utf-8"
+                )
+
+            catalog = {
+                "domains": {
+                    "window_managers": {
+                        "options": {
+                            "hyprland": {"patches": {"add": ["hyprland.add.yaml"]}},
+                        },
+                    },
+                    "desktop_environments": {
+                        "options": {
+                            "gnome": {"patches": {"add": ["gnome.add.yaml"]}},
+                        },
+                    },
+                    "greeters": {
+                        "options": {
+                            "gdm": {"patches": {"add": ["gdm.add.yaml"]}},
+                            "sddm": {"patches": {"add": ["sddm.add.yaml"]}},
+                        },
+                    },
+                },
+            }
+
+            store = ConfigStore(root / "system.json")
+            initial = empty_system_config()
+            initial["installed"]["window_managers"] = ["hyprland"]
+            initial["installed"]["desktop_environments"] = ["gnome"]
+            initial["installed"]["greeters"] = ["gdm"]
+            initial["settings"]["sessions"] = {"default_greeter": "gdm"}
+            store.save_system(initial)
+
+            runner = lambda command, **kwargs: SimpleNamespace(
+                returncode=0, stdout="sddm\n", stderr=""
+            )
+            with patch("n0ct_setup.inventory.require_administrator_caller"):
+                result = reconcile_installed_session_components(
+                    store=store,
+                    catalog=catalog,
+                    runner=runner,
+                    system_root=system_root,
+                    patches_dir=patch_root,
+                )
+
+            saved, exists = store.load_system()
+            self.assertTrue(exists)
+            self.assertTrue(result["available"])
+            self.assertEqual(result["components"]["window_managers"], [])
+            self.assertEqual(result["components"]["desktop_environments"], [])
+            self.assertEqual(result["components"]["greeters"], ["sddm"])
+            self.assertEqual(result["removed"]["window_managers"], ["hyprland"])
+            self.assertEqual(result["removed"]["desktop_environments"], ["gnome"])
+            self.assertEqual(result["removed"]["greeters"], ["gdm"])
+            self.assertEqual(result["default_greeter"], "sddm")
+            self.assertEqual(saved["installed"]["window_managers"], [])
+            self.assertEqual(saved["installed"]["desktop_environments"], [])
+            self.assertEqual(saved["installed"]["greeters"], ["sddm"])
+            self.assertEqual(saved["settings"]["sessions"]["default_greeter"], "sddm")
 
 
 class SharedEnvironmentResolverTests(unittest.TestCase):
@@ -1459,7 +1715,10 @@ class EnvironmentRemovalApplyTests(unittest.TestCase):
         }
         with patch("n0ct_setup.engine.require_administrator_caller"), patch(
             "n0ct_setup.engine.detect_installed_environment_components",
-            return_value={"available": True, "components": []},
+            side_effect=[
+                {"available": True, "components": ["minecraft-launcher"]},
+                {"available": True, "components": []},
+            ],
         ), patch("n0ct_setup.engine.dispatch_explicit_batch") as dispatch:
             apply_template(template, store=store)
 
@@ -1475,7 +1734,7 @@ class EnvironmentRemovalApplyTests(unittest.TestCase):
         }
         with patch("n0ct_setup.engine.require_administrator_caller"), patch(
             "n0ct_setup.engine.detect_installed_environment_components",
-            return_value={"available": True, "components": []},
+            return_value={"available": True, "components": ["minecraft-launcher"]},
         ), patch(
             "n0ct_setup.engine.dispatch_explicit_batch",
             side_effect=RuntimeError("package removal failed"),
@@ -1593,6 +1852,7 @@ class StartupTests(unittest.TestCase):
         defaults = apply.call_args.args[0]
         self.assertEqual(defaults, {
             "text/html": "user-browser.desktop",
+            "application/pdf": None,
             "x-scheme-handler/https": "user-browser.desktop",
         })
         self.assertEqual(apply.call_args.args[1], context.home)

@@ -1,0 +1,8 @@
+meta:
+  scope: system
+  name: "Chromium browser — remove"
+  summary: "Remove Chromium browser."
+  register: false
+packages:
+  remove:
+    - "chromium"

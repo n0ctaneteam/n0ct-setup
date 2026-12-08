@@ -1276,7 +1276,36 @@ CONFIG = {
         },
         **_SESSION_DOMAINS,
         "sessions": {"scope": "system", "selection": "multiple", "advanced": False, "options": {}},
-        "applications": {"scope": "system", "selection": "multiple", "advanced": False, "options": {}},
+        "applications": {
+            "scope": "system",
+            "selection": "multiple",
+            "advanced": False,
+            "label": "Browsers",
+            "description": "Install and track the supported web browsers.",
+            "default": ["chromium"],
+            "options": {
+                "chromium": {
+                    "label": "Chromium",
+                    "description": "Required browser included with every fresh N0ctOS installation.",
+                    "requires": [],
+                    "conflicts": [],
+                    "patches": {
+                        "add": ["applications/chromium.add.yaml"],
+                        "remove": ["applications/chromium.remove.yaml"],
+                    },
+                },
+                "firefox": {
+                    "label": "Firefox",
+                    "description": "Optional additional browser from the official Arch repositories.",
+                    "requires": [],
+                    "conflicts": [],
+                    "patches": {
+                        "add": ["applications/firefox.add.yaml"],
+                        "remove": ["applications/firefox.remove.yaml"],
+                    },
+                },
+            },
+        },
         "power_profiles": {"scope": "system", "selection": "single", "advanced": False, "options": {}},
         "automatic_updates": {"scope": "system", "selection": "single", "advanced": False, "options": {}},
         "zram": {

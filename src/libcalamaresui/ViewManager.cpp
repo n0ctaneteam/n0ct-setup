@@ -289,7 +289,13 @@ ViewManager::canNavigateToStep( int index ) const
         return false;
     }
 
-    // Never navigate into, out of, or across the execution phase.
+    if ( m_postExecutionNavigation )
+    {
+        // After completion, the user may move between configuration and Finish,
+        // but can never enter an execution step again.
+        return !stepIsExecute( m_steps, index );
+    }
+
     const int first = index < m_currentStep ? index : m_currentStep;
     const int last = index > m_currentStep ? index : m_currentStep;
     for ( int i = first; i <= last; ++i )
@@ -300,12 +306,23 @@ ViewManager::canNavigateToStep( int index ) const
         }
     }
 
-    // The sidebar is a direct page selector, not the wizard's Next button.
-    // Allow users to open any view step within the current show phase even
-    // when an earlier page is incomplete. Input validation remains enforced
-    // by each page's isNextEnabled() when the user advances normally.
+    // Direct sidebar navigation stays inside the current show phase.
     return true;
 }
+
+
+void
+ViewManager::enablePostExecutionNavigation()
+{
+    if ( m_postExecutionNavigation )
+    {
+        return;
+    }
+    m_postExecutionNavigation = true;
+    ++m_navigationRevision;
+    emit navigationRevisionChanged();
+}
+
 
 bool
 ViewManager::navigateToStep( int index )
@@ -398,6 +415,15 @@ ViewManager::next()
     }
 
     ViewStep* step = m_steps.at( m_currentStep );
+
+    if ( m_postExecutionNavigation && step->isAtEnd()
+        && stepIsExecute( m_steps, m_currentStep + 1 ) )
+    {
+        // Return to Finish instead of executing the installation/setup twice.
+        navigateToStep( m_steps.count() - 1 );
+        return;
+    }
+
     bool executing = false;
     if ( step->isAtEnd() )
     {

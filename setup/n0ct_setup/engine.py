@@ -1,5 +1,6 @@
 """Template planning and application."""
 from copy import deepcopy
+import os
 import subprocess
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from .catalog import CONFIG
 from .patches import dispatch_explicit_batch
 from .resolver import resolve_selections
 from .inventory import (
+    detect_installed_application_components,
     detect_installed_environment_components,
     detect_installed_session_components,
 )
@@ -14,6 +16,8 @@ from .sessions import set_default_greeter
 from .power import apply_power_settings, enable_power_restore
 from .zram import apply_zram_settings, normalize_zram_settings
 from .store import ConfigStore
+from .paths import DEFAULT_PATCHES_DIR
+from .xdg import apply_xdg_defaults
 from .users import require_administrator_caller, resolve_user_context
 from .validation import SYSTEM_DOMAINS, validate_template
 
@@ -72,6 +76,8 @@ def apply_template(
     system_request = template.get("system", {})
     requested_environment_adds = set(system_request.get("add", {}).get("environments", []))
     requested_environment_removes = set(system_request.get("remove", {}).get("environments", []))
+    requested_application_adds = set(system_request.get("add", {}).get("applications", []))
+    requested_application_removes = set(system_request.get("remove", {}).get("applications", []))
     session_domains = ("window_managers", "desktop_environments", "greeters")
     requested_session_adds = {
         domain: set(system_request.get("add", {}).get(domain, []))
@@ -92,30 +98,44 @@ def apply_template(
         "components": {domain: [] for domain in session_domains},
     }
 
-    if requested_environment_removes:
-        inventory = detect_installed_environment_components()
-        if inventory.get("available"):
-            # Include manually installed packages only as a removal baseline.
-            # Additions remain explicit so their ownership is recorded even if
-            # the package happened to pre-exist.
-            discovered = set(inventory.get("components", [])) - requested_environment_adds
-            current = set(installed_for_plan.get("environments", []))
-            current.update(discovered)
-            installed_for_plan["environments"] = sorted(current)
+    if requested_application_adds or requested_application_removes:
+        application_inventory = detect_installed_application_components(
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
+        )
+        if not application_inventory.get("available"):
+            raise RuntimeError(
+                "Could not verify installed browser packages. Refusing to apply browser changes against stale system.json state."
+            )
+        installed_for_plan["applications"] = sorted(
+            set(application_inventory.get("components", []))
+        )
+
+    if requested_environment_adds or requested_environment_removes:
+        inventory = detect_installed_environment_components(
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
+        )
+        if not inventory.get("available"):
+            raise RuntimeError(
+                "Could not verify installed environment packages. Refusing to apply environment changes against stale system.json state."
+            )
+        # The package database, not stale system.json ownership, defines
+        # what can currently be removed or retained.
+        installed_for_plan["environments"] = sorted(
+            set(inventory.get("components", []))
+        )
 
     if has_session_state_changes:
-        session_inventory = detect_installed_session_components()
-        if session_inventory.get("available"):
-            for domain in session_domains:
-                # Treat physically installed sessions as a removal baseline,
-                # but keep requested additions explicit so ownership is recorded.
-                discovered = (
-                    set(session_inventory.get("components", {}).get(domain, []))
-                    - requested_session_adds[domain]
-                )
-                current = set(installed_for_plan.get(domain, []))
-                current.update(discovered)
-                installed_for_plan[domain] = sorted(current)
+        session_inventory = detect_installed_session_components(
+            runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
+        )
+        if not session_inventory.get("available"):
+            raise RuntimeError(
+                "Could not verify installed sessions and greeters. Refusing to apply session changes against stale system.json state."
+            )
+        for domain in session_domains:
+            installed_for_plan[domain] = sorted(
+                set(session_inventory.get("components", {}).get(domain, []))
+            )
 
     plan = build_plan(template, installed=installed_for_plan)
 
@@ -237,28 +257,49 @@ def apply_template(
                 if item not in requested_environment_removes
             ]
 
-        # Reconcile session ownership from the package database, while keeping
-        # the user's explicit removals authoritative. This supports sessions
-        # installed outside the settings UI without resurrecting removed IDs.
-        if session_inventory.get("available"):
-            for domain in session_domains:
-                current = set(installed_state.get(domain, []))
-                current.update(
-                    set(session_inventory.get("components", {}).get(domain, []))
-                    - requested_session_removes[domain]
+        # Re-query after n0ct-patch completes. The final local package
+        # database is authoritative, so package removals performed outside the
+        # UI are not resurrected by old system.json entries.
+        if requested_application_adds or requested_application_removes:
+            final_application_inventory = detect_installed_application_components(
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
+            )
+            if final_application_inventory.get("available"):
+                installed_state["applications"] = sorted(
+                    set(final_application_inventory.get("components", []))
                 )
-                installed_state[domain] = sorted(current)
+            else:
+                raise RuntimeError(
+                    "Browser packages changed, but their final installed state could not be verified. "
+                    "The saved application ownership was not updated."
+                )
 
-        for domain in session_domains:
-            if requested_session_adds[domain]:
-                current = set(installed_state.get(domain, []))
-                current.update(requested_session_adds[domain])
-                installed_state[domain] = sorted(current)
-            if requested_session_removes[domain]:
-                installed_state[domain] = [
-                    item for item in installed_state.get(domain, [])
-                    if item not in requested_session_removes[domain]
-                ]
+        if requested_environment_adds or requested_environment_removes:
+            final_environment_inventory = detect_installed_environment_components(
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
+            )
+            if not final_environment_inventory.get("available"):
+                raise RuntimeError(
+                    "Environment packages changed, but their final installed state could not be verified. "
+                    "The saved environment ownership was not updated."
+                )
+            installed_state["environments"] = sorted(
+                set(final_environment_inventory.get("components", []))
+            )
+
+        if has_session_state_changes:
+            final_session_inventory = detect_installed_session_components(
+                runner=patch_runner or subprocess.run, patches_dir=patches_dir or DEFAULT_PATCHES_DIR
+            )
+            if not final_session_inventory.get("available"):
+                raise RuntimeError(
+                    "Session packages changed, but their final installed state could not be verified. "
+                    "The saved session ownership was not updated."
+                )
+            for domain in session_domains:
+                installed_state[domain] = sorted(
+                    set(final_session_inventory.get("components", {}).get(domain, []))
+                )
 
         if "sessions" in plan["system_settings"] and "default_greeter" in session_settings:
             set_default_greeter(
@@ -302,11 +343,24 @@ def apply_template(
 
     if context is not None:
         current_defaults = dict(preferences.get("xdg_defaults", {}))
-        for mime_type, desktop_file in preference_changes.get("xdg_defaults", {}).items():
-            if desktop_file is None:
-                current_defaults.pop(mime_type, None)
-            else:
-                current_defaults[mime_type] = desktop_file
+        xdg_changes = preference_changes.get("xdg_defaults", {})
+        if xdg_changes:
+            environ = os.environ.copy()
+            environ["HOME"] = str(context.home)
+            environ["XDG_CONFIG_HOME"] = str(context.home / ".config")
+            environ["XDG_DATA_HOME"] = str(context.home / ".local/share")
+            apply_xdg_defaults(
+                xdg_changes,
+                context.home,
+                environ=environ,
+                uid=context.uid,
+                gid=context.gid,
+            )
+
+        for mime_type, desktop_file in xdg_changes.items():
+            # Keep null as an explicit user override which suppresses a
+            # system-wide default and lets the desktop choose its own handler.
+            current_defaults[mime_type] = desktop_file
         preferences["xdg_defaults"] = current_defaults
         preferences["keybindings"] = _merge_dict(
             preferences.get("keybindings", {}),

@@ -469,22 +469,50 @@ QString
 Config::prettyStatus() const
 {
     QStringList changes;
+    const LocaleConfiguration desired = localeConfiguration();
+    const auto currentLocale = desired.toMap();
 
-    if ( !m_hasPersistedLocaleSettings || currentTimezoneCode() != m_originalSystemTimezone )
+    if ( !m_hasSummaryOriginalSystemSettings
+        || currentTimezoneCode() != m_summaryOriginalSystemTimezone )
     {
-        if ( !currentLocationStatus().isEmpty() )
+        const QString timezone = currentTimezoneName();
+        if ( !timezone.isEmpty() )
         {
-            changes.append( currentLocationStatus() );
+            changes.append( tr( "Time zone: %1", "@info" ).arg( timezone.toHtmlEscaped() ) );
         }
     }
 
-    const auto currentLocale = localeConfiguration().toMap();
-    for ( auto it = currentLocale.cbegin(); it != currentLocale.cend(); ++it )
+    const QString language = desired.language();
+    const QString previousLanguage = m_summaryOriginalSystemLocale.value( QStringLiteral( "LANG" ) ).toString();
+    if ( !m_hasSummaryOriginalSystemSettings || previousLanguage != currentLocale.value( QStringLiteral( "LANG" ) ) )
     {
-        const QString previous = m_originalSystemLocale.value( it.key() ).toString();
-        if ( !m_hasPersistedLocaleSettings || previous != it.value() )
+        changes.append( tr( "System language: %1", "@info" )
+                            .arg( localeLabel( language ).toHtmlEscaped() ) );
+    }
+
+    const QString dateLocale = desired.lc_time;
+    const QString numberLocale = desired.lc_numeric;
+    const QString previousDateLocale = m_summaryOriginalSystemLocale.value( QStringLiteral( "LC_TIME" ) ).toString();
+    const QString previousNumberLocale = m_summaryOriginalSystemLocale.value( QStringLiteral( "LC_NUMERIC" ) ).toString();
+    const bool dateChanged = !m_hasSummaryOriginalSystemSettings || previousDateLocale != dateLocale;
+    const bool numberChanged = !m_hasSummaryOriginalSystemSettings || previousNumberLocale != numberLocale;
+
+    if ( dateChanged && numberChanged && dateLocale == numberLocale )
+    {
+        changes.append( tr( "Dates and numbers: %1", "@info" )
+                            .arg( localeLabel( dateLocale ).toHtmlEscaped() ) );
+    }
+    else
+    {
+        if ( dateChanged )
         {
-            changes.append( QStringLiteral( "%1: %2" ).arg( it.key(), it.value() ) );
+            changes.append( tr( "Date formats: %1", "@info" )
+                                .arg( localeLabel( dateLocale ).toHtmlEscaped() ) );
+        }
+        if ( numberChanged )
+        {
+            changes.append( tr( "Number formats: %1", "@info" )
+                                .arg( localeLabel( numberLocale ).toHtmlEscaped() ) );
         }
     }
 
@@ -624,6 +652,9 @@ Config::loadSavedSystemLocaleSettings()
         m_originalSystemLocale.insert( it.key(), it.value() );
     }
     m_hasPersistedLocaleSettings = true;
+    m_summaryOriginalSystemTimezone = timezone;
+    m_summaryOriginalSystemLocale = m_originalSystemLocale;
+    m_hasSummaryOriginalSystemSettings = true;
     cDebug() << "Loaded persisted N0ctOS locale and timezone:" << lang << timezone;
     return true;
 }

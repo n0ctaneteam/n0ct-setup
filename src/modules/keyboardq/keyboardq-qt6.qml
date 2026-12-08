@@ -72,6 +72,17 @@ Item {
             ScrollView {
                 id: scroll1
                 anchors.fill: parent
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                    width: 10
+                    implicitWidth: 10
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: width / 2
+                        color: highlightColor
+                        opacity: parent.active ? 0.85 : 0.45
+                    }
+                }
                 ScrollBar.horizontal: ScrollBar {
                     policy: ScrollBar.AlwaysOff
                 }
@@ -168,7 +179,15 @@ Item {
                 id: layouts
 
                 ScrollBar.vertical: ScrollBar {
-                    active: true
+                    policy: ScrollBar.AsNeeded
+                    width: 10
+                    implicitWidth: 10
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: width / 2
+                        color: highlightColor
+                        opacity: parent.active ? 0.85 : 0.45
+                    }
                 }
 
                 Layout.preferredWidth: parent.width / 2
@@ -241,7 +260,15 @@ Item {
                 id: variants
 
                 ScrollBar.vertical: ScrollBar {
-                    active: true
+                    policy: ScrollBar.AsNeeded
+                    width: 10
+                    implicitWidth: 10
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: width / 2
+                        color: highlightColor
+                        opacity: parent.active ? 0.85 : 0.45
+                    }
                 }
 
                 Layout.preferredWidth: parent.width / 2

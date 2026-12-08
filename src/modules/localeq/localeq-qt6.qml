@@ -121,6 +121,17 @@ Page {
                 id: scroll1
                 anchors.fill: parent
                 contentHeight: 800
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                    width: 10
+                    implicitWidth: 10
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: width / 2
+                        color: highlightColor
+                        opacity: parent.active ? 0.85 : 0.45
+                    }
+                }
                 ScrollBar.horizontal: ScrollBar {
                     policy: ScrollBar.AlwaysOff
                 }
@@ -194,6 +205,17 @@ Page {
                 id: scroll2
                 anchors.fill: parent
                 contentHeight: 800
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                    width: 10
+                    implicitWidth: 10
+                    contentItem: Rectangle {
+                        implicitWidth: 4
+                        radius: width / 2
+                        color: highlightColor
+                        opacity: parent.active ? 0.85 : 0.45
+                    }
+                }
                 ScrollBar.horizontal: ScrollBar {
                     policy: ScrollBar.AlwaysOff
                 }

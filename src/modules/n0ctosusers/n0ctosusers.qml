@@ -74,7 +74,15 @@ N0ctUI.PageShell {
         clip: true
         contentWidth: availableWidth
         ScrollBar.vertical: ScrollBar {
-            policy: ScrollBar.AlwaysOff
+            policy: ScrollBar.AsNeeded
+            width: 10
+            implicitWidth: 10
+            contentItem: Rectangle {
+                implicitWidth: 4
+                radius: width / 2
+                color: page.accentColor
+                opacity: parent.active ? 0.85 : 0.45
+            }
         }
         ScrollBar.horizontal: ScrollBar {
             policy: ScrollBar.AlwaysOff
@@ -436,148 +444,78 @@ N0ctUI.PageShell {
             }
 
             // -----------------------------------------------------------------
-            // Apps — manager and default application choices
+            // Apps — compact browser choices and XDG default handlers
             // -----------------------------------------------------------------
-            Rectangle {
+            ColumnLayout {
                 Layout.fillWidth: true
                 visible: config.pageId === "apps"
-                implicitHeight: managerLayout.implicitHeight + 30
-                radius: 14
-                color: "#171B2B"
-                border.width: 1
-                border.color: page.borderColor
+                spacing: 8
 
-                RowLayout {
-                    id: managerLayout
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 14
-
-                    Rectangle {
-                        Layout.preferredWidth: 42
-                        Layout.preferredHeight: 42
-                        radius: 11
-                        color: "#211D34"
-                        border.color: "#51416B"
-                        border.width: 1
-                        Label {
-                            anchors.centerIn: parent
-                            text: "▦"
-                            color: page.accentColor
-                            font.pixelSize: 20
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 3
-                        Label {
-                            text: "N0ctOS app manager"
-                            color: page.textColor
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: "Open the configured graphical package manager to install or remove applications."
-                            color: page.mutedColor
-                            wrapMode: Text.WordWrap
-                            font.pixelSize: 11
-                        }
-                    }
-
-                    Button {
-                        text: "Open manager"
-                        onClicked: config.openAppManager()
-                    }
+                Label {
+                    text: "Browsers"
+                    color: page.textColor
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
                 }
-            }
+                Label {
+                    Layout.fillWidth: true
+                    text: config.installMode
+                        ? "Chromium is required for every N0ctOS installation. Additional browsers are optional."
+                        : "Choose which browsers are installed on this system."
+                    color: page.mutedColor
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
 
-            Rectangle {
-                Layout.fillWidth: true
-                visible: config.pageId === "apps"
-                implicitHeight: preferencesLayout.implicitHeight + 30
-                radius: 14
-                color: "#171B2B"
-                border.width: 1
-                border.color: page.borderColor
-
-                ColumnLayout {
-                    id: preferencesLayout
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            Layout.fillWidth: true
-                            text: "Default applications"
-                            color: page.textColor
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: config.installMode
-                        text: config.installUsername.length > 0
-                            ? "Defaults will be assigned to " + config.installUsername + "."
-                            : "Create the primary account in Accounts before applying defaults."
-                        color: page.mutedColor
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 11
-                    }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 8
 
                     Repeater {
-                        model: config.preferenceRows
-
+                        model: config.browserOptions
                         delegate: Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: 62
-                            radius: 10
-                            color: "#1B2032"
-                            border.width: 1
-                            border.color: "#34304D"
+                            Layout.preferredHeight: 58
+                            radius: 9
+                            color: modelData.selected ? "#211D34" : "#171B2B"
+                            border.width: modelData.selected ? 1 : 0
+                            border.color: modelData.required ? page.accentColor : "#51416B"
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                spacing: 12
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 8
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
+
                                     Label {
                                         text: modelData.label
                                         color: page.textColor
+                                        font.pixelSize: 13
                                         font.weight: Font.DemiBold
                                     }
                                     Label {
-                                        text: modelData.mimeType
-                                        color: page.mutedColor
+                                        text: !config.installMode && !config.canManageOthers
+                                            ? "Administrator required to change packages"
+                                            : (modelData.required ? "Required · will install"
+                                                : (modelData.installed && modelData.selected ? "Installed"
+                                                    : (modelData.selected ? "Will install"
+                                                        : "Not selected")))
+                                        color: modelData.selected ? page.accentColor : page.mutedColor
                                         font.pixelSize: 10
                                     }
                                 }
 
-                                ComboBox {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    Layout.preferredWidth: 260
-                                    Layout.minimumWidth: 220
-                                    Layout.maximumWidth: 260
-                                    model: config.availableApplications
-                                    textRole: "name"
-                                    valueRole: "desktopId"
-                                    currentIndex: {
-                                        for (let i = 0; i < config.availableApplications.length; ++i) {
-                                            if (config.availableApplications[i].desktopId === modelData.desktopId)
-                                                return i
-                                        }
-                                        return 0
-                                    }
-                                    onActivated: config.setDefaultApplication(modelData.mimeType, currentValue)
+                                CheckBox {
+                                    checked: modelData.selected
+                                    enabled: (config.installMode || config.canManageOthers)
+                                        && !modelData.required && !config.applying
+                                    onToggled: config.setBrowserSelected(modelData.id, checked)
                                 }
                             }
                         }
@@ -588,22 +526,99 @@ N0ctUI.PageShell {
             Rectangle {
                 Layout.fillWidth: true
                 visible: config.pageId === "apps"
-                implicitHeight: managerNote.implicitHeight + 28
+                implicitHeight: preferencesLayout.implicitHeight + 22
                 radius: 12
-                color: "#191E31"
+                color: "#171B2B"
                 border.width: 1
                 border.color: page.borderColor
-                Label {
-                    id: managerNote
+
+                ColumnLayout {
+                    id: preferencesLayout
                     anchors.fill: parent
-                    anchors.margins: 13
-                    text: "The app manager selection is an XDG default. Select the Package manager entry above to prefer a different frontend."
-                    color: page.mutedColor
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 11
+                    anchors.margins: 11
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Default applications"
+                            color: page.textColor
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                        }
+                        CheckBox {
+                            text: "Relevant only"
+                            checked: config.relevantOptionsOnly
+                            onToggled: config.setRelevantOptionsOnly(checked)
+                            font.pixelSize: 11
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: config.installMode
+                        text: config.installUsername.length > 0
+                            ? "Defaults will be assigned to " + config.installUsername + "."
+                            : "Create the primary account in Accounts before continuing."
+                        color: page.mutedColor
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 10
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+
+                        Repeater {
+                            model: config.preferenceRows
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 76
+                                radius: 8
+                                color: "#1B2032"
+                                border.width: 1
+                                border.color: "#302D45"
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 5
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.label
+                                        color: page.textColor
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+
+                                    ComboBox {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 32
+                                        model: config.applicationsForPreference(modelData.id)
+                                        textRole: "name"
+                                        valueRole: "desktopId"
+                                        currentIndex: {
+                                            const choices = config.applicationsForPreference(modelData.id)
+                                            for (let i = 0; i < choices.length; ++i) {
+                                                if (choices[i].desktopId === modelData.desktopId)
+                                                    return i
+                                            }
+                                            return 0
+                                        }
+                                        onActivated: config.setDefaultApplication(modelData.id, currentValue)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-
         }
     }
 
