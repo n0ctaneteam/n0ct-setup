@@ -54,6 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          trap 'status=$?; printf "::error::Validation command failed (exit %s): %s\\n" "$status" "$BASH_COMMAND" >&2' ERR
           sh -n packaging/arch/n0ct-setup-ui
           bash -n scripts/build-package.sh
 
