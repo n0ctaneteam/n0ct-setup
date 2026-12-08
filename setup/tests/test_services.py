@@ -1,0 +1,74 @@
+import os
+import subprocess
+import unittest
+from unittest.mock import patch
+
+from n0ct_setup.services import (
+    _parse_properties,
+    _validate_unit,
+    list_services,
+    service_action,
+)
+
+
+class SystemdServiceTests(unittest.TestCase):
+    def test_parse_properties_keeps_full_values_and_separates_units(self):
+        records = _parse_properties(
+            "Id=alpha.service\nDescription=Alpha service\nExecStart={ path=/usr/bin/alpha ; argv[]=/usr/bin/alpha }\n\n"
+            "Id=beta.service\nActiveState=failed\n"
+        )
+        self.assertEqual(len(records), 2)
+        self.assertEqual(records[0]["ExecStart"], "{ path=/usr/bin/alpha ; argv[]=/usr/bin/alpha }")
+        self.assertEqual(records[1]["ActiveState"], "failed")
+
+    def test_service_unit_validation_rejects_paths_and_non_service_units(self):
+        self.assertEqual(_validate_unit("sshd.service"), "sshd.service")
+        for invalid in ("../sshd.service", "/etc/systemd/system/sshd.service", "sshd.socket", "bad name.service"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    _validate_unit(invalid)
+
+    @patch("n0ct_setup.services._systemctl")
+    def test_inventory_combines_unit_file_and_runtime_state(self, systemctl):
+        systemctl.side_effect = [
+            subprocess.CompletedProcess(
+                ["systemctl"], 0,
+                stdout="alpha.service enabled enabled\nbeta.service disabled enabled\n",
+                stderr="",
+            ),
+            subprocess.CompletedProcess(
+                ["systemctl"], 0,
+                stdout=(
+                    "Id=alpha.service\nDescription=Alpha daemon\nLoadState=loaded\n"
+                    "ActiveState=active\nSubState=running\nMainPID=123\n\n"
+                    "Id=beta.service\nDescription=Beta daemon\nLoadState=loaded\n"
+                    "ActiveState=inactive\nSubState=dead\nMainPID=0\n"
+                ),
+                stderr="",
+            ),
+        ]
+        inventory = list_services()
+        self.assertEqual(inventory["count"], 2)
+        alpha, beta = inventory["services"]
+        self.assertEqual(alpha["unit"], "alpha.service")
+        self.assertEqual(alpha["unit_file_state"], "enabled")
+        self.assertTrue(alpha["is_running"])
+        self.assertEqual(alpha["main_pid"], "123")
+        self.assertEqual(beta["unit_file_state"], "disabled")
+        self.assertFalse(beta["is_running"])
+
+    @patch("n0ct_setup.services._systemctl")
+    @patch("n0ct_setup.services.os.geteuid", return_value=1000)
+    def test_service_mutations_require_root(self, _geteuid, systemctl):
+        with self.assertRaises(PermissionError):
+            service_action("sshd.service", "disable")
+        systemctl.assert_not_called()
+
+    def test_unknown_actions_are_rejected(self):
+        with patch("n0ct_setup.services.os.geteuid", return_value=0):
+            with self.assertRaises(ValueError):
+                service_action("sshd.service", "mask")
+
+
+if __name__ == "__main__":
+    unittest.main()
