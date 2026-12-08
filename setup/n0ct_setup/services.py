@@ -98,37 +98,49 @@ def _validate_unit(unit: str) -> str:
 
 
 def list_services() -> dict[str, Any]:
-    """Return every installed service unit and its current manager state."""
-    result = _systemctl([
+    """Return installed service unit files and every currently loaded service."""
+    file_result = _systemctl([
         "list-unit-files", "--type=service", "--all", "--no-legend", "--no-pager",
     ])
     file_states: dict[str, str] = {}
-    for line in result.stdout.splitlines():
+    for line in file_result.stdout.splitlines():
         columns = line.split()
         if len(columns) >= 2 and columns[0].endswith(".service"):
             file_states[columns[0]] = columns[1]
 
-    if not file_states:
+    # Unit files alone omit runtime-generated and transient service instances.
+    # Merge the live manager inventory so active transient units are discoverable.
+    loaded_result = _systemctl([
+        "list-units", "--type=service", "--all", "--no-legend", "--no-pager", "--plain",
+    ])
+    loaded_units: set[str] = set()
+    for line in loaded_result.stdout.splitlines():
+        columns = line.split(None, 4)
+        if columns and columns[0].endswith(".service"):
+            loaded_units.add(columns[0])
+
+    units = sorted(set(file_states) | loaded_units)
+    if not units:
         return {"manager": "systemd", "services": [], "count": 0}
 
-    units = sorted(file_states)
     properties = _systemctl(["show", "--all", "--no-pager", *units]).stdout
     by_unit: dict[str, dict[str, str]] = {}
     for item in _parse_properties(properties):
-        unit = item.get("Id")
-        if unit:
-            by_unit[unit] = item
+        # Index aliases as well as the canonical Id so the inventory does not
+        # lose a listed unit name when systemd resolves it to another unit.
+        names = set(item.get("Names", "").split())
+        if item.get("Id"):
+            names.add(item["Id"])
+        for name in names:
+            if name.endswith(".service"):
+                by_unit.setdefault(name, item)
 
     rows = []
     for unit in units:
         item = by_unit.get(unit, {"Id": unit, "Description": unit})
-        item.setdefault("UnitFileState", file_states[unit])
-        rows.append(_service_row(item, file_states[unit]))
-
-    # Include loaded transient service units that have no installed unit file.
-    for unit, item in by_unit.items():
-        if unit.endswith(".service") and unit not in file_states:
-            rows.append(_service_row(item))
+        file_state = file_states.get(unit, "unknown")
+        item.setdefault("UnitFileState", file_state)
+        rows.append(_service_row(item, file_state))
 
     rows.sort(key=lambda item: (str(item["name"]).casefold(), str(item["unit"]).casefold()))
     return {"manager": "systemd", "services": rows, "count": len(rows)}
